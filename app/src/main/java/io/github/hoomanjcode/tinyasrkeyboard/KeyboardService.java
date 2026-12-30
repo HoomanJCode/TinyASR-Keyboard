@@ -41,7 +41,7 @@ public final class KeyboardService extends InputMethodService {
     private boolean filesReady;
     private boolean showing, fa, shift, caps, tools;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
-    private long lastShift;
+    private long lastShift=-1000;
     private LiveDictation live;
     private RecordingBar recording;
     private InputConnection owner;
@@ -100,6 +100,7 @@ public final class KeyboardService extends InputMethodService {
         };
         surface.setOrientation(LinearLayout.VERTICAL);
         surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        surface.setMotionEventSplittingEnabled(true);
         render();
         return surface;
     }
@@ -110,6 +111,7 @@ public final class KeyboardService extends InputMethodService {
         super.onStartInput(e,restart);
         if(!restart||!showing)page=Page.VOICE;
         shift=caps=false;
+        lastShift=-1000;
         closePanels();
         // onStartInputView follows for the visible keyboard and performs the layout once.
     }
@@ -295,7 +297,7 @@ public final class KeyboardService extends InputMethodService {
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();
         if(c!=null)c.commitText(s,1);
-        if(shift&&!caps){shift=false;render();}
+        if(shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
         if(!editingAllowed())return;
@@ -942,18 +944,29 @@ public final class KeyboardService extends InputMethodService {
             boolean stagger=!english&&i==1&&mode==0&&letters[1].length<letters[0].length;
             if(stagger)pad(r,.5f);
             float side=english?1.5f:persian?1:1.72f;
-            if(i==2&&mode==0&&!persian)
-                glyph(r,caps?"caps":"shift",fa?"Hamza":caps?"Shift, caps lock":shift?"Shift, on":"Shift",
-                        side,h,mod(),shift?(dark()?primary():0xff174c7c):fg(),24,this::shift);
+            if(i==2&&mode==0&&!persian){
+                Glyph modifier=(Glyph)glyph(r,caps?"caps":"shift",shiftLabel(),side,h,mod(),shiftInk(),24,this::shift);
+                if(english)((LetterRow)r).onShift(()->{
+                    modifier.updateShift(caps,shiftInk());
+                    modifier.setContentDescription(shiftLabel());
+                });
+            }
             for(int j=0;j<letters[i].length;j++){
                 String raw=letters[i][j];
                 String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;
                 String variants=mode==0?layout.variants(raw):"";
                 String digit=hints&&i==0&&j<digits.length()?digits.substring(j,j+1):null;
                 String extra=digit==null?variants:digit+variants;
-                String label=extra.isEmpty()?s:s+" • hold for "+extra;
-                TextView v=key(r,s,label,1,h,board(),mode==0?21:mode==3?24:19,digit,KeyFace.LETTER,()->text(s));
+                String suffix=extra.isEmpty()?"":" • hold for "+extra;
+                TextView v=key(r,s,s+suffix,1,h,board(),mode==0?21:mode==3?24:19,digit,KeyFace.LETTER,
+                        ()->text(english?TypingLayouts.key(raw,shift,"en"):s));
+                if(english)((LetterRow)r).onShift(()->{
+                    String label=TypingLayouts.key(raw,shift,"en");
+                    v.setText(label);
+                    v.setContentDescription(label+suffix);
+                });
                 if(!extra.isEmpty())v.setOnLongClickListener(held->{
+                    held.setPressed(false);
                     if(live!=null||!held.isEnabled()||!held.isShown()||!showing)return true;
                     if(variants.isEmpty())text(digit);
                     else{altLetters=extra;render();}
@@ -1070,14 +1083,66 @@ public final class KeyboardService extends InputMethodService {
             }
         }
     }
-    private void shift(){if(fa){text("ٔ");return;}long now=SystemClock.elapsedRealtime();if(now-lastShift<360){caps=!caps;shift=caps;}else{caps=false;shift=!shift;}lastShift=now;render();}
+    private int shiftInk(){return shift?(dark()?primary():0xff174c7c):fg();}
+    private String shiftLabel(){return fa?"Hamza":caps?"Shift, caps lock":shift?"Shift, on":"Shift";}
+    private void shift(){
+        if(fa){text("ٔ");return;}
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastShift<360){caps=!caps;shift=caps;}
+        else{caps=false;shift=!shift;}
+        lastShift=now;
+        refreshCase();
+    }
+    private void refreshCase(){
+        if(!typing.equals("en")||!(surface.getChildAt(1) instanceof LetterRow)){
+            render();
+            return;
+        }
+        // Keep active fingers on their original views, including across one-shot Shift.
+        // The cache key includes case, so discard references under the previous case.
+        rows.evictAll();
+        for(int i=1;i<surface.getChildCount();i++){
+            View row=surface.getChildAt(i);
+            if(row instanceof LetterRow)((LetterRow)row).refreshLabels();
+        }
+    }
     private void editorAction(int action){
         if(live!=null||clipboardBlocked()&&(action==android.R.id.cut||action==android.R.id.copy||action==android.R.id.paste))return;
         InputConnection c=getCurrentInputConnection();
         if(c==null||!c.performContextMenuAction(action))message("Action unavailable in this editor");
     }
     private void repeat(View b){
-        final Runnable[] r=new Runnable[1];r[0]=()->{if(b.isPressed()&&b.isAttachedToWindow()){erase();main.postDelayed(r[0],65);}};
-        b.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN)main.postDelayed(r[0],430);else if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)main.removeCallbacks(r[0]);return false;});
+        class DeletePress implements View.OnTouchListener,Runnable {
+            boolean repeated;
+            @Override public void run(){
+                if(!b.isPressed()||!b.isEnabled()||!b.isShown()||live!=null||!visible())return;
+                repeated=true;
+                erase();
+                main.postDelayed(this,65);
+            }
+            @Override public boolean onTouch(View key,MotionEvent event){
+                switch(event.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        main.removeCallbacks(this);
+                        repeated=false;
+                        main.postDelayed(this,430);
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        main.removeCallbacks(this);
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        main.removeCallbacks(this);
+                        if(repeated){
+                            key.setPressed(false);
+                            return true;
+                        }
+                        if(key.getParent() instanceof LetterRow)
+                            return ((LetterRow)key.getParent()).release(key,event);
+                        break;
+                }
+                return false;
+            }
+        }
+        b.setOnTouchListener(new DeletePress());
     }
 }

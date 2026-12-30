@@ -1,8 +1,11 @@
 package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.content.Context;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
+import java.util.ArrayList;
 
 /** Shared pixel boundaries for the English and Persian letter layers. */
 final class LetterRow extends LinearLayout {
@@ -11,6 +14,8 @@ final class LetterRow extends LinearLayout {
     private final Pattern pattern;
     private final int gutter;
     private final boolean dark,borders;
+    private final int slop;
+    private final ArrayList<Runnable> labels=new ArrayList<>();
     private int edgeInset=-1;
 
     LetterRow(Context context,Pattern pattern,int gutter,boolean dark,boolean borders){
@@ -19,12 +24,33 @@ final class LetterRow extends LinearLayout {
         this.gutter=gutter;
         this.dark=dark;
         this.borders=borders;
+        slop=ViewConfiguration.get(context).getScaledTouchSlop();
         // Reclaim the surface's side gutters, leaving the inactive one-handed area alone.
         LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT);
         params.leftMargin=params.rightMargin=-gutter;
         setLayoutParams(params);
         setBaselineAligned(false);
         setMotionEventSplittingEnabled(true);
+    }
+
+    void onShift(Runnable update){labels.add(update);}
+    void refreshLabels(){for(Runnable label:labels)label.run();}
+
+    @Override public void onViewAdded(View child){
+        super.onViewAdded(child);
+        child.setOnTouchListener(this::release);
+    }
+
+    // Android owns DOWN, slop on MOVE, CANCEL, long presses and split pointer dispatch.
+    // Complete a valid UP synchronously so a posted click or unpress cannot race the next tap.
+    boolean release(View key,MotionEvent event){
+        if(event.getActionMasked()!=MotionEvent.ACTION_UP||!key.isPressed())return false;
+        key.cancelLongPress();
+        key.setPressed(false);
+        float x=event.getX(),y=event.getY();
+        if(x>=-slop&&x<key.getWidth()+slop&&y>=-slop&&y<key.getHeight()+slop)
+            key.performClick();
+        return true;
     }
 
     @Override protected void onMeasure(int widthSpec,int heightSpec){
