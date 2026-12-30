@@ -8,6 +8,10 @@ import java.io.*;import java.nio.*;import java.util.*;
 
 /** Separate test-only APK, same signing key. Launches a native replay on an Android device. */
 public final class ReplayInstrumentation extends Instrumentation {
+    private InputStream fixture(String name)throws IOException{
+        if(!name.matches("[A-Za-z0-9._-]+")||name.contains(".."))throw new IOException("Invalid test fixture name");
+        return new android.os.ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand("cat /data/local/tmp/tinyasr-qa/"+name));
+    }
     @Override public void onCreate(Bundle args){super.onCreate(args);start();}
     @Override public void onStart(){
         Bundle out=new Bundle();try{
@@ -15,7 +19,7 @@ public final class ReplayInstrumentation extends Instrumentation {
             for(ModelStore.Pack p:store.packs)if(p.file.equals("en-fa.tzf.gz"))pack=p;
             if(pack==null)throw new AssertionError("Missing en-fa catalog");
             for(ModelStore.Pack p:new ModelStore.Pack[]{store.vad,pack}){
-                try(InputStream src=getContext().getAssets().open(p.local());OutputStream dest=new FileOutputStream(store.path(p))){
+                try(InputStream src=fixture(p.local());OutputStream dest=new FileOutputStream(store.path(p))){
                     byte[] buf=new byte[65536];int n;while((n=src.read(buf))!=-1)dest.write(buf,0,n);
                 }store.verify(p);
             }
@@ -26,7 +30,7 @@ public final class ReplayInstrumentation extends Instrumentation {
         }catch(Throwable e){out.putString("result","FAIL: "+e);finish(0,out);}
     }
     private String replay(ModelStore store,ModelStore.Pack pack,String code,String sample,String expected)throws Exception{
-        byte[] binary;try(InputStream in=getContext().getAssets().open(sample)){binary=ModelStore.readAll(in);}short[] audio=new short[binary.length/2];
+        byte[] binary;try(InputStream in=fixture(sample)){binary=ModelStore.readAll(in);}short[] audio=new short[Math.min(binary.length/2,8*16000)];
         ByteBuffer.wrap(binary).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(audio);
         final Editable editable=new SpannableStringBuilder("existing ");
         final VoiceComposition[] composition=new VoiceComposition[1];final int[] commitCount={0};
