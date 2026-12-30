@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 410" width="1000" height="1025" font-family="DejaVu Sans" fill="#21313e">
+  <defs>
+    <g id="toolbar">
+      <circle cx="27" cy="24" r="17" fill="#b4d8fa"/>
+      <g fill="none" stroke="#21313e" stroke-width="1.7">
+        <rect x="19" y="16" width="6" height="6" rx="1"/><rect x="29" y="16" width="6" height="6" rx="1"/><rect x="19" y="26" width="6" height="6" rx="1"/><rect x="29" y="26" width="6" height="6" rx="1"/>
+        <circle cx="75" cy="24" r="8"/><path d="M72 23v-2m6 2v-2m-6 5q3 4 6 0"/>
+        <rect x="117" y="17" width="12" height="15" rx="2"/><rect x="120" y="15" width="6" height="4" rx="1" fill="#e8eef5"/><path d="M120 23h6m-6 4h4"/>
+        <path d="M168 16h6m-3 0v16m-3 0h6m-8-11-3 3 3 3m10-6 3 3-3 3"/>
+        <circle cx="219" cy="24" r="6"/><circle cx="219" cy="24" r="2"/><path d="M219 15v4m0 10v4m-9-9h4m10 0h4m-15-6 2 2m8 8 2 2m-12 0 2-2m8-8 2-2"/>
+      </g>
+      <rect x="244" y="12" width="64" height="24" rx="12" fill="#d2dfed"/>
+      <text x="276" y="27.5" font-weight="bold" font-size="9" text-anchor="middle">EN+FA Auto</text>
+      <circle cx="333" cy="24" r="17" fill="white"/>
+      <g fill="none" stroke="#21313e" stroke-width="1.7" stroke-linecap="round">
+        <rect x="330" y="15" width="6" height="12" rx="3"/><path d="M326 23a7 7 0 0 0 14 0m-7 7v3m-4 0h8"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="400" height="410" fill="#fff"/>
+  <text x="20" y="18" font-size="11" font-weight="bold">Open a field  ·  tap the keyboard key</text>
+  <g transform="translate(20 27)">
+    <rect width="360" height="100" fill="#e8eef5"/>
+    <use href="#toolbar" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#toolbar"/>
+    <g fill="#d2dfed"><rect x="5" y="53" width="50" height="38" rx="19"/><rect x="140" y="53" width="50" height="38" rx="19"/><rect x="195" y="53" width="50" height="38" rx="19"/><rect x="250" y="53" width="50" height="38" rx="19"/><rect x="304" y="53" width="51" height="38" rx="19"/></g>
+    <rect x="59" y="53" width="77" height="38" rx="19" fill="white"/>
+    <g text-anchor="middle" font-size="18"><text x="30" y="78">⌫</text><text x="98" y="77" font-size="14">Space</text><text x="165" y="77">,</text><text x="220" y="77">.</text><text x="275" y="78">↵</text></g>
+    <g stroke="#21313e" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="320" y="66" width="19" height="12" rx="2"/><path d="M324 70h.1m3.6 0h.1m3.6 0h.1m3.6 0h.1M325 74h9"/></g>
+  </g>
+  <text x="20" y="151" font-size="11" font-weight="bold">Type  ·  tap the wave to return</text>
+  <g transform="translate(20 160)">
+    <rect width="360" height="244" fill="#e8eef5"/>
+    <use href="#toolbar" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#toolbar"/>
+    <g font-size="21" text-anchor="middle">
+      <text x="20" y="79">q</text>
+      <text x="56" y="79">w</text>
+      <text x="91" y="79">e</text>
+      <text x="127" y="79">r</text>
+      <text x="162" y="79">t</text>
+      <text x="198" y="79">y</text>
+      <text x="233" y="79">u</text>
+      <text x="269" y="79">i</text>
+      <text x="304" y="79">o</text>
+      <text x="339" y="79">p</text>
+      <text x="38" y="127">a</text>
+      <text x="74" y="127">s</text>
+      <text x="109" y="127">d</text>
+      <text x="144" y="127">f</text>
+      <text x="180" y="127">g</text>
+      <text x="215" y="127">h</text>
+      <text x="250" y="127">j</text>
+      <text x="286" y="127">k</text>
+      <text x="322" y="127">l</text>
+      <text x="30" y="175">⇧</text>
+      <text x="74" y="175">z</text>
+      <text x="109" y="175">x</text>
+      <text x="144" y="175">c</text>
+      <text x="180" y="175">v</text>
+      <text x="215" y="175">b</text>
+      <text x="250" y="175">n</text>
+      <text x="286" y="175">m</text>
+      <text x="330" y="175">⌫</text>
+    </g>
+    <g fill="#d2dfed"><rect x="5" y="197" width="49" height="38" rx="19"/><rect x="125" y="197" width="97" height="38" rx="19"/><rect x="226" y="197" width="44" height="38" rx="19"/></g>
+    <rect x="306" y="197" width="49" height="38" rx="19" fill="#b4d8fa"/>
+    <g text-anchor="middle"><text x="30" y="221" font-size="13">?123</text><text x="72" y="222">,</text><text x="173" y="221" font-size="14">English</text><text x="288" y="222">.</text><text x="330" y="222" font-size="20">↵</text></g>
+    <g fill="none" stroke="#21313e" stroke-linecap="round" stroke-width="1.6"><circle cx="105" cy="216" r="8"/><ellipse cx="105" cy="216" rx="3.5" ry="8"/><path d="M97 216h16M241 214v4m3.5-6v8m3.5-11v14m3.5-11v8m3.5-6v4"/></g>
+  </g>
+</svg>
