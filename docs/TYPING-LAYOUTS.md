@@ -1,0 +1,5 @@
+# Typing is independent of speech
+
+The keyboard ships a fixed set of eleven editable letter layouts. Select any nonempty subset. Tap the globe to cycle; hold Space to choose by name; hold the globe for Android's system IME picker. Holding letters with variants opens an explicit alternate row. Persian includes the half-space (hold Period). The text, symbols and voice-only controls generate ordinary editor actions rather than storing typed text. Backspace uses Android ICU character boundaries in ordinary fields and avoids reading password fields.
+
+The [Unicode CLDR keyboard charts](https://unicode.org/cldr/charts/40/keyboards/index.html) and [UTS #35 keyboards](https://www.unicode.org/reports/tr35/tr35-keyboards.html) illustrate the difference between locale, script and layout. The [Unicode license](https://www.unicode.org/license.txt) applies to their data. No CLDR XML, Gboard assets, dictionaries, or keyboard code were imported. These compact maps were authored for this project; they are not certified national layouts, prediction engines, or a full replacement for specialist IMEs.
