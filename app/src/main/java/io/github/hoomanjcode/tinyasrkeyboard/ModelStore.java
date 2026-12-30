@@ -25,7 +25,7 @@ final class ModelStore {
  List<String> languages(){TreeSet<String> set=new TreeSet<>();for(Pack p:packs)set.addAll(p.codes);return new ArrayList<>(set);}
  List<Pack> choices(String code){List<Pack> a=new ArrayList<>();for(Pack p:packs)if(p.codes.contains(code))a.add(p);a.sort(Comparator.comparingLong(p->p.compressedSize));return a;}
  String language(){String code=prefs.getString("voiceLanguage","fa");return languages().contains(code)?code:"en";}
- Pack selected(String code){List<Pack> a=choices(code);String preferred=prefs.getString("pack:"+code,"");for(Pack p:a)if(p.file.equals(preferred))return p;return a.isEmpty()?null:a.get(0);}
+ Pack selected(String code){List<Pack> a=choices(code);String preferred=prefs.getString("pack:"+code,"");for(Pack p:a)if(p.file.equals(preferred))return p;for(Pack p:a)if(present(p))return p;return a.isEmpty()?null:a.get(0);}
  void choose(String code,Pack p){if(p!=null&&p.codes.contains(code))prefs.edit().putString("voiceLanguage",code).putString("pack:"+code,p.file).apply();}
  File path(Pack p){return new File(root,p.local());}
  boolean present(Pack p){return p!=null&&path(p).isFile()&&path(p).length()==p.size;}

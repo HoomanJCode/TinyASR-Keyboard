@@ -5,10 +5,15 @@ export JAVA_HOME="$base/jdk17" PATH="$base/jdk17/bin:$base/cargo/bin:$PATH" RUST
 export HOME="$base/home" JAVA_TOOL_OPTIONS="-Duser.home=$base/home"
 python3 scripts/engine_source.py
 mkdir -p build/native build/classes build/dex build/package/lib/arm64-v8a
-cargo build --manifest-path .deps/engine/Cargo.toml --target-dir build/native --release --offline --features c-api --target aarch64-linux-android
-"$ndk/aarch64-linux-android29-clang++" -std=c++17 -O2 -fPIC -shared -static-libstdc++ -fvisibility=hidden -Wl,-z,max-page-size=16384,--exclude-libs,ALL,--gc-sections,--no-undefined -I.deps/engine/include native/bridge.cpp build/native/aarch64-linux-android/release/libtinyasr.a -llog -ldl -lm -o build/package/lib/arm64-v8a/libtinyasr_keyboard.so
-"$ndk/llvm-strip" --strip-unneeded build/package/lib/arm64-v8a/libtinyasr_keyboard.so
-"$ndk/llvm-readelf" -lW build/package/lib/arm64-v8a/libtinyasr_keyboard.so | awk '$1=="LOAD"{n++;if($NF!="0x4000")exit 1}END{if(!n)exit 1}'
+# Include the desktop-emulator ABI so runtime tests can use the same release APK as ARM64 phones.
+for pair in 'aarch64-linux-android arm64-v8a' 'x86_64-linux-android x86_64'; do
+ read -r target abi <<< "$pair"; mkdir -p "build/package/lib/$abi"
+ cargo build --manifest-path .deps/engine/Cargo.toml --target-dir build/native --release --offline --features c-api --target "$target"
+ so="build/package/lib/$abi/libtinyasr_keyboard.so"
+ "$ndk/${target}29-clang++" -std=c++17 -O2 -fPIC -shared -static-libstdc++ -fvisibility=hidden -Wl,-z,max-page-size=16384,--exclude-libs,ALL,--gc-sections,--no-undefined -I.deps/engine/include native/bridge.cpp "build/native/$target/release/libtinyasr.a" -llog -ldl -lm -o "$so"
+ "$ndk/llvm-strip" --strip-unneeded "$so"
+ "$ndk/llvm-readelf" -lW "$so" | awk '$1=="LOAD"{n++;if($NF!="0x4000")exit 1}END{if(!n)exit 1}'
+done
 "$bt/aapt2" compile --dir app/src/main/res -o build/resources.zip
 "$bt/aapt2" link -I "$sdk/platforms/android-34/android.jar" --manifest app/src/main/AndroidManifest.xml --java build -A app/src/main/assets -o build/unsigned.apk build/resources.zip
 find app/src/main/java build/io -name '*.java' -print > build/java-sources.txt
@@ -20,7 +25,7 @@ cp build/dex/classes.dex build/package/classes.dex
 "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
-"$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/TinyASR-Keyboard-v0.1.0.apk build/aligned.apk
-"$bt/apksigner" verify --verbose --print-certs build/TinyASR-Keyboard-v0.1.0.apk
-"$bt/aapt" dump badging build/TinyASR-Keyboard-v0.1.0.apk | head -40
-sha256sum build/TinyASR-Keyboard-v0.1.0.apk
+"$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/TinyASR-Keyboard-v0.2.0.apk build/aligned.apk
+"$bt/apksigner" verify --verbose --print-certs build/TinyASR-Keyboard-v0.2.0.apk
+"$bt/aapt" dump badging build/TinyASR-Keyboard-v0.2.0.apk | head -40
+sha256sum build/TinyASR-Keyboard-v0.2.0.apk

@@ -40,5 +40,5 @@ if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
  echo "$(awk '{print $1}' rustup-init.sha256)  rustup-init" | sha256sum -c -
  chmod +x rustup-init; ./rustup-init -y --no-modify-path --default-toolchain none
 fi
-rustup toolchain install 1.101.0 --profile minimal --target aarch64-linux-android
+rustup toolchain install 1.101.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
 printf 'TOOLCHAIN_READY\n'
