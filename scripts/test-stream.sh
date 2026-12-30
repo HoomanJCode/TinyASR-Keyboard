@@ -10,5 +10,5 @@ python3 scripts/engine_source.py
 RUSTFLAGS='-C relocation-model=pic' cargo build --manifest-path .deps/engine/Cargo.toml --target-dir build/native-host --offline --release --features c-api
 g++ -std=c++17 -O2 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I.deps/engine/include native/bridge.cpp build/native-host/release/libtinyasr.a -lpthread -ldl -lm -o build/stream-tests/libtinyasr_keyboard.so
 pkg=io/github/hoomanjcode/tinyasrkeyboard
-javac -cp "$jar" -d build/stream-tests app/src/main/java/$pkg/{NativeSpeech,StreamingText,VoiceComposition,AudioPipeline,QuietRetry}.java tests/$pkg/{LiveReplayTest,QuietRecoveryTest}.java
+javac -cp "$jar" -d build/stream-tests app/src/main/java/$pkg/{NativeSpeech,StreamingText,VoiceComposition,AudioPipeline,QuietRetry,CaptureQueue}.java tests/$pkg/{LiveReplayTest,QuietRecoveryTest}.java
 java -Djava.library.path="$PWD/build/stream-tests" -cp "build/stream-tests:$jar" io.github.hoomanjcode.tinyasrkeyboard.LiveReplayTest "$@"

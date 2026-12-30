@@ -59,7 +59,7 @@ public final class KeyboardService extends InputMethodService {
         }
     }
     private boolean protectedField(){EditorInfo e=getCurrentInputEditorInfo();return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0;}
-    private boolean owns(int id){return generation==id&&showing&&live!=null&&owner!=null&&owner==getCurrentInputConnection()&&!protectedField();}
+    private boolean owns(int id){return live!=null&&VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),showing,protectedField());}
     private void cancel(boolean discard,boolean touchEditor){
         generation++;
         if(live!=null)live.cancel();

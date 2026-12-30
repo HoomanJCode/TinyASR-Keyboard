@@ -31,6 +31,14 @@ public final class LiveReplayTest {
         e=new Editor();e.allow=false;v=new VoiceComposition(e,false);v.preview("a");v.preview("b");v.finish("final");
         ok(e.commits==1&&e.stable.equals("existing final"),"host without composing");
         for(int rate:new int[]{16000,44100,48000}){AudioPipeline p=new AudioPipeline(rate);int n=0;short[] a=new short[107];Arrays.fill(a,(short)1234);for(int i=0;i<rate;){int take=Math.min(a.length,rate-i);short[] o=p.convert(a,take);for(short s:o)if(s!=1234)throw new AssertionError("DC level changed");n+=o.length;i+=take;}ok(n==16000,"continuous resample "+rate);}
+        Object field=new Object();
+        ok(VoiceComposition.mayWrite(3,3,field,field,true,false),"same live editor");
+        ok(!VoiceComposition.mayWrite(3,2,field,field,true,false),"obsolete session");
+        ok(!VoiceComposition.mayWrite(3,3,field,new Object(),true,false),"new editor");
+        ok(!VoiceComposition.mayWrite(3,3,field,field,false,false),"hidden keyboard");
+        ok(!VoiceComposition.mayWrite(3,3,field,field,true,true),"protected field");
+        CaptureQueue queue=new CaptureQueue(1);short[] first={8},full={4};queue.offer(first,0);try{queue.offer(full,0);throw new AssertionError("overflow silent");}catch(IOException expected){ok(full[0]==0&&queue.poll(0)==first,"overload rejected without replacing older speech");}
+        queue.offer(first,0);queue.clear();ok(first[0]==0&&queue.isEmpty(),"cancel clears queued audio");
         AudioPipeline.Meter m=new AudioPipeline.Meter();m.add(new short[16000],16000);ok(m.peak==0&&m.emptyMessage("en",false,16000).contains("No microphone signal"),"silent capture diagnostics");
         ok(m.emptyMessage("fa",true,16000).contains("Android muted"),"silenced by Android");
     }

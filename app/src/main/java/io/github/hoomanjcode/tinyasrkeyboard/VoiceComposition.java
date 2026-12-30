@@ -31,5 +31,6 @@ final class VoiceComposition {
         if(!open)return;open=false;
         if(owned){if(discardDraft)editor.compose("");editor.finish();}
     }
+    static boolean mayWrite(int current,int capture,Object original,Object active,boolean shown,boolean restricted){return current==capture&&shown&&!restricted&&original!=null&&original==active;}
     boolean ownsSpan(){return open&&owned;}
 }

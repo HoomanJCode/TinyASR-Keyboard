@@ -9,8 +9,8 @@ import android.os.SystemClock;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.TimeUnit;
+
+
 
 /** Single-use recording. Capture never waits for native inference; queue exhaustion is explicit. */
 final class LiveDictation {
@@ -23,7 +23,7 @@ final class LiveDictation {
     private final String language;
     private final ModelStore.Pack selected;
     private final Listener listener;
-    private final ArrayBlockingQueue<short[]> queue = new ArrayBlockingQueue<>(60); // up to ~6s at 100ms/block
+    private final CaptureQueue queue = new CaptureQueue(60); // up to ~6s at 100ms/block
     private final AudioPipeline.Meter meter = new AudioPipeline.Meter();
     private volatile boolean stopped, cancelled, captureEnded, silenced;
     private volatile String captureError;
@@ -80,13 +80,13 @@ final class LiveDictation {
                         int take=Math.min(1600-used,mono.length-i);
                         System.arraycopy(mono,i,acc,used,take);i+=take;used+=take;
                         if(used==1600){
-                            if(!queue.offer(acc,350,TimeUnit.MILLISECONDS))throw new IOException("Recognition could not keep up. Try a shorter phrase.");
+                            queue.offer(acc,350);
                             acc=new short[1600];used=0;
                         }
                     }
                 }finally{Arrays.fill(mono,(short)0);}
             }
-            if(used>0&&!cancelled&&!queue.offer(Arrays.copyOf(acc,used),350,TimeUnit.MILLISECONDS))throw new IOException("Recognition queue is full.");
+            if(used>0&&!cancelled)queue.offer(Arrays.copyOf(acc,used),350);
         }catch(Exception e){if(!cancelled)captureError=message(e);}
         finally{
             if(audio!=null){try{audio.stop();}catch(RuntimeException ignored){}audio.release();}
@@ -112,7 +112,7 @@ final class LiveDictation {
                 if(cancelled||stopped)return;
                 reader=new Thread(this::capture,"TinyASR-microphone");reader.start();
                 while(!cancelled){
-                    short[] block=queue.poll(45,TimeUnit.MILLISECONDS);
+                    short[] block=queue.poll(45);
                     if(block==null){if(captureEnded&&queue.isEmpty())break;continue;}
                     try{
                         recovery.add(block,block.length);
@@ -140,7 +140,7 @@ final class LiveDictation {
         finally{
             stopped=true;recovery.close();
             if(reader!=null){try{reader.join(1000);}catch(InterruptedException ex){Thread.currentThread().interrupt();}}
-            short[] block;while((block=queue.poll())!=null)Arrays.fill(block,(short)0);Arrays.fill(batch,(short)0);
+            queue.clear();Arrays.fill(batch,(short)0);
             String diag=String.format(Locale.ROOT,"%s • %s • %d Hz • %.1fs • RMS %.0f dBFS • peak %d • %d updates%s",
                 language,sourceId==MediaRecorder.AudioSource.VOICE_RECOGNITION?"speech input":"mic",captureRate,
                 deliveredSamples/16000.0,meter.averageDb(),meter.peak,transcript.revision(),silenced?" • Android muted":recoveryGain>0?" • quiet retry ×"+recoveryGain:"");
