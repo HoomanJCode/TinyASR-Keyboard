@@ -27,7 +27,7 @@ def fetch(url,name,digest,limit):
     if matches(OUT/name,digest):return
     with urllib.request.urlopen(url,timeout=60) as response:save(response,name,digest,limit)
 catalog=json.loads((ROOT/'app/src/main/assets/catalog.json').read_text())
-for pack in [next(p for p in catalog['models'] if p['file']=='en-fa.tzf.gz'),catalog['vad']]:
+for pack in [next(p for p in catalog['models'] if p['file']=='en-fa.tzf.gz'),catalog['vad'],catalog['lid']]:
     name=pack['file'];fetch(catalog['base']+name,name,pack['compressedSha256'],pack['compressedBytes'])
     if not matches(OUT/name[:-3],pack['sha256']):
         with gzip.open(OUT/name,'rb') as stream:save(stream,name[:-3],pack['sha256'],pack['bytes'])
@@ -41,4 +41,4 @@ if not matches(OUT/'fa-sample.wav',fa_digest):
         else:raise ValueError('FLEURS fa_ir row 1665 fixture not found')
 for stem in ['jfk','fa-sample']:
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(OUT/(stem+'.wav')),'-ac','1','-ar','16000','-f','s16le',str(OUT/(stem+'.pcm'))],check=True)
-print('Verified: en-fa pack, VAD, two public WAV samples; generated 16 kHz mono PCM.')
+print('Verified: en-fa pack, VAD, detector, two public WAV samples; generated 16 kHz mono PCM.')
