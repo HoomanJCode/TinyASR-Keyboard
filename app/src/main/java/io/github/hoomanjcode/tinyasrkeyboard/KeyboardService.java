@@ -592,7 +592,7 @@ public final class KeyboardService extends InputMethodService {
             Glyph pin=new Glyph(this,shortcutIcon(s),fg(),21);
             action(pin,name(s),()->runTool(s));
             if(tools){
-                plate(pin,normal(),12,3,8);
+                plate(pin,normal(),18,4,8);
                 dragSource(pin,s);
                 dropTarget(pin,i);
             }
@@ -642,9 +642,9 @@ public final class KeyboardService extends InputMethodService {
             dragSource(tile,s);
             Glyph icon=new Glyph(this,shortcutIcon(s),fg(),22);
             icon.setDuplicateParentStateEnabled(true);
-            plate(icon,normal(),12,0,0);
+            plate(icon,dark()?0xff393f49:normal(),32,0,0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
-            params.setMargins(dp(5),dp(3),dp(5),0);
+            params.setMargins(dp(7),dp(4),dp(7),dp(1));
             tile.addView(icon,params);
             TextView label=new TextView(this);
             label.setText(s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label);
@@ -686,13 +686,38 @@ public final class KeyboardService extends InputMethodService {
             fn.run();
         });
     }
+    private boolean manualKeys(){
+        return mode==3||(page==Page.TYPING&&!panelOpen());
+    }
+    private void keyPlate(View v,int color,KeyFace face){
+        if(manualKeys())face.apply(v,dark(),borders());
+        else plate(v,color,22,2,5,borders());
+    }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
-        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,fn);plate(v,color,22,2,5,borders());add(r,v,weight,h,0);return v;
+        Glyph v=new Glyph(this,icon,ink,size);
+        action(v,desc,fn);
+        keyPlate(v,color,icon.equals("enter")?KeyFace.ENTER:KeyFace.MODIFIER);
+        add(r,v,weight,h,0);
+        return v;
     }
     private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
-        TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setMaxLines(1);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        return key(r,txt,desc,w,h,color,size,null,color==mod()?KeyFace.MODIFIER:KeyFace.LETTER,fn);
+    }
+    private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,
+                         String digit,KeyFace face,Runnable fn){
+        TextView v=digit==null?new TextView(this):new KeyFace.Numbered(this,digit,dark());
+        v.setGravity(Gravity.CENTER);
+        v.setMaxLines(1);
+        v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         fit(v,9,size);
-        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,fn);plate(v,color,22,2,5,borders());add(r,v,w,h,0);return v;
+        v.setTextColor(fg());
+        v.setText(txt);
+        v.setIncludeFontPadding(false);
+        action(v,desc,fn);
+        keyPlate(v,color,face);
+        if(digit!=null)v.setPadding(dp(2),dp(12),dp(2),dp(3));
+        add(r,v,w,h,0);
+        return v;
     }
     private void tool(LinearLayout row,String name,String description,int height,int color,boolean enabled,Runnable fn){
         TextView cell=new TextView(this);
@@ -829,21 +854,33 @@ public final class KeyboardService extends InputMethodService {
             for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,board(),17,()->text(""+ch));
         }
         String[][] letters=mode==0?TypingLayouts.by(typing).rows:KeyboardLogic.rows(fa,mode);
+        String digits=typing.equals("fa")?"۱۲۳۴۵۶۷۸۹۰":typing.equals("en")?"1234567890":"";
+        boolean hints=mode==0&&!numbers;
         for(int i=0;i<letters.length;i++){
             LinearLayout r=row();
             boolean stagger=i==1&&mode==0&&letters[1].length<letters[0].length;
             if(stagger)pad(r,.5f);
             if(i==2&&mode==0)
-                glyph(r,caps?"caps":"shift",fa?"Hamza":"Shift",1.5f,h,shift?mod():board(),fg(),23,this::shift);
-            for(String raw:letters[i]){
+                glyph(r,caps?"caps":"shift",fa?"Hamza":caps?"Shift, caps lock":shift?"Shift, on":"Shift",
+                        1.72f,h,mod(),shift?(dark()?primary():0xff174c7c):fg(),24,this::shift);
+            for(int j=0;j<letters[i].length;j++){
+                String raw=letters[i][j];
                 String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;
-                TextView v=key(r,s,s,1,h,board(),mode==0?22:mode==3?24:19,()->text(s));
                 String variants=mode==0?TypingLayouts.accents(raw):"";
-                if(!variants.isEmpty())v.setOnLongClickListener(held->{altLetters=variants;render();return true;});
+                String digit=hints&&i==0&&j<digits.length()?digits.substring(j,j+1):null;
+                String extra=digit==null?variants:digit+variants;
+                String label=extra.isEmpty()?s:s+" • hold for "+extra;
+                TextView v=key(r,s,label,1,h,board(),mode==0?21:mode==3?24:19,digit,KeyFace.LETTER,()->text(s));
+                if(!extra.isEmpty())v.setOnLongClickListener(held->{
+                    if(live!=null||!held.isEnabled()||!held.isShown()||!showing)return true;
+                    if(variants.isEmpty())text(digit);
+                    else{altLetters=extra;render();}
+                    return true;
+                });
             }
             if(stagger)pad(r,.5f);
             if(i==2){
-                View del=glyph(r,"back","Delete",1.5f,h,board(),fg(),22,this::erase);
+                View del=glyph(r,"back","Delete",1.72f,h,mod(),fg(),24,this::erase);
                 repeat(del);
             }
         }
@@ -861,7 +898,7 @@ public final class KeyboardService extends InputMethodService {
         View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",1,h,board(),fg(),21,this::changeLayout);
         globe.setOnLongClickListener(v->{picker();return true;});
         TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],
-            "Space • swipe to move cursor • hold for Android keyboard picker",2.84f,h,mod(),14,()->text(" "));
+            "Space • swipe to move cursor • hold for Android keyboard picker",2.84f,h,mod(),14,null,KeyFace.SPACE,()->text(" "));
         spaceGestures(space);
         // Together with Space this uses the original 4.2 units. Period and Enter stay put.
         pageKey(bot,Page.VOICE,1.36f,h);
