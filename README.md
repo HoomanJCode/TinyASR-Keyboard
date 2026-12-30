@@ -1,4 +1,4 @@
-# TinyASR Keyboard · 0.7.0
+# TinyASR Keyboard · 0.8.0
 
 **Offline voice typing for Android 10 and later.** Tap a text field to open the voice pad. Only a tap on the microphone starts recording. Switch to letters and back without leaving the editor.
 
@@ -6,17 +6,19 @@
 | --- | --- |
 | ![Compact pad with keyboard key at bottom right](docs/screens/v07/voice-360-en-light.png) | ![Letters with the wave key beside Space](docs/screens/v07/type-360-en-light.png) |
 
-These are unedited Android views rendered on a host at 360 dp. See [more captures and validation](docs/VALIDATION-v07.md).
+These 360 dp Android views match v0.7. See [Termux voice typing](#termux-voice-typing) and [captures and validation](docs/VALIDATION-v08.md).
 
 ## Install or update
 
-Open the signed **TinyASR-Keyboard-v0.7.0.apk** on an ARM64 or x86_64 device. Check the [file size and SHA-256](docs/VALIDATION-v07.md) against your copy. This development APK uses version code 7. A local build writes the APK under `build/`. Model files are separate.
+Open the signed **TinyASR-Keyboard-v0.8.0.apk** on an ARM64 or x86_64 device. Check the [file size and SHA-256](docs/VALIDATION-v08.md) against your copy. This development APK uses version code 8. A local build writes the APK under `build/`. Model files are separate.
 
-- **Updating from v0.5 or v0.6** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
+- **Updating from v0.5, v0.6 or v0.7** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
 - **First install** — open **TinyASR Keyboard**, tap **Enable keyboard**, enable TinyASR in Android’s list, then return and choose it under **Active keyboard**. Tap **Allow microphone** if prompted.
 - **Prepare speech** — open **Speech languages**, search for a name or code, select one or more and tap **Save**. Check **Required files** and tap **Download missing files**. When the app says **Ready offline**, try the **Try your keyboard** field. Already installed the files? You can do this test offline.
 
 ## Quick start
+
+These steps apply to ordinary text fields. The Termux terminal always requires a separate review and insertion step.
 
 1. **Speak.** Place the cursor without selecting text. Tap the far-right microphone on either view. Start speaking when the waveform appears. The focused app shows and corrects words as you speak.
 2. **Pause or finish.** Tap **Ⅱ** to release the mic and **▶** to resume the same take. Tap **✓** once to finish. Sending a message is a separate action in your app. At two minutes of recorded audio, the take pauses and must be finished.
@@ -25,13 +27,30 @@ Open the signed **TinyASR-Keyboard-v0.7.0.apk** on an ARM64 or x86_64 device. Ch
 
 **Prefer to review first?** Turn off **Settings → Speech · on this device → Live typing**. Only the keyboard shows the draft until **✓** inserts the result. **×** discards it. In the default live mode the app may already have saved intermediate text. Hiding the keyboard, switching fields or locking the screen interrupts dictation and any text already visible can remain. If the app changes the draft, moves the cursor or cannot confirm ownership, dictation stops. For limited composing support, try review mode.
 
-### راهنمای سریع
+## Termux voice typing
+
+**Off by default.** Use this only at a normal, visible line prompt you understand. The keyboard cannot tell when a shell is asking for a password or has switched to an interactive program. Even one printable character can trigger an action. Avoid passwords, secrets, raw input, interactive confirmations and programs that act on keystrokes. Release Ctrl, Alt and other modifiers first.
+
+1. In **TinyASR Keyboard → Speech · on this device**, turn on **Termux voice typing**. Return to the official Termux app (`com.termux`). No Termux setting changes are needed.
+2. Check the active terminal session and prompt. Tap the microphone and speak. The corrected preview stays in the keyboard regardless of **Live typing**. Pause, resume and switch views as usual.
+3. Tap **✓** to stop and review. The final words may differ from the preview. Scroll to check the entire line, including punctuation and shell syntax. **×** discards the draft.
+4. Confirm that the same prompt is still active. Tap **Insert** once to send the displayed text as one line. TinyASR sends no Enter. At a normal shell prompt, check the resulting line before manually pressing Enter. If delivery is uncertain, inspect the terminal before doing anything else.
+
+| Keyboard preview | Final review before insertion |
+| --- | --- |
+| ![Listening with a rolling keyboard preview](docs/screens/v08/termux-listening.png) | ![Final one-line review with separate Insert button](docs/screens/v08/termux-review.png) |
+
+[Settings switch](docs/screens/v08/termux-setting.png) · [Persian review](docs/screens/v08/termux-review-fa.png) · [Supported input types, safety limits and host simulation](docs/VALIDATION-v08.md). These are actual Android keyboard views with a simulated terminal connection. The terminal can change sessions or prompt state without notifying Android.
+
+## راهنمای سریع
 
 برای فارسی، در **Speech languages** گزینهٔ **Persian (fa)** را انتخاب کنید، **Save** را بزنید و فایل‌های لازم را با **Download missing files** بگیرید. با باز کردن صفحه‌کلید، اول پنل صوتی را می‌بینید. ضبط فقط با زدن میکروفون سمت راست شروع می‌شود. متن هم‌زمان در برنامه نوشته و اصلاح می‌شود. برای مکث و ادامه از دکمه‌های **Ⅱ** و **▶** استفاده کنید. تیک متن را نهایی می‌کند و پیام را نمی‌فرستد.
 
 برای تایپ، دکمهٔ صفحه‌کلید پایین سمت راست را بزنید. با دکمهٔ موج کنار فاصله به پنل صوتی برگردید. جابه‌جایی ضبط یا مکث را تغییر نمی‌دهد. برای ویرایش دستی اول تیک را بزنید. نگه داشتن فاصله فهرست صفحه‌کلیدهای اندروید را باز می‌کند. اگر می‌خواهید متن تا زمان تأیید فقط در پنل بماند، **Live typing** را خاموش کنید. در این حالت ضربدر پیش‌نویس را کنار می‌گذارد.
 
 برای کادر دور کلیدها، در برنامه به بخش **Theme** زیر **Keyboard** بروید و **Key borders** را روشن کنید. از منوی چهارخانهٔ صفحه‌کلید هم به **Theme** دسترسی دارید. نسخهٔ ۰٫۵ این گزینه را نداشت.
+
+**ترموکس** — گزینهٔ **Termux voice typing** در بخش **Speech · on this device** به‌طور پیش‌فرض خاموش است. پس از روشن کردن آن، میکروفون را بزنید. متن فقط در صفحه‌کلید نمایش داده می‌شود. تیک را برای بازبینی متن نهایی بزنید. بعد از بررسی متن و اطمینان از اینکه هنوز در همان خط فرمان هستید، **Insert** را بزنید. متن در یک خط وارد می‌شود و صفحه‌کلید Enter نمی‌زند. ضربدر پیش‌نویس را حذف می‌کند. صفحه‌کلید نمی‌تواند درخواست رمز مخفی را تشخیص دهد. برای رمز، اطلاعات حساس یا برنامه‌های تعاملی استفاده نکنید. حتی یک حرف ممکن است عملی را اجرا کند.
 
 ## Speech languages and model files
 
@@ -54,22 +73,22 @@ Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. 
 ## Privacy and troubleshooting
 
 - The manifest requests **microphone** and **internet**. The keyboard processes audio and drafts in memory. With Live typing on, the focused app receives revisions. There is no server speech provider, analytics, account, update installer or background audio recording. The only network feature is your explicitly requested recognizer, VAD and language detector downloads. No transcription runs on a server. The app hosting the editor controls how it handles text it receives.
-- Password fields and editors requesting no personalized learning disable dictation and clipboard actions. Only a visible, listening keyboard requests that the screen stay on. Pausing clears that request. No microphone audio or transcript is logged. Enable **Advanced → Developer mode** if needed to collect **local signal measurements** covering input source, rate, duration, levels and event counts.
+- Android password fields and editors requesting no personalized learning disable dictation and clipboard actions. Clipboard actions stay blocked in the Termux terminal even with voice enabled. Only a visible, listening keyboard requests that the screen stay on. Pausing clears that request. TinyASR logs no microphone audio or transcript. A terminal or its programs may keep their own input history. Enable **Advanced → Developer mode** if needed to collect **local signal measurements** covering input source, rate, duration, levels and event counts.
 - In single-language mode, very quiet audio with no streaming result may get one bounded, locally amplified second pass. True silence and utterances longer than the recovery window are not replayed. Failure messages distinguish missing input, muted input, low level, missing model, unsupported language and an editor refusing insertion.
 - If a downloaded pack gives no words, first verify **Speech languages**, test in the built-in field, check the device's global microphone access, then under **Developer mode** try **Use alternate microphone source** and repeat. Share only the diagnostic summary if needed, not private recordings.
 - Recognition can vary on repeated audio, including after a pause. Very quiet speech and short language switches can be wrong. Check the final text before sending.
 
-See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study](docs/design/voice-first-v07.md), [v0.7 validation](docs/VALIDATION-v07.md), [sustained switching measurements](docs/VALIDATION-v03.md) and [typing layouts](docs/TYPING-LAYOUTS.md).
+See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study](docs/design/voice-first-v07.md), [v0.8 validation](docs/VALIDATION-v08.md), [sustained switching measurements](docs/VALIDATION-v03.md) and [typing layouts](docs/TYPING-LAYOUTS.md).
 
 ## Build and tests
 
 Linux x86_64 builds use Bash, Python 3, Git, curl, unzip, zip, tar and a host C/C++ toolchain. Audio and view tests also use ffmpeg and Maven. No Android Studio required.
 
 - `scripts/setup-android.sh`: installs verified build tools privately under .deps (JDK17, SDK 34, Build Tools 34.0.0, NDK r29 and Rust 1.101.0).
-- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.7.0.apk` (version code 7). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
+- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.8.0.apk` (version code 8). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
 - `scripts/test.sh`: host typing logic, model planner, layout and catalog/manifest tests.
 - `scripts/test-routing.sh`: deterministic router checks using the same router class as the microphone. With public replay fixtures prepared, `scripts/test-routing.sh .deps/smoke` exercises changes during live drafts. `scripts/benchmark-routing.py` compares fixed and automatic recognition on hash-pinned public speech without adding audio or models to Git.
-- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See [validation](docs/VALIDATION-v07.md) for the current results.
-- `scripts/test-routing.sh --pause .deps/smoke` compares paused and uninterrupted routes on four public clips. `scripts/test-views.sh` exercises the real IME views and host JNI using Robolectric. See the [validation steps](docs/VALIDATION-v07.md) for prerequisites and limits.
+- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See [validation](docs/VALIDATION-v08.md) for the current results.
+- `scripts/test-routing.sh --pause .deps/smoke` compares paused and uninterrupted routes on four public clips. `scripts/test-views.sh` exercises the real IME views and host JNI using Robolectric. See the [validation steps](docs/VALIDATION-v08.md) for prerequisites and limits.
 
 TinyASR [pinned source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) is Apache-2.0. Its license is bundled. Downloadable models are not redistributed in the APK. [Model card](https://huggingface.co/TelegramMessenger/TinyASR) · [Silero VAD](https://github.com/snakers4/silero-vad).
