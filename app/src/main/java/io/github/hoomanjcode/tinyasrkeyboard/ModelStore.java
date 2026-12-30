@@ -1,0 +1,49 @@
+package io.github.hoomanjcode.tinyasrkeyboard;
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+import org.json.*;
+
+final class ModelStore {
+ static final String PIN="c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
+ static final String BASE="https://raw.githubusercontent.com/dkaraush/tinyasr/"+PIN+"/models/";
+ static final Object LOCK=new Object();
+ final File root; final SharedPreferences prefs; final List<Pack> packs=new ArrayList<>();final Pack vad;
+ static final class Pack {
+  final String file,compressedHash,hash; final long compressedSize,size; final List<String> codes=new ArrayList<>();
+  Pack(JSONObject j)throws Exception {file=j.getString("file");if(!file.matches("[A-Za-z0-9_.-]+\\.gz")||file.contains(".."))throw new IOException("Invalid catalog name");compressedHash=j.getString("compressedSha256");hash=j.getString("sha256");compressedSize=j.getLong("compressedBytes");size=j.getLong("bytes");if(size<=0||size>200000000||compressedSize<=0||compressedSize>100000000||!hash.matches("[a-f0-9]{64}")||!compressedHash.matches("[a-f0-9]{64}"))throw new IOException("Invalid pinned catalog entry");JSONArray a=j.optJSONArray("languages");if(a!=null)for(int i=0;i<a.length();i++)codes.add(a.getString(i));}
+  String local(){return file.substring(0,file.length()-3);}
+  String label(){return file.replace(".tzf.gz","")+" · "+Math.round(compressedSize/1048576.0)+" MB";}
+ }
+ ModelStore(Context c)throws Exception {root=new File(c.getNoBackupFilesDir(),"models-"+PIN.substring(0,8));if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create model directory");prefs=c.getSharedPreferences("keyboard",Context.MODE_PRIVATE);JSONObject data;try(InputStream in=c.getAssets().open("catalog.json")){data=new JSONObject(new String(readAll(in),java.nio.charset.StandardCharsets.UTF_8));}if(!PIN.equals(data.getString("revision"))||!BASE.equals(data.getString("base")))throw new IOException("Untrusted catalog revision");vad=new Pack(data.getJSONObject("vad"));JSONArray a=data.getJSONArray("models");for(int i=0;i<a.length();i++)packs.add(new Pack(a.getJSONObject(i)));}
+ static byte[] readAll(InputStream in)throws IOException {ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}
+ List<String> languages(){TreeSet<String> set=new TreeSet<>();for(Pack p:packs)set.addAll(p.codes);return new ArrayList<>(set);}
+ List<Pack> choices(String code){List<Pack> a=new ArrayList<>();for(Pack p:packs)if(p.codes.contains(code))a.add(p);a.sort(Comparator.comparingLong(p->p.compressedSize));return a;}
+ String language(){String code=prefs.getString("voiceLanguage","fa");return languages().contains(code)?code:"en";}
+ Pack selected(String code){List<Pack> a=choices(code);String preferred=prefs.getString("pack:"+code,"");for(Pack p:a)if(p.file.equals(preferred))return p;return a.isEmpty()?null:a.get(0);}
+ void choose(String code,Pack p){if(p!=null&&p.codes.contains(code))prefs.edit().putString("voiceLanguage",code).putString("pack:"+code,p.file).apply();}
+ File path(Pack p){return new File(root,p.local());}
+ boolean present(Pack p){return p!=null&&path(p).isFile()&&path(p).length()==p.size;}
+ boolean ready(String lang){return present(vad)&&present(selected(lang));}
+ static String hex(byte[] a){StringBuilder b=new StringBuilder();for(byte x:a)b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();}
+ static String digest(File file)throws Exception {MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)md.update(b,0,n);}return hex(md.digest());}
+ void verify(Pack p)throws Exception{if(!present(p)||!digest(path(p)).equals(p.hash))throw new IOException("Missing or damaged model: "+p.file+". Download again.");}
+ interface Progress {void update(String msg);}
+ void download(Pack p,Progress progress)throws Exception {synchronized(LOCK){get(vad,progress);get(p,progress);}}
+ private void get(Pack p,Progress progress)throws Exception {if(present(p)&&digest(path(p)).equals(p.hash))return;
+  File compressed=File.createTempFile("download-",".part",root),expanded=File.createTempFile("model-",".part",root);
+  HttpURLConnection conn=null;try {URL url=new URL(BASE+p.file);if(!"https".equals(url.getProtocol())||!"raw.githubusercontent.com".equals(url.getHost()))throw new IOException("Untrusted model URL");conn=(HttpURLConnection)url.openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setInstanceFollowRedirects(false);conn.setRequestProperty("Accept-Encoding","identity");if(conn.getResponseCode()!=200)throw new IOException("Model HTTP "+conn.getResponseCode());
+   try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(compressed)){copyChecked(in,out,p.compressedSize,p.compressedHash,progress,p.file);}
+   try(InputStream in=new GZIPInputStream(new FileInputStream(compressed));OutputStream out=new FileOutputStream(expanded)){copyChecked(in,out,p.size,p.hash,null,p.file);}
+   Files.move(expanded.toPath(),path(p).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);progress.update("Verified: "+p.file);
+  }finally{if(conn!=null)conn.disconnect();compressed.delete();expanded.delete();}
+ }
+ private static void copyChecked(InputStream in,OutputStream out,long size,String hash,Progress progress,String name)throws Exception{MessageDigest md=MessageDigest.getInstance("SHA-256");byte[] b=new byte[65536];long total=0;int n,last=-1;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");total+=n;if(total>size)throw new IOException("Unexpected model size");md.update(b,0,n);out.write(b,0,n);int pct=(int)(100*total/size);if(progress!=null&&pct/5!=last){last=pct/5;progress.update(name+" · "+pct+"%");}}if(total!=size||!hex(md.digest()).equals(hash))throw new IOException("Model integrity check failed");}
+ void delete(Pack p){synchronized(LOCK){if(p!=null)path(p).delete();}}
+ static String display(String code){Locale l=Locale.forLanguageTag(code.replace('_','-'));String name=l.getDisplayName(Locale.ENGLISH);return (name.isEmpty()?code:name)+"  ("+code+")";}
+}
