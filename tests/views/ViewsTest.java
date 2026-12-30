@@ -1040,4 +1040,34 @@ public class ViewsTest {
         tap("Voice pad");
         assertEquals(0,commits);assertEquals(0,picker.requests);assertNull(clip.device);
     }
+    @Test public void termuxRules(){
+        EditorInfo e=new EditorInfo();
+        e.packageName="com.termux";
+        e.imeOptions=EditorInfo.IME_FLAG_NO_FULLSCREEN;
+        int legacy=InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        for(int type:new int[]{InputType.TYPE_NULL,legacy}){
+            e.inputType=type;
+            assertTrue(TermuxInput.eligible(e));
+            TermuxInput target=new TermuxInput(e);
+            e.fieldId++;
+            assertFalse(target.matches(e));
+            e.imeOptions|=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            assertFalse(TermuxInput.eligible(e));
+            e.imeOptions=EditorInfo.IME_FLAG_NO_FULLSCREEN;
+        }
+        for(int type:new int[]{0x81,0x91,0xe1,0x12,legacy|1,legacy|0x1000,0x90,1}){
+            e.inputType=type;
+            assertFalse(TermuxInput.eligible(e));
+        }
+        e.inputType=legacy;e.imeOptions=0;
+        assertFalse(TermuxInput.eligible(e));
+        e.packageName="com.termux.other";e.inputType=0;
+        assertFalse(TermuxInput.eligible(e));
+        for(int cp=0;cp<=159;cp++){
+            if(Character.isISOControl(cp))assertEquals("a b",TermuxInput.oneLine("a"+(char)cp+"b"));
+        }
+        assertEquals("سلام 🙂 Café",TermuxInput.oneLine("\tسلام\n🙂\r\nCafé\u001b"));
+        assertEquals("a b c d",TermuxInput.oneLine("a\u2028b\u2029c\u202ed"));
+        assertEquals("",TermuxInput.oneLine("\r\t\u0000\u007f\u0085\u001b\ud800"));
+    }
 }
