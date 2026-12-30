@@ -152,7 +152,14 @@ public class ViewsTest {
                     store.prefs.edit().putString("typingActive",language).putInt("theme",theme).apply();
                     start();
                     String suffix=w+"-"+language+"-"+(theme==1?"light":"dark");
+                    shot("voice-"+suffix);
+                    assertEquals(200,view.getHeight());
+                    View bar=view.getChildAt(0);
+                    tap("Show typing keyboard");
+                    assertSame(bar,view.getChildAt(0));
                     shot("type-"+suffix);
+                    assertTrue(button("Show voice pad").getWidth()>=96);
+                    assertTrue(button("Space •").getWidth()>=198);
                     assertEquals(488,view.getHeight());
                     assertTrue(button("Speech,").getWidth()>=96);
                     assertTrue(button("Start dictation").getHeight()>=96);
@@ -161,10 +168,8 @@ public class ViewsTest {
                     assertEquals(488,view.getHeight());
                     assertNull(find(view,"Delete"));
                     assertEquals(4,view.getChildCount());
-                    tap("Voice only");
-                    shot("voice-"+suffix);
-                    assertEquals(200,view.getHeight());
-                    tap("Show typing keyboard");
+                    tap("Voice pad");
+                    assertNotNull(button("Show typing keyboard"));
                 }
             }
         }
@@ -285,6 +290,7 @@ public class ViewsTest {
         assertFalse(view.getKeepScreenOn());
     }
     @Test public void typingSpace(){
+        tap("Show typing keyboard");
         spaceTapCancelHold("Space •");
         View space=button("Space •");
         touch(space,MotionEvent.ACTION_DOWN,0,0);
@@ -300,12 +306,15 @@ public class ViewsTest {
         assertEquals(2,picker.requests);
     }
     @Test public void voiceSpace(){
-        tap("Open tools");tap("Voice only");
         spaceTapCancelHold("Insert space");
-        assertTrue(button("Show typing keyboard").performLongClick());
+        assertFalse(button("Show typing keyboard").isLongClickable());
+        tap("Show typing keyboard");
+        assertEquals(1,picker.requests);
+        tap("Open tools");tap("Choose system keyboard");
         assertEquals(2,picker.requests);
     }
     @Test public void hiddenBeforeSpaceHold()throws Exception{
+        tap("Show typing keyboard");
         Clip clip=source("jfk.pcm");
         View space=button("Space •");
         touch(space,MotionEvent.ACTION_DOWN,0,0);
@@ -357,7 +366,7 @@ public class ViewsTest {
         tap("Open tools");tap("Layouts");tap("Use English");
         tap("Speech,");tap("Switch typing language");assertEquals("fa",store.speechMode().id);
         tap("Open tools");tap("Next language");assertEquals("en",store.speechMode().id);
-        tap("Open tools");tap("Voice only");
+        tap("Open tools");tap("Voice pad");
         tap("Insert space");tap("Comma");tap("Full stop");tap("Delete");
         assertEquals("existing ,",field.toString());
         tap("Show typing keyboard");
@@ -431,7 +440,7 @@ public class ViewsTest {
     }
     @Test public void cancelWhileFinishing()throws Exception{
         store.prefs.edit().putBoolean("liveTyping",false).apply();
-        store.prefs.edit().putString("typingActive","fa").putInt("theme",2).putBoolean("voiceOnly",true).apply();
+        store.prefs.edit().putString("typingActive","fa").putInt("theme",2).apply();
         store.setMode(new SpeechMode(store.speech(),"fa"));
         start();
         Clip clip=source("fa-sample.pcm");
@@ -439,7 +448,9 @@ public class ViewsTest {
         waitFor(()->clip.samples>=84800);
         shot("voice-listening-fa-dark");
         blockedSpace("Insert space");
+        switchDuringTake(true,true);
         tap("Pause dictation");
+        switchDuringTake(false,false);
         blockedSpace("Insert space");
         shot("voice-paused-fa-dark");
         tap("Accept dictation");
@@ -472,7 +483,8 @@ public class ViewsTest {
         int[] root=new int[2],point=new int[2];
         view.getLocationInWindow(root);b.getLocationInWindow(point);
         int x=point[0]-root[0],y=point[1]-root[1],w=b.getWidth(),h=b.getHeight();
-        Bitmap frame=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
+        // The voice pad may grow into the full keyboard on UP. Allocate outside the timing.
+        Bitmap frame=Bitmap.createBitmap(view.getWidth(),Math.max(view.getHeight(),900),Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(frame);
         view.draw(canvas);
         int[] before=new int[w*h],pressed=new int[w*h];
@@ -498,6 +510,7 @@ public class ViewsTest {
         long click=System.nanoTime();
         assertNotNull(button(next));
         layout();
+        assertTrue(view.getHeight()<=frame.getHeight());
         view.draw(canvas);
         long drawn=System.nanoTime();
         downEvent.recycle();upEvent.recycle();frame.recycle();
@@ -506,6 +519,7 @@ public class ViewsTest {
         return up;
     }
     @Test public void touchResponse(){
+        tap("Show typing keyboard");
         View tile=null;
         for(int i=0;i<7;i++){
             timed("q","q");assertEquals(i+1,commits);
@@ -526,6 +540,7 @@ public class ViewsTest {
     }
 
     @Test public void fastTyping(){
+        tap("Show typing keyboard");
         layout();
         String sequence="quickqwertyquickqwerty";
         for(char c:sequence.toCharArray()){
@@ -536,6 +551,33 @@ public class ViewsTest {
         idle(20);
         assertEquals("existing"+sequence,field.toString());
         assertEquals(sequence.length(),commits);
+    }
+    private void switchDuringTake(boolean letters,boolean listening){
+        LiveDictation take=ReflectionHelpers.getField(ime,"live");
+        EditorDraft owned=ReflectionHelpers.getField(ime,"draft");
+        View bar=view.getChildAt(0);
+        assertNotNull(take);assertNotNull(owned);
+        DictationState.Phase phase=listening?DictationState.Phase.LISTENING:DictationState.Phase.PAUSED;
+        assertEquals(phase,take.state.phase());
+        String toLetters="Show typing keyboard",toVoice="Show voice pad";
+        timed(letters?toLetters:toVoice,letters?toVoice:toLetters);
+        assertSame(bar,view.getChildAt(0));
+        assertSame(take,ReflectionHelpers.getField(ime,"live"));
+        assertSame(owned,ReflectionHelpers.getField(ime,"draft"));
+        assertEquals(phase,take.state.phase());
+        assertEquals(listening,view.getKeepScreenOn());
+        assertEquals(0,commits);assertEquals(0,sends);assertEquals(0,picker.requests);
+        for(int i=1;i<view.getChildCount();i++){
+            ViewGroup row=(ViewGroup)view.getChildAt(i);
+            for(int j=0;j<row.getChildCount();j++){
+                View key=row.getChildAt(j);
+                assertEquals(key==button(letters?toVoice:toLetters),key.isEnabled());
+            }
+        }
+        // Even an accessibility click on a disabled editor action must not send.
+        button("Enter or editor action").performClick();
+        assertEquals(0,sends);
+        assertEquals(0,commits);
     }
     @Test public void dictation()throws Exception{
         editor(false);
@@ -551,6 +593,8 @@ public class ViewsTest {
         assertEquals(0,commits);
         assertTrue("inline revisions "+revisions,revisions>=2);
         assertEquals(8,BaseInputConnection.getComposingSpanStart((Spannable)field));
+        shot("voice-live-en-light");
+        switchDuringTake(true,true);
         shot("listening-en-light");
         editorShot("live-en");
         System.out.printf(Locale.ROOT,"start to first test PCM %.3fms%n",(clip.firstSample-cold)/1e6);
@@ -567,10 +611,16 @@ public class ViewsTest {
         // must use the live native session. The real fixture directory is untouched.
         Path pack=store.path(store.plan().routes.get("en")).toPath();
         Files.move(pack,pack.resolveSibling("temporarily-unavailable"));
+        switchDuringTake(false,false);
+        blockedSpace("Insert space");
+        switchDuringTake(true,false);
+        assertEquals(reads,clip.reads);
+        assertEquals(8,BaseInputConnection.getComposingSpanStart(field));
         clip.firstSample=0;
         long warm=timed("Resume dictation","Pause dictation");
         waitFor(()->clip.samples>=112000);
         assertNotSame(device,clip.device);
+        switchDuringTake(false,true);
         assertTrue(view.getKeepScreenOn());
         assertTrue(field.toString().startsWith("existing And"));
         System.out.printf(Locale.ROOT,"resume to first test PCM %.3fms%n",(clip.firstSample-warm)/1e6);
@@ -582,6 +632,8 @@ public class ViewsTest {
         assertEquals(1,commits);
         assertEquals(0,sends);
         assertEquals(-1,BaseInputConnection.getComposingSpanStart((Spannable)field));
+        assertTrue(button("Insert space").isEnabled());
+        assertEquals(0,picker.requests);
         assertEquals(1,field.toString().split("my fellow",-1).length-1);
         assertTrue(field.toString(),field.toString().startsWith("existing ")&&field.toString().contains("country"));
     }
@@ -624,6 +676,7 @@ public class ViewsTest {
         start();
         assertEquals(View.LAYOUT_DIRECTION_LTR,view.getLayoutDirection());
         assertEquals(View.LAYOUT_DIRECTION_RTL,ime.getResources().getConfiguration().getLayoutDirection());
+        tap("Show typing keyboard");
         shot("rtl-fa");
         Clip clip=source("fa-sample.pcm");
         tap("Start dictation");
@@ -634,6 +687,8 @@ public class ViewsTest {
         tap("Pause dictation");
         assertFalse(view.getKeepScreenOn());
         shot("paused-fa-light");
+        switchDuringTake(false,false);
+        shot("voice-paused-fa-light");
         tap("Accept dictation");
         waitFor(()->find(view,"Accept dictation")==null);
         assertTrue(field.toString(),field.toString().startsWith("متن قبلی این"));
@@ -789,6 +844,11 @@ public class ViewsTest {
         assertTrue(store.speechMode().automatic());
         Clip clip=source("163.pcm");
         tap("Start dictation");
+        waitFor(()->clip.samples>=48000);
+        switchDuringTake(true,true);
+        waitFor(()->clip.samples>=128000);
+        switchDuringTake(false,true);
+        assertTrue(store.speechMode().automatic());
         waitFor(()->clip.samples>=clip.pcm.limit());
         assertTrue(revisions>1);
         tap("Accept dictation");
@@ -807,9 +867,10 @@ public class ViewsTest {
                 store.prefs.edit().putInt("theme",theme).putString("typingActive",language).apply();
                 start();
                 String suffix=language+(theme==1?"-light":"-dark");
+                tap("Show typing keyboard");
                 shot("borders-"+suffix);
                 assertEquals(488,view.getHeight());
-                tap("Open tools");tap("Voice only");
+                tap("Open tools");tap("Voice pad");
                 shot("voice-borders-"+suffix);
                 assertEquals(200,view.getHeight());
                 tap("Show typing keyboard");

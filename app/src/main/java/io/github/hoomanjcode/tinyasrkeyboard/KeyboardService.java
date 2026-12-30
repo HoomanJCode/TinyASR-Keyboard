@@ -21,6 +21,9 @@ public final class KeyboardService extends InputMethodService {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private ModelStore store;
     private LinearLayout surface;
+    // A page belongs to the visible editor. It is independent of speech mode and capture.
+    private enum Page { VOICE, TYPING }
+    private Page page=Page.VOICE;
     private boolean editing,resizing,theming;
     private int pinCount;
     private TextView speechChip;
@@ -46,14 +49,13 @@ public final class KeyboardService extends InputMethodService {
     private int board(){return dark()?0xff232832:0xffe8eef5;}private int normal(){return dark()?0xff353d4a:0xffffffff;}
     private int mod(){return dark()?0xff414f65:0xffd2dfed;}private int fg(){return dark()?0xffedf2fa:0xff21313e;}
     private int primary(){return dark()?0xffa8d5ff:0xffb4d8fa;}
-    private boolean voiceOnly(){return store!=null&&store.prefs.getBoolean("voiceOnly",false);}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private final BroadcastReceiver screenOff=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
-                key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")||key.equals("voiceOnly")))abort();
+                key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")))abort();
     };
     @Override public void onCreate(){
         super.onCreate();
@@ -66,6 +68,8 @@ public final class KeyboardService extends InputMethodService {
     @Override public View onCreateInputView(){
         clearTake();
         clearCaches();
+        page=Page.VOICE;
+        closePanels();
         surface=new LinearLayout(this){
             @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
                 super.onSizeChanged(w,h,oldW,oldH);
@@ -78,7 +82,13 @@ public final class KeyboardService extends InputMethodService {
             }
             @Override public void onVisibilityAggregated(boolean visible){
                 super.onVisibilityAggregated(visible);
-                if(!visible&&surface==this)abort();
+                if(!visible&&surface==this&&showing){
+                    boolean changed=page!=Page.VOICE||panelOpen()||mode!=0;
+                    page=Page.VOICE;
+                    closePanels();
+                    if(live!=null)abort();
+                    else if(changed)post(()->{if(surface==this&&showing&&isAttachedToWindow())render();});
+                }
             }
         };
         surface.setOrientation(LinearLayout.VERTICAL);
@@ -91,6 +101,7 @@ public final class KeyboardService extends InputMethodService {
         clearTake();
         clearCaches();
         super.onStartInput(e,restart);
+        if(!restart||!showing)page=Page.VOICE;
         shift=caps=false;
         closePanels();
         // onStartInputView follows for the visible keyboard and performs the layout once.
@@ -98,13 +109,14 @@ public final class KeyboardService extends InputMethodService {
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         clearTake();
         super.onStartInputView(e,restart);
+        if(!showing)page=Page.VOICE;
         showing=true;
         closePanels();
         refreshSpeech();
         syncLayout();
         render();
     }
-    private void hidden(){showing=false;clearTake();clearCaches();}
+    private void hidden(){showing=false;page=Page.VOICE;closePanels();clearTake();clearCaches();}
     @Override public void onFinishInputView(boolean finishing){hidden();super.onFinishInputView(finishing);}
     @Override public void onWindowHidden(){hidden();super.onWindowHidden();}
     @Override public void onFinishInput(){hidden();super.onFinishInput();}
@@ -156,7 +168,12 @@ public final class KeyboardService extends InputMethodService {
         generation++;
         main.removeCallbacks(guard);
         if(surface!=null)surface.setKeepScreenOn(false);
-        if(live!=null)live.cancel();
+        if(live!=null){
+            live.cancel();
+            // Never return a frozen editing key or private tile to an idle keyboard.
+            rows.evictAll();
+            grid.evictAll();
+        }
         if(recording!=null)recording.preview("");
         live=null;recording=null;owner=null;editorAtStart=null;
         if(same&&previous!=null)previous.release();
@@ -316,10 +333,15 @@ public final class KeyboardService extends InputMethodService {
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
             inline?null:()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
             ()->transition(id,"accept"));
-        // Preserve the key layout and touch geometry. Only swap the 48 dp toolbar.
-        surface.removeViewAt(0);
-        surface.addView(recording,0,new LinearLayout.LayoutParams(-1,dp(48)));
-        freezeKeys();
+        if(panelOpen()){
+            // A tools panel would otherwise freeze without a way to navigate.
+            closePanels();
+            render();
+        }else{
+            surface.removeViewAt(0);
+            surface.addView(recording,0,new LinearLayout.LayoutParams(-1,dp(48)));
+            freezeKeys();
+        }
         showPhase(true);
         main.post(guard);
         worker.execute(live::run);
@@ -411,18 +433,24 @@ public final class KeyboardService extends InputMethodService {
             return true;
         });
     }
+    private String shortcutIcon(Shortcut s){
+        return s==Shortcut.VOICE&&page==Page.VOICE?"keyboard":s.icon;
+    }
     private String name(Shortcut s){
         switch(s){
-            case VOICE:return voiceOnly()?"Typing keyboard":"Voice only";
+            case VOICE:return page==Page.VOICE?"Typing keyboard":"Voice pad";
             case PASTE:return "Paste from clipboard";
             case SYSTEM:return "Choose system keyboard";
             case SETTINGS:return "Keyboard settings";
             case SPEECH:return "Manage speech languages";
             case HAND:return "One-handed layout, cycle left, right and full width";
             case RESIZE:return "Resize keyboard";
-            case THEME:return "Change keyboard theme";
+            case THEME:return "Change keyboard theme and key borders";
             default:return s.label;
         }
+    }
+    private boolean panelOpen(){
+        return tools||chooseLayout||editing||resizing||theming||!altLetters.isEmpty();
     }
     private void closePanels(){
         tools=chooseLayout=editing=resizing=theming=false;
@@ -440,7 +468,7 @@ public final class KeyboardService extends InputMethodService {
             case PASTE:editorAction(android.R.id.paste);break;
             case EDIT:editing=true;break;
             case LAYOUTS:chooseLayout=true;break;
-            case VOICE:store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();break;
+            case VOICE:page=page==Page.VOICE?Page.TYPING:Page.VOICE;break;
             case LANGUAGE:changeLayout();return;
             case RESIZE:resizing=true;break;
             case THEME:theming=true;break;
@@ -480,7 +508,7 @@ public final class KeyboardService extends InputMethodService {
     private void toolbar(int width){
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
-        boolean back=tools||chooseLayout||editing||resizing||theming||!altLetters.isEmpty()||mode==3;
+        boolean back=panelOpen()||mode==3;
         icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
             closePanels();
             tools=!back;
@@ -493,7 +521,7 @@ public final class KeyboardService extends InputMethodService {
         if(pinCount==0)pad(bar,1);
         for(int i=0;i<pinCount;i++){
             Shortcut s=pins.get(i);
-            Glyph pin=new Glyph(this,s.icon,fg(),21);
+            Glyph pin=new Glyph(this,shortcutIcon(s),fg(),21);
             action(pin,name(s),()->runTool(s));
             if(tools){
                 plate(pin,normal(),12,3,8);
@@ -544,14 +572,14 @@ public final class KeyboardService extends InputMethodService {
             tile.setGravity(Gravity.CENTER);
             action(tile,name(s),()->runTool(s));
             dragSource(tile,s);
-            Glyph icon=new Glyph(this,s.icon,fg(),22);
+            Glyph icon=new Glyph(this,shortcutIcon(s),fg(),22);
             icon.setDuplicateParentStateEnabled(true);
             plate(icon,normal(),12,0,0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
             params.setMargins(dp(5),dp(3),dp(5),0);
             tile.addView(icon,params);
             TextView label=new TextView(this);
-            label.setText(s==Shortcut.VOICE&&voiceOnly()?"Typing":s.label);
+            label.setText(s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             label.setTextColor(fg());
             label.setMaxLines(1);
@@ -574,7 +602,13 @@ public final class KeyboardService extends InputMethodService {
                 node.setClassName(Button.class.getName());
             }
         });
-        v.setOnClickListener(x->{if(!x.isAttachedToWindow()||!x.isEnabled()||live!=null)return;if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
+        v.setOnClickListener(x->{
+            if(!showing||!x.isAttachedToWindow()||!x.isShown()||!x.isEnabled())return;
+            if(live!=null&&!(x.getTag() instanceof Page))return;
+            if(store==null||store.prefs.getBoolean("haptic",true))
+                x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            fn.run();
+        });
     }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
         Glyph v=new Glyph(this,icon,ink,size);action(v,desc,fn);plate(v,color,22,2,5,borders());add(r,v,weight,h,0);return v;
@@ -618,10 +652,20 @@ public final class KeyboardService extends InputMethodService {
         tool(bottom,"ABC","Return to letters",h,mod(),true,this::typingKeyboard);
         glyph(bottom,"keyboard","Choose system keyboard",1,h,mod(),fg(),22,this::picker);
     }
-    private void typingKeyboard(){
+    private void typingKeyboard(){navigate(Page.TYPING);}
+    private void navigate(Page destination){
+        if(live!=null&&!owns(generation)){abort();return;}
+        // Toolbar pins can include the reciprocal shortcut. Refresh its icon and label if so.
+        boolean keepToolbar=!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
+        page=destination;
         closePanels();
-        if(voiceOnly())store.prefs.edit().putBoolean("voiceOnly",false).apply();
-        render();
+        render(keepToolbar);
+    }
+    private void pageKey(LinearLayout row,Page destination,float weight,int height){
+        boolean letters=destination==Page.TYPING;
+        View key=glyph(row,letters?"keyboard":"wave",letters?"Show typing keyboard":"Show voice pad",
+                weight,height,mod(),fg(),letters?22:19,()->navigate(destination));
+        key.setTag(destination);
     }
     private boolean borders(){return store!=null&&store.prefs.getBoolean("keyBorders",false);}
     private void themePanel(){
@@ -662,8 +706,7 @@ public final class KeyboardService extends InputMethodService {
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
         glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
-        View keyboard=glyph(edits,"keyboard","Show typing keyboard • hold for system keyboards",1,48,mod(),fg(),22,this::typingKeyboard);
-        keyboard.setOnLongClickListener(v->{picker();return true;});
+        pageKey(edits,Page.TYPING,1,48);
     }
     private boolean holdSpace(View key){
         if(key.isEnabled()&&key.isShown()&&visible())picker();
@@ -744,8 +787,10 @@ public final class KeyboardService extends InputMethodService {
         View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",1,h,board(),fg(),21,this::changeLayout);
         globe.setOnLongClickListener(v->{picker();return true;});
         TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],
-            "Space • swipe to move cursor • hold for Android keyboard picker",4.2f,h,mod(),14,()->text(" "));
+            "Space • swipe to move cursor • hold for Android keyboard picker",2.84f,h,mod(),14,()->text(" "));
         spaceGestures(space);
+        // Together with Space this uses the original 4.2 units. Period and Enter stay put.
+        pageKey(bot,Page.VOICE,1.36f,h);
         TextView period=key(bot,".",fa?"Period • hold for Persian half space":"Period • hold for question mark",
                 .9f,h,board(),21,()->text("."));
         period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
@@ -766,9 +811,13 @@ public final class KeyboardService extends InputMethodService {
             surface.addView(row);
         }
     }
-    private void render(){
+    private void render(){render(false);}
+    private void render(boolean keepToolbar){
         if(surface==null)return;
-        surface.removeAllViews();
+        // Keep the same attached recording bar, including its live PCM history and controls.
+        boolean keep=live==null?keepToolbar:surface.getChildAt(0)==recording;
+        if(keep)surface.removeViews(1,surface.getChildCount()-1);
+        else surface.removeAllViews();
         int width=surface.getWidth()>0?Math.round(surface.getWidth()/getResources().getDisplayMetrics().density):
                 getResources().getConfiguration().screenWidthDp;
         int hand=store==null?0:store.prefs.getInt("hand",0);
@@ -780,8 +829,10 @@ public final class KeyboardService extends InputMethodService {
         int h=landscape?Math.min(37,normalH):normalH;
         boolean numbers=store!=null&&store.prefs.getBoolean("numberRow",false);
         int panelH=(4*h+(numbers?h-8:0))/3;
-        if(live!=null)surface.addView(recording,new LinearLayout.LayoutParams(-1,dp(48)));
-        else toolbar(width-inset-6);
+        if(!keep){
+            if(live!=null)surface.addView(recording,new LinearLayout.LayoutParams(-1,dp(48)));
+            else toolbar(width-inset-6);
+        }
         if(chooseLayout){
             LinearLayout list=null;
             int idx=0;
@@ -799,28 +850,26 @@ public final class KeyboardService extends InputMethodService {
                 String a=new String(Character.toChars(cp));
                 key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
             });
-        }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+voiceOnly()+":"+protectedField(),
+        }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+page+":"+protectedField(),
                 ()->expandedTools(panelH));
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();
-        else if(voiceOnly()&&mode!=3)voiceKeys();
+        else if(page==Page.VOICE&&mode!=3)cachedRows(rows,"voice:"+fa+":"+dark()+":"+borders(),this::voiceKeys);
         else if(mode==0)cachedRows(rows,typing+":"+shift+":"+caps+":"+h+":"+numbers+":"+dark()+":"+borders(),
                 ()->typingRows(h,numbers));
         else typingRows(h,numbers);
         if(live!=null)freezeKeys();
     }
     private void freezeKeys(){
-        // Never reuse a frozen row. In particular, do not re-enable a private editor's paste tile.
-        rows.evictAll();
-        grid.evictAll();
+        // Navigation cannot write text, launch the system picker or start capture.
         for(int i=1;i<surface.getChildCount();i++){
             LinearLayout keys=(LinearLayout)surface.getChildAt(i);
             for(int j=0;j<keys.getChildCount();j++){
                 View key=keys.getChildAt(j);
                 key.cancelLongPress();
                 key.setPressed(false);
-                key.setEnabled(false);
+                key.setEnabled(key.getTag() instanceof Page);
             }
         }
     }

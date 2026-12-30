@@ -45,6 +45,7 @@ final class Glyph extends View {
         case "shift":points(c,2,12,12,3,22,12,17,12,17,20,7,20,7,12,2,12);break;
         case "caps":points(c,3,11,12,3,21,11,16,11,16,16,8,16,8,11,3,11);c.drawLine(7,21,17,21,p);break;
         case "emoji":c.drawCircle(12,12,9,p);c.drawPoint(9,9,p);c.drawPoint(15,9,p);c.drawArc(7,8,17,17,18,144,false,p);break;
+        case "switch":points(c,3,8,20,8,16,4);points(c,21,16,4,16,8,20);break;
         case "keyboard":c.drawRoundRect(2,5,22,19,2,2,p);for(int x=6;x<21;x+=4)c.drawPoint(x,9,p);c.drawLine(7,15,17,15,p);break;
         case "close":points(c,6,6,18,18);points(c,18,6,6,18);break;
         case "settings":c.drawCircle(12,12,7,p);c.drawCircle(12,12,2.4f,p);for(int i=0;i<8;i++){c.drawLine(12,2,12,5,p);c.rotate(45,12,12);}break;
