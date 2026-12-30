@@ -10,7 +10,11 @@ Run from the repository root on Linux with the existing SDK, Java 17, host compi
 from runpy import run_path
 
 render = run_path("tests/views/preview.py")["render"]
-frames = render("""
+pitch = [f"pitch-{width}-{lang}-{style}" for width in (320, 360, 393, 420)
+         for lang in ("en", "fa") for style in ("plain", "outlined")]
+frames = render(pitch + """
+    pitch-hand-1-en pitch-hand-2-en pitch-hand-1-fa pitch-hand-2-fa
+    pitch-land-en pitch-land-fa hold-a
     type-360-en-dark borders-fa-light type-393-fa-light type-432-en-dark
     compact-fa numbers-fa tools-360-en-dark clipboard clipboard-dark clipboard-rtl
     settings-home-dark settings-voice-typing-dark settings-theme-light settings-theme-rtl
@@ -24,7 +28,9 @@ frames = render("""
 
 ## What to check
 
-- Compare with the [vector study](../../docs/design/manual-v09.md) using proportions and visual hierarchy. Inspect 360, 393 and 432 dp in English and Persian. Verify number hints, readable glyphs, distinct modifiers, Space, globe, wave, accent Enter and independent borders. Check the smallest one-handed Persian layout. Hold an accented letter to reach both the variant and the digit. With Number row enabled the hints disappear.
+- Compare with the [vector study](../../docs/design/manual-v09.md) using proportions and visual hierarchy. Inspect 320, 360, 393, 420 and 432 dp in English and Persian. Verify number hints, readable glyphs, distinct modifiers, Space, globe, wave, accent Enter and independent borders. Check the smallest one-handed Persian layout. Hold an accented letter to reach both the variant and the digit. With Number row enabled the hints disappear.
+- `pitchAndEdgeHits`, `oneHandHits` and `landscapeLetterHits` measure painted faces and native view rectangles. They dispatch root events at centers, shared boundaries and gutters and check exact editor output. In English, check the visual A/L inset and alignment of Z through M below S through K. In Persian, check eleven columns on every row, with چ and ژ directly before Delete.
+- `rapidLetterTouches`, `driftCancelHoldAndDelete`, `rootSpaceGestures` and `persianDirectAndHeldLetters` cover two fingers, Shift, adjacent cells, jitter and cancellation, held variants, repeated deletion, punctuation and mixed letter/Space release order. These are deterministic synthetic coordinates. They do not measure a person's error rate.
 - Check the four-column tray, pin and swap actions, pressed feedback, RTL arrows and Back. Review home groups, the Theme sample and permission and missing-file destinations. Check that navigating pages never starts a recording or download. Check Developer mode on and off.
 - Clipboard opens cards without an editor action. Only an explicit tap requests Paste, Copy or Cut. Test opt-out across the panel and Text editing, plus private fields and Termux. No clipboard contents are needed.
 - Check voice-first reopening, page switches while listening and paused, Space tap, hold, slide and cancel, ordinary composition and review mode, permissions, lock, focus loss and keep-awake cleanup. Termux requires opt-in, an IME-only preview and separate one-line Insert. Check for zero interim writes, no automatic Enter, duplicate suppression and interruption safety.

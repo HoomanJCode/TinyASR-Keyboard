@@ -40,6 +40,8 @@ The terminal can change sessions or prompt state without notifying Android. See 
 
 برای تایپ، دکمهٔ صفحه‌کلید پایین سمت راست را بزنید. با دکمهٔ موج کنار فاصله به پنل صوتی برگردید. جابه‌جایی ضبط یا مکث را تغییر نمی‌دهد. برای ویرایش دستی اول تیک را بزنید. نگه داشتن فاصله فهرست صفحه‌کلیدهای اندروید را باز می‌کند. اگر می‌خواهید متن تا زمان تأیید فقط در پنل بماند، **Voice typing → Live typing** را خاموش کنید. در این حالت ضربدر پیش‌نویس را کنار می‌گذارد.
 
+در چیدمان فارسی، «چ» و «ژ» در انتهای ردیف سوم کنار کلید حذف هستند. برای همزه، «ا» را نگه دارید. برای نیم‌فاصله، نقطه را نگه دارید.
+
 برای کادر دور کلیدها، در برنامه به بخش **Theme** بروید و **Key borders** را روشن کنید. از منوی چهارخانهٔ صفحه‌کلید هم به **Theme** دسترسی دارید. نسخهٔ ۰٫۵ این گزینه را نداشت.
 
 **ترموکس** — گزینهٔ **Termux voice typing** در بخش **Voice typing** به‌طور پیش‌فرض خاموش است. پس از روشن کردن آن، میکروفون را بزنید. متن فقط در صفحه‌کلید نمایش داده می‌شود. تیک را برای بازبینی متن نهایی بزنید. بعد از بررسی متن و اطمینان از اینکه هنوز در همان خط فرمان هستید، **Insert** را بزنید. متن در یک خط وارد می‌شود و صفحه‌کلید Enter نمی‌زند. ضربدر پیش‌نویس را حذف می‌کند. صفحه‌کلید نمی‌تواند درخواست رمز مخفی را تشخیص دهد. برای رمز، اطلاعات حساس یا برنامه‌های تعاملی استفاده نکنید. حتی یک حرف ممکن است عملی را اجرا کند.
@@ -58,6 +60,7 @@ Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. 
 
 - Tap **Space** to insert one space. Slide left or right on the typing keyboard’s spacebar to move the cursor. Hold **Space** to open Android’s keyboard picker directly. Finish first, or discard a review draft. **Tools → System** also opens Android’s picker.
 - Choose **Languages → Typing layouts** to set the list. Tap the globe to cycle TinyASR [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Choose **Tools → Layouts** to select one by name. Holding the globe also opens Android’s picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
+- In English, the side gaps beside A and L belong to those keys. In Persian, **چ** and **ژ** have their own keys before Delete. Hold **ا** for hamza.
 - In English and Persian, hold a letter with a small number to type that digit. When a letter also has variants, choose the digit or variant from the alternate row. **Preferences → Number row** replaces the hints with a separate row.
 - Tap the grid for tools. Hold a tile and drag it over a top shortcut to pin it, or drag one shortcut over another to swap them. Screen readers have pin actions. The Back arrow closes the tray. Narrow keyboards fit fewer pins.
 - **Clipboard** opens action cards. Tap **Paste** to ask the editor to paste, or use **Copy** or **Cut** on a selection. Turn off **Settings → Clipboard → Clipboard actions** to disable all three across the keyboard. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
