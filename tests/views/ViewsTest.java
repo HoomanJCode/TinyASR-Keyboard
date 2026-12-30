@@ -1579,4 +1579,124 @@ public class ViewsTest {
         assertEquals(-1f,back.getScaleX(),0f);
         settingsFrame(page,"settings-theme-rtl");
     }
+
+    // Use root coordinates computed from the requested pitch. Looking up the target by
+    // label and calling performClick() would miss holes, overlaps and wrong key positions.
+    private boolean rootEvent(int action,float x,float y){
+        long now=SystemClock.uptimeMillis();
+        if(action==MotionEvent.ACTION_DOWN)down=now;
+        MotionEvent event=MotionEvent.obtain(down,now,action,x,y,0);
+        try{return view.dispatchTouchEvent(event);}finally{event.recycle();}
+    }
+    private void pressAt(float x,float y){
+        assertTrue("Down at "+x+","+y,rootEvent(MotionEvent.ACTION_DOWN,x,y));
+        assertTrue("Up at "+x+","+y,rootEvent(MotionEvent.ACTION_UP,x,y));
+    }
+    private void letters(String code,int w,boolean borders,int hand,int height){
+        width=w;
+        store.prefs.edit().putString("typingActive",code).putInt("theme",borders?1:2)
+                .putInt("hand",hand).putInt("height",height).putBoolean("numberRow",false)
+                .putBoolean("keyBorders",borders).apply();
+        start();
+        tap("Show typing keyboard");
+        layout();
+    }
+    private ViewGroup line(int row){return (ViewGroup)view.getChildAt(1+row);}
+    private void checkRow(int index,int start,int end,int height,String keys,int units,StringBuilder expected){
+        ViewGroup row=line(index);
+        assertEquals(start,row.getLeft());
+        assertEquals(end,row.getRight());
+        assertEquals(96+index*height,row.getTop());
+        assertEquals(height,row.getHeight());
+        assertEquals(keys.length(),row.getChildCount());
+        double pitch=(end-start-12.0)/units; // xhdpi, 3 dp gutters
+        int left=start;
+        for(int i=0;i<keys.length();i++){
+            View key=row.getChildAt(i);
+            char letter=keys.charAt(i);
+            boolean modifier=letter=='^'||letter=='<';
+            String label=letter=='^'?"Shift":letter=='<'?"Delete":String.valueOf(letter);
+            assertTrue(label,key.getContentDescription().toString().startsWith(label));
+            assertTrue(key.isFocusable()&&key.isClickable()&&key.isEnabled());
+            boolean offset=units==10&&index>0;
+            double boundary=offset?i+1.5:i+1;
+            int right=i==keys.length()-1?end:start+6+(int)Math.round(boundary*pitch);
+            assertEquals(label,left,start+key.getLeft());
+            assertEquals(label,right,start+key.getRight());
+            assertEquals(label,height,key.getHeight());
+            // Check the actual painted face as well as its wider Android hit rectangle.
+            android.graphics.drawable.InsetDrawable bg=(android.graphics.drawable.InsetDrawable)key.getBackground();
+            android.graphics.Rect face=bg.getDrawable().getBounds();
+            double center=modifier?(i==0?.75:9.25):i+(offset?1:.5);
+            double x=start+6+center*pitch;
+            assertEquals(label,x,left+face.exactCenterX(),1.0);
+            assertEquals(label,x,left+(key.getWidth()+key.getPaddingLeft()-key.getPaddingRight())/2.0,1.0);
+            assertEquals(label,pitch*(modifier?1.5:1)-8,face.width(),1.1);
+            if(!modifier){
+                float y=row.getTop()+height/2f;
+                pressAt(left,y);           // includes A and L's former spacers
+                pressAt((float)x,y);
+                pressAt(right-.25f,y);     // last fraction of a pixel before the next key
+                expected.append(letter).append(letter).append(letter);
+            }
+            left=right;
+        }
+    }
+    private void verifyRows(boolean persian,int start,int end,int height)throws Exception{
+        String[] rows=persian?new String[]{"ضصثقفغعهخحج","شسیبلاتنمکگ","ظطزرذدپوچژ<"}
+                :new String[]{"qwertyuiop","asdfghjkl","^zxcvbnm<"};
+        int before=commits;
+        StringBuilder expected=new StringBuilder(field);
+        int prefix=expected.length();
+        for(int i=0;i<3;i++)checkRow(i,start,end,height,rows[i],persian?11:10,expected);
+        // Touch the vertical gap on both sides of two exact row boundaries.
+        float x=start+6+(end-start-12)*.18f;
+        for(int i=1;i<=2;i++){
+            float y=line(i).getTop();
+            pressAt(x,y-.25f);pressAt(x,y);
+            expected.append(rows[i-1].charAt(1)).append(rows[i].charAt(1));
+        }
+        idle(32);
+        assertEquals(expected.toString(),field.toString());
+        assertEquals(before+expected.length()-prefix,commits);
+        assertEquals(0,sends);
+        assertEquals(0,picker.requests);
+    }
+
+    @Test public void pitchAndEdgeHits()throws Exception{
+        for(int w:new int[]{320,360,393,420}){
+            for(boolean borders:new boolean[]{false,true}){
+                for(String language:new String[]{"en","fa"}){
+                    letters(language,w,borders,0,48);
+                    shot("pitch-"+w+"-"+language+(borders?"-outlined":"-plain"));
+                    verifyRows(language.equals("fa"),0,2*w,96);
+                }
+            }
+        }
+    }
+    @Test public void oneHandHits()throws Exception{
+        for(int hand:new int[]{1,2}){
+            for(String language:new String[]{"en","fa"}){
+                letters(language,360,true,hand,40);
+                shot("pitch-hand-"+hand+"-"+language);
+                int inset=2*(360/7);
+                int start=hand==1?0:inset,end=hand==1?720-inset:720;
+                int before=commits;
+                float inactive=hand==1?end+2:start-2;
+                assertFalse(rootEvent(MotionEvent.ACTION_DOWN,inactive,line(1).getTop()+40));
+                rootEvent(MotionEvent.ACTION_UP,inactive,line(1).getTop()+40);
+                assertEquals(before,commits);
+                verifyRows(language.equals("fa"),start,end,80);
+            }
+        }
+    }
+    @Test @Config(qualifiers="fa-rIR-ldrtl-w640dp-h360dp-land-xhdpi")
+    public void landscapeLetterHits()throws Exception{
+        for(String language:new String[]{"en","fa"}){
+            letters(language,640,true,0,64);
+            shot("pitch-land-"+language);
+            assertEquals(View.LAYOUT_DIRECTION_LTR,view.getLayoutDirection());
+            verifyRows(language.equals("fa"),0,1280,74);
+        }
+    }
 }
