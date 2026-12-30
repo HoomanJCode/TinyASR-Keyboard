@@ -1465,7 +1465,14 @@ public class ViewsTest {
         layout();
         assertNull(find(view,"Hamza"));
         assertNull(find(view,"Shift"));
-        assertTrue(Math.abs(button("ظ").getWidth()-button("ژ").getWidth())<=1);
+        // ظ owns the left 3 dp gutter. ژ is column ten, with Delete to its right.
+        View first=button("ظ"),tenth=button("ژ");
+        int gutter=6; // xhdpi
+        double pitch=(view.getWidth()-2*gutter)/11.0;
+        assertEquals("ظ hit width",gutter+Math.round(pitch),first.getWidth());
+        assertEquals("ژ hit width",Math.round(10*pitch)-Math.round(9*pitch),tenth.getWidth());
+        assertEquals("ظ extra left inset",gutter,first.getPaddingLeft()-tenth.getPaddingLeft());
+        assertEquals("Persian column widths",first.getWidth()-gutter,tenth.getWidth(),1.0);
         assertTrue(button("ض").performLongClick());
         assertTrue(button("ه").performLongClick());
         tap("۸");
