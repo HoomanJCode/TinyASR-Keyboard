@@ -4,7 +4,7 @@ Choose layouts separately from speech languages. A change of layout follows an i
 
 The keyboard ships eleven letter layouts. Select any nonempty subset. Tap the globe to cycle through TinyASR layouts or open **Tools → Layouts** to choose one by name. Holding letters with variants opens an alternate row. Persian includes the half-space (hold Period).
 
-Tap Space for one space. Hold Space in typing or Voice Only mode to open Android's input-method picker directly. You can also hold the globe or the Voice Only keyboard button. Sliding horizontally on the typing spacebar moves the cursor. Releasing after a hold, swipe or cancelled touch inserts nothing. Accept or cancel an active or paused dictation before switching.
+Tap Space for one space. Hold Space in typing or Voice Only mode to open Android's input-method picker directly. You can also hold the globe or the Voice Only keyboard button. Sliding horizontally on the typing spacebar moves the cursor. Releasing after a hold, swipe or cancelled touch inserts nothing. Finish dictation before switching. With Live typing off you can also cancel a pending take.
 
 The text, symbols and voice-only controls generate ordinary editor actions without storing typed text. Backspace uses Android ICU character boundaries in ordinary fields and avoids reading password fields.
 
