@@ -84,7 +84,10 @@ public final class SettingsActivity extends Activity {
             getWindow().getDecorView().post(()->{
                 if(page==Page.LANGUAGES&&!isFinishing()&&!isDestroyed())selectMany(true);
             });
-        }else show("clipboard".equals(target)?Page.CLIPBOARD:Page.HOME);
+        }else if("languages".equals(target))show(Page.LANGUAGES);
+        else if("voice".equals(target))show(Page.VOICE);
+        else if("clipboard".equals(target))show(Page.CLIPBOARD);
+        else show(Page.HOME);
     }
     @Override public void onBackPressed(){
         if(page==null||page==Page.HOME)super.onBackPressed();

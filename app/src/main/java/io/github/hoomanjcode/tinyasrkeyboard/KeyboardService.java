@@ -311,10 +311,10 @@ public final class KeyboardService extends InputMethodService {
     private void mic(){
         if(live!=null||!visible()||voiceBlocked()||SystemClock.elapsedRealtime()-lastVoiceTap<250)return;
         if(store==null){message("Model catalog unavailable");return;}
-        if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");settings();return;}
+        if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");openSettings("voice");return;}
         SpeechMode active=store.speechMode();
         ModelStore.Plan plan=plan(active.routes());
-        if(!store.ready(plan)){message("Download the selected speech files first");settings();return;}
+        if(!store.ready(plan)){message("Download the selected speech files first");openSettings("languages");return;}
         InputConnection c=getCurrentInputConnection();
         if(c==null)return;
         final int id=++generation;
@@ -456,10 +456,10 @@ public final class KeyboardService extends InputMethodService {
     }
     private String micLabel(){
         if(TermuxInput.eligible(getCurrentInputEditorInfo())&&!termuxEnabled())
-            return "Microphone disabled. Enable Termux voice typing in Settings";
+            return "Microphone disabled. Enable Termux voice typing under Settings, Voice typing";
         if(voiceBlocked())return "Microphone disabled in private fields";
-        if(speech==null||!filesReady)return "Open speech downloads in settings";
         if(needsPermission())return "Open settings to allow microphone";
+        if(speech==null||!filesReady)return "Open speech downloads in settings";
         return "Start dictation, "+speechName(speech)+
                 (TermuxInput.eligible(getCurrentInputEditorInfo())?", review before inserting into Termux":"");
     }

@@ -686,8 +686,28 @@ public class ViewsTest {
         org.robolectric.shadows.ShadowApplication.getInstance().denyPermissions(android.Manifest.permission.RECORD_AUDIO);
         start();
         tap("Open settings to allow microphone");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        assertEquals("Voice typing",settings.getTitle().toString());
+        assertNotNull(settings.getWindow().getDecorView().findViewWithTag("Allow microphone"));
         assertFalse(view.getKeepScreenOn());
         assertNull(find(view,"Pause dictation"));
+    }
+
+    @Test public void missingFilesOpenLanguages()throws Exception{
+        Clip clip=source("jfk.pcm");
+        store.selectSpeech(Collections.singletonList("de"));
+        start();
+        tap("Open speech downloads in settings");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        assertEquals("Languages",settings.getTitle().toString());
+        settingsTap(settings,"Manage model files");
+        assertEquals("Model files",settings.getTitle().toString());
+        settingsFrame(settings,"settings-missing-files");
+        assertFalse(store.ready(store.plan()));
+        assertNull(clip.device);
+        assertFalse(view.getKeepScreenOn());
     }
 
     @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
