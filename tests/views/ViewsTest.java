@@ -563,7 +563,8 @@ public class ViewsTest {
         LiveDictation take=ReflectionHelpers.getField(ime,"live");
         EditorDraft owned=ReflectionHelpers.getField(ime,"draft");
         View bar=view.getChildAt(0);
-        assertNotNull(take);assertNotNull(owned);
+        assertNotNull(take);
+        if(TermuxInput.terminal(info))assertNull(owned);else assertNotNull(owned);
         DictationState.Phase phase=listening?DictationState.Phase.LISTENING:DictationState.Phase.PAUSED;
         assertEquals(phase,take.state.phase());
         String toLetters="Show typing keyboard",toVoice="Show voice pad";
@@ -1069,5 +1070,155 @@ public class ViewsTest {
         assertEquals("سلام 🙂 Café",TermuxInput.oneLine("\tسلام\n🙂\r\nCafé\u001b"));
         assertEquals("a b c d",TermuxInput.oneLine("a\u2028b\u2029c\u202ed"));
         assertEquals("",TermuxInput.oneLine("\r\t\u0000\u007f\u0085\u001b\ud800"));
+    }
+    // TerminalView has no reliable surrounding document. Both commit and a composing flush
+    // can write immediately. Record even read attempts and forbidden operations.
+    private final class Pty extends BaseInputConnection {
+        final Editable pending=new SpannableStringBuilder();
+        final List<String> writes=new ArrayList<>();
+        int unexpected,flushes,failure;
+        View repeat;
+        Pty(){super(view,true);}
+        @Override public Editable getEditable(){unexpected++;return pending;}
+        @Override public SurroundingText getSurroundingText(int before,int after,int flags){unexpected++;return null;}
+        @Override public ExtractedText getExtractedText(ExtractedTextRequest request,int flags){unexpected++;return null;}
+        @Override public CharSequence getTextBeforeCursor(int length,int flags){unexpected++;return null;}
+        @Override public CharSequence getTextAfterCursor(int length,int flags){unexpected++;return null;}
+        @Override public CharSequence getSelectedText(int flags){unexpected++;return null;}
+        @Override public boolean setComposingText(CharSequence text,int position){
+            unexpected++;pending.replace(0,pending.length(),text);return true;
+        }
+        @Override public boolean setComposingRegion(int start,int end){unexpected++;return false;}
+        @Override public boolean finishComposingText(){
+            flushes++;
+            if(pending.length()>0)writes.add(pending.toString());
+            pending.clear();
+            return true;
+        }
+        @Override public boolean commitText(CharSequence text,int position){
+            assertEquals(1,position);
+            writes.add(text.toString());
+            if(repeat!=null){View again=repeat;repeat=null;again.performClick();}
+            if(failure==2)throw new IllegalStateException("Delivery unknown");
+            return failure==0;
+        }
+        @Override public boolean performEditorAction(int action){unexpected++;return false;}
+        @Override public boolean performContextMenuAction(int action){unexpected++;return false;}
+        @Override public boolean sendKeyEvent(KeyEvent key){unexpected++;return false;}
+        @Override public boolean deleteSurroundingText(int before,int after){unexpected++;return false;}
+        @Override public boolean deleteSurroundingTextInCodePoints(int before,int after){unexpected++;return false;}
+        void check(String... expected){
+            assertEquals(Arrays.asList(expected),writes);
+            assertEquals(0,unexpected);
+            assertEquals(0,flushes);
+            for(String line:writes)assertEquals(line,TermuxInput.oneLine(line));
+        }
+    }
+    private static final int LEGACY=InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    private Pty terminal(int type){
+        Pty pty=new Pty();
+        info=new EditorInfo();
+        info.inputType=type;
+        info.packageName="com.termux";
+        info.imeOptions=EditorInfo.IME_FLAG_NO_FULLSCREEN;
+        ReflectionHelpers.setField(ime,"mInputEditorInfo",info);
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",pty);
+        start();
+        return pty;
+    }
+    private void optIn(){
+        timed("Keyboard settings","Open tools");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        Switch toggle=option(page.getWindow().getDecorView(),"Termux voice typing");
+        assertFalse(toggle.isChecked());
+        toggle.performClick();
+        assertTrue(setting("Termux voice typing").isChecked());
+        assertTrue(setting("Live typing").isChecked());
+    }
+    @Test public void termuxEligibility()throws Exception{
+        Clip clip=source("jfk.pcm");
+        Pty pty=terminal(InputType.TYPE_NULL);
+        assertFalse(button("Microphone disabled").isEnabled());
+        button("Microphone disabled").performClick();
+        optIn();
+        assertTrue(button("Start dictation").isEnabled());
+        assertFalse(button("Paste from clipboard").isEnabled());
+        tap("Text editing");
+        assertFalse(button("Copy").isEnabled());
+        assertFalse(button("Cut").isEnabled());
+        assertFalse(button("Paste into editor").isEnabled());
+        tap("Close panel");
+        for(int type:new int[]{InputType.TYPE_NULL,LEGACY}){
+            info.inputType=type;
+            info.packageName="com.termux.fake";start();
+            assertFalse(button("Microphone disabled").isEnabled());
+            info.packageName="com.termux";
+            info.imeOptions|=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;start();
+            assertFalse(button("Microphone disabled").isEnabled());
+            info.imeOptions=EditorInfo.IME_FLAG_NO_FULLSCREEN;start();
+            assertTrue(button("Start dictation").isEnabled());
+        }
+        for(int type:new int[]{0x81,0x91,0xe1,0x12,LEGACY|1,0x90,LEGACY|0x1000}){
+            info.inputType=type;start();
+            assertFalse(button("Microphone disabled").isEnabled());
+            button("Microphone disabled").performClick();
+        }
+        info.inputType=InputType.TYPE_NULL;
+        setting("Termux voice typing").performClick();
+        start();
+        assertFalse(button("Microphone disabled").isEnabled());
+        assertNull(clip.device);
+        pty.check();
+    }
+    private TextView rolling(){
+        return ReflectionHelpers.getField(view.getChildAt(0),"draft");
+    }
+    private TermuxReview review(){
+        return (TermuxReview)view.getChildAt(0);
+    }
+    @Test public void termuxDictation()throws Exception{
+        store.setMode(new SpeechMode(store.speech(),"en"));
+        Pty pty=terminal(InputType.TYPE_NULL);
+        optIn();
+        start();
+        Clip clip=source("jfk.pcm");
+        timed("Start dictation","Pause dictation");
+        assertNotNull(button("Cancel dictation"));
+        waitFor(()->clip.samples>=56000&&rolling().length()>0);
+        assertTrue(rolling().getText().toString().startsWith("And"));
+        shot("termux-listening");
+        pty.check();
+        switchDuringTake(true,true);
+        timed("Pause dictation","Resume dictation");
+        waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+        int reads=clip.reads;
+        switchDuringTake(false,false);
+        assertEquals(reads,clip.reads);
+        timed("Resume dictation","Pause dictation");
+        waitFor(()->clip.samples>=112000);
+        pty.check();
+        View finish=button("Finish and review");
+        timed("Finish and review","Finishing");
+        finish.performClick();
+        waitFor(()->find(view,"Insert one line")!=null);
+        assertFalse(view.getKeepScreenOn());
+        assertEquals(AudioRecord.STATE_UNINITIALIZED,clip.device.getState());
+        assertFalse(button("Enter or editor action").isEnabled());
+        shot("termux-review");
+        String line=review().line();
+        assertTrue(line,line.contains("country"));
+        assertTrue(line.startsWith("And"));
+        pty.check();
+        View confirm=button("Insert one line");
+        timed("Insert one line","Start dictation");
+        confirm.performClick();
+        finish.performClick();
+        idle(250);
+        pty.check(line);
+        ime.onFinishInputView(false);
+        ime.onFinishCandidatesView(false);
+        ime.onFinishInput();
+        pty.check(line);
     }
 }
