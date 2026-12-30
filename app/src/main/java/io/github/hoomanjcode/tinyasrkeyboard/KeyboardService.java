@@ -591,23 +591,32 @@ public final class KeyboardService extends InputMethodService {
         LinearLayout edits=row();
         View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
         repeat(del);
-        key(edits,"Space","Insert space",1.5f,48,normal(),14,()->text(" "));
+        TextView space=key(edits,"Space","Insert space • hold for Android keyboard picker",1.5f,48,normal(),14,()->text(" "));
+        space.setOnLongClickListener(this::holdSpace);
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
         glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
         View keyboard=glyph(edits,"keyboard","Show typing keyboard • hold for system keyboards",1,48,mod(),fg(),22,this::typingKeyboard);
         keyboard.setOnLongClickListener(v->{picker();return true;});
     }
+    private boolean holdSpace(View key){
+        if(key.isEnabled()&&key.isShown()&&visible())picker();
+        return true; // Android consumes the hold even if switching is blocked.
+    }
     private void spaceGestures(View space){
-        space.setOnLongClickListener(v->{layoutPicker();return true;});
-        space.setOnTouchListener(new View.OnTouchListener(){
+        class Gesture implements View.OnTouchListener,View.OnLongClickListener {
             float anchor;
-            boolean moving;
+            boolean moving,held;
+            @Override public boolean onLongClick(View view){
+                held=true;
+                return holdSpace(view);
+            }
             @Override public boolean onTouch(View view,MotionEvent event){
                 switch(event.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:
-                        anchor=event.getX();moving=false;return false;
+                        anchor=event.getX();moving=held=false;return false;
                     case MotionEvent.ACTION_MOVE:
+                        if(held)return true;
                         float delta=event.getX()-anchor;
                         int steps=(int)(delta/dp(14));
                         if(steps!=0){
@@ -625,7 +634,10 @@ public final class KeyboardService extends InputMethodService {
                 }
                 return false;
             }
-        });
+        }
+        Gesture gesture=new Gesture();
+        space.setOnTouchListener(gesture);
+        space.setOnLongClickListener(gesture);
     }
     private void typingRows(int h,boolean numbers){
         if(mode==0&&numbers){
@@ -666,7 +678,7 @@ public final class KeyboardService extends InputMethodService {
         View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",1,h,board(),fg(),21,this::changeLayout);
         globe.setOnLongClickListener(v->{picker();return true;});
         TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],
-            "Space • swipe to move cursor • hold for layouts",4.2f,h,mod(),14,()->text(" "));
+            "Space • swipe to move cursor • hold for Android keyboard picker",4.2f,h,mod(),14,()->text(" "));
         spaceGestures(space);
         TextView period=key(bot,".",fa?"Period • hold for Persian half space":"Period • hold for question mark",
                 .9f,h,board(),21,()->text("."));

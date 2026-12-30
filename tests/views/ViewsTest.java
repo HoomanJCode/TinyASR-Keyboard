@@ -5,6 +5,7 @@ import android.content.*;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.media.AudioRecord;
+import android.os.SystemClock;
 import android.text.*;
 import android.view.*;
 import android.view.inputmethod.*;
@@ -20,14 +21,22 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.*;
 import org.robolectric.shadows.ShadowAudioRecord;
+import org.robolectric.shadows.ShadowInputMethodManager;
 import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 
 /** Android framework and native Skia on the host JVM. Only the test process supplies public PCM. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk=34,qualifiers="w360dp-h800dp-xhdpi")
+@Config(sdk=34,qualifiers="w360dp-h800dp-xhdpi",shadows=ViewsTest.PickerShadow.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class ViewsTest {
+    // Robolectric 4.14 does not track requests to show Android's input-method picker.
+    @Implements(InputMethodManager.class)
+    public static class PickerShadow extends ShadowInputMethodManager {
+        int requests;
+        @Implementation protected void showInputMethodPicker(){requests++;}
+    }
+    private PickerShadow picker;
     private KeyboardService ime;
     private ModelStore store;
     private EditorInfo info;
@@ -65,6 +74,7 @@ public class ViewsTest {
         Files.createDirectories(SHOTS);
         org.robolectric.shadows.ShadowApplication.getInstance().grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         ime=Robolectric.buildService(KeyboardService.class).create().get();
+        picker=org.robolectric.shadow.api.Shadow.extract(ime.getSystemService(Context.INPUT_METHOD_SERVICE));
         store=new ModelStore(ime);
         store.selectSpeech(Arrays.asList("en","fa"));
         for(ModelStore.Pack file:store.plan().files){
@@ -184,13 +194,76 @@ public class ViewsTest {
         assertNotNull(button("Change keyboard theme"));
         assertNull(find(view,"Emoji"));
     }
-    @Test public void tools()throws Exception{
+    private long down;
+    private void touch(View key,int action,float offset,int delay){
+        idle(delay);
+        long now=SystemClock.uptimeMillis();
+        if(action==MotionEvent.ACTION_DOWN)down=now;
+        MotionEvent event=MotionEvent.obtain(down,now,action,key.getWidth()/2f+offset,key.getHeight()/2f,0);
+        try{key.dispatchTouchEvent(event);}finally{event.recycle();}
+    }
+    private void spaceTapCancelHold(String name){
+        idle(32);
+        View space=button(name);
+        assertTrue(space.getContentDescription().toString().contains("hold for Android keyboard picker"));
+        int timeout=ViewConfiguration.getLongPressTimeout()+50;
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        touch(space,MotionEvent.ACTION_UP,0,40);
+        idle(100);
+        assertEquals("existing ",field.toString());
+        assertEquals(1,commits);
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        touch(space,MotionEvent.ACTION_CANCEL,0,40);
+        idle(timeout);
+        assertEquals(0,picker.requests);
+        assertEquals(1,commits);
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        idle(timeout);
+        assertEquals(1,picker.requests);
+        assertNull(find(view,"Use English"));
+        touch(space,MotionEvent.ACTION_MOVE,34,20);
+        touch(space,MotionEvent.ACTION_UP,34,20);
+        idle(100);
+        assertEquals(1,picker.requests);
+        assertEquals(0,cursor);
+        assertEquals(1,commits);
+        assertEquals("existing ",field.toString());
+        assertFalse(view.getKeepScreenOn());
+    }
+    @Test public void typingSpace(){
+        spaceTapCancelHold("Space •");
         View space=button("Space •");
-        space.dispatchTouchEvent(MotionEvent.obtain(0,0,MotionEvent.ACTION_DOWN,40,20,0));
-        space.dispatchTouchEvent(MotionEvent.obtain(0,40,MotionEvent.ACTION_MOVE,100,20,0));
-        space.dispatchTouchEvent(MotionEvent.obtain(0,60,MotionEvent.ACTION_UP,100,20,0));
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        touch(space,MotionEvent.ACTION_MOVE,60,40);
         assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT,cursor);
+        touch(space,MotionEvent.ACTION_MOVE,0,40);
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT,cursor);
+        touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
+        idle(100);
+        assertEquals(1,picker.requests);
+        assertEquals(1,commits);
+        assertTrue(button("Switch typing language").performLongClick());
+        assertEquals(2,picker.requests);
+    }
+    @Test public void voiceSpace(){
+        tap("Open tools");tap("Voice only");
+        spaceTapCancelHold("Insert space");
+        assertTrue(button("Show typing keyboard").performLongClick());
+        assertEquals(2,picker.requests);
+    }
+    @Test public void hiddenBeforeSpaceHold()throws Exception{
+        Clip clip=source("jfk.pcm");
+        View space=button("Space •");
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        ime.onWindowHidden();
+        touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
+        idle(100);
+        assertEquals(0,picker.requests);
+        assertEquals(0,clip.reads);
+        assertFalse(view.getKeepScreenOn());
         assertEquals(0,commits);
+    }
+    @Test public void tools()throws Exception{
         tap("Open tools");
         assertEquals(0,lastAction);
         assertTrue(button("Change keyboard theme").performAccessibilityAction(android.R.id.button1,null));
@@ -227,7 +300,7 @@ public class ViewsTest {
         tap("Speech,");assertEquals("fa",store.speechMode().id);
         tap("Speech,");assertTrue(store.speechMode().automatic());
         tap("Switch typing language");assertTrue(store.speechMode().automatic());
-        assertTrue(button("Space •").performLongClick());tap("Use English");
+        tap("Open tools");tap("Layouts");tap("Use English");
         tap("Speech,");tap("Switch typing language");assertEquals("fa",store.speechMode().id);
         tap("Open tools");tap("Next language");assertEquals("en",store.speechMode().id);
         tap("Open tools");tap("Voice only");
@@ -304,7 +377,9 @@ public class ViewsTest {
         tap("Start dictation");
         waitFor(()->clip.samples>=84800);
         shot("voice-listening-fa-dark");
+        blockedSpace("Insert space");
         tap("Pause dictation");
+        blockedSpace("Insert space");
         shot("voice-paused-fa-dark");
         tap("Accept dictation");
         tap("Cancel dictation");
@@ -312,6 +387,17 @@ public class ViewsTest {
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
         worker.submit(()->{}).get(20,TimeUnit.SECONDS);
         idle(500);
+        assertEquals(0,commits);
+        assertEquals("existing",field.toString());
+    }
+
+    private void blockedSpace(String name){
+        View space=button(name);
+        assertFalse(space.isEnabled());
+        touch(space,MotionEvent.ACTION_DOWN,0,0);
+        touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
+        idle(32);
+        assertEquals(0,picker.requests);
         assertEquals(0,commits);
         assertEquals("existing",field.toString());
     }
@@ -350,6 +436,7 @@ public class ViewsTest {
         Thread.sleep(120);idle(120);
         assertEquals(reads,clip.reads);
         shot("paused-en-light");
+        blockedSpace("Space •");
         // The test sandbox now has no pack at the original location. Warm resume
         // must use the live native session. The real fixture directory is untouched.
         Path pack=store.path(store.plan().routes.get("en")).toPath();
