@@ -13,6 +13,7 @@ final class Glyph extends View {
         switch(shape){
         case "mic":c.drawRoundRect(9,2,15,15,3,3,p);c.drawArc(5,5,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(8,22,16,22,p);break;
         case "stop":p.setStyle(Paint.Style.FILL);c.drawRoundRect(5,5,19,19,3,3,p);break;
+        case "cycle":c.drawArc(4,4,20,20,45,110,false,p);c.drawArc(4,4,20,20,225,110,false,p);points(c,15,9,20,9,20,4);points(c,4,20,4,15,9,15);break;
         case "tools":for(int x:new int[]{4,14})for(int y:new int[]{4,14})c.drawRoundRect(x,y,x+6,y+6,1.3f,1.3f,p);break;
         case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
         case "back":points(c,2,12,8,5,21,5,21,19,8,19,2,12);points(c,11,9,16,15);points(c,16,9,11,15);break;

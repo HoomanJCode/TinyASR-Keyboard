@@ -12,6 +12,7 @@ import android.text.TextUtils;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -23,10 +24,13 @@ public final class KeyboardService extends InputMethodService {
     private LinearLayout surface;
     private TextView hint;
     private View microphone;
-    private boolean showing, fa, shift, caps, tools, working, recording;
+    private SpeechMode speech, currentTake;
+    private boolean filesReady;
+    private String layoutWarning="";
+    private boolean showing, fa, shift, caps, tools, working;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
     private long lastShift;
-    private String note="", lastPreview="";
+    private String note="";
     private LiveDictation live;
     private VoiceComposition composition;
     private InputConnection owner;
@@ -38,16 +42,16 @@ public final class KeyboardService extends InputMethodService {
     private int primary(){return dark()?0xffb0c9e8:0xff285f7a;}private int onPrimary(){return dark()?0xff163348:0xffffffff;}
     private boolean voiceOnly(){return store!=null&&store.prefs.getBoolean("voiceOnly",false);}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    @Override public void onCreate(){super.onCreate();try{store=new ModelStore(this);}catch(Exception e){note="Offline catalog unavailable";}}
+    @Override public void onCreate(){super.onCreate();try{store=new ModelStore(this);}catch(Exception e){note="Catalog unavailable";}}
     @Override public View onCreateInputView(){surface=new LinearLayout(this);surface.setOrientation(1);surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);render();return surface;}
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public void onStartInput(EditorInfo e,boolean restart){
         super.onStartInput(e,restart);
         boolean same=restart&&live!=null&&owner==getCurrentInputConnection()&&editorAtStart!=null&&e!=null&&
             TextUtils.equals(editorAtStart.packageName,e.packageName)&&editorAtStart.fieldId==e.fieldId&&!KeyboardLogic.password(e.inputType);
-        if(!same){cancel(false,false);shift=false;caps=false;mode=0;tools=false;}
+        if(!same){cancel(false,false);shift=false;caps=false;mode=0;tools=chooseLayout=false;altLetters="";}
     }
-    @Override public void onStartInputView(EditorInfo e,boolean restart){super.onStartInputView(e,restart);showing=true;if(live==null){note="";syncLayout();}render();}
+    @Override public void onStartInputView(EditorInfo e,boolean restart){super.onStartInputView(e,restart);showing=true;if(live==null){note=layoutWarning="";refreshSpeech();syncLayout();}render();}
     @Override public void onFinishInputView(boolean finishing){cancel(false,true);showing=false;super.onFinishInputView(finishing);}
     @Override public void onWindowHidden(){cancel(false,true);showing=false;super.onWindowHidden();}
     @Override public void onFinishInput(){cancel(false,false);super.onFinishInput();}
@@ -64,22 +68,70 @@ public final class KeyboardService extends InputMethodService {
         generation++;
         if(live!=null)live.cancel();
         if(composition!=null&&touchEditor&&owner!=null&&owner==getCurrentInputConnection())composition.cancel(discard);
-        live=null;composition=null;owner=null;editorAtStart=null;recording=false;lastPreview="";note="";
+        live=null;currentTake=null;composition=null;owner=null;editorAtStart=null;note="";
     }
-    private void settings(){cancel(false,true);Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(i);}catch(RuntimeException e){note="Open TinyASR Keyboard from your apps";render();}}
+    private void settings(){openSettings(false);}
+    private void manageSpeech(){openSettings(true);}
+    private void openSettings(boolean languages){
+        if(live!=null){Toast.makeText(this,"Finish dictation before opening settings",Toast.LENGTH_SHORT).show();return;}
+        Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if(languages)i.putExtra("page","voice-language");
+        try{startActivity(i);}catch(RuntimeException e){note="Open TinyASR Keyboard from your apps";render();}}
     private void picker(){cancel(false,true);((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();render();}
     private java.util.List<String> layouts(){return TypingLayouts.sanitize(store==null?"en":store.prefs.getString("typingLayouts","en,fa"));}
-    private void syncLayout(){java.util.List<String> l=layouts();typing=store==null?"en":store.prefs.getString("typingActive",store.prefs.getBoolean("persianText",false)?"fa":"en");if(!l.contains(typing))typing=l.get(0);fa=TypingLayouts.by(typing).rtl;}
-    private void useLayout(String id){cancel(false,true);mode=0;caps=shift=chooseLayout=tools=false;altLetters="";typing=id;fa=TypingLayouts.by(id).rtl;if(store!=null)store.prefs.edit().putString("typingActive",id).apply();render();}
+    private void refreshSpeech(){
+        if(store==null)return;
+        speech=store.speechMode();
+        filesReady=store.ready(store.plan(speech.routes()));
+    }
+    private void selectMode(SpeechMode choice){
+        store.setMode(choice);
+        refreshSpeech();
+        if(live==null)note="";
+        layoutWarning="";
+    }
+    private void cycleSpeech(){
+        if(speech==null||speech.selected.size()==1){manageSpeech();return;}
+        selectMode(speech.next());
+        render();
+        surface.announceForAccessibility((live==null?"Speech ":"Next dictation ")+speechName(speech)
+                +(filesReady?"":", download required"));
+    }
+    private void syncLayout(){
+        java.util.List<String> list=layouts();
+        typing=store==null?"en":store.prefs.getString("typingActive",store.prefs.getBoolean("persianText",false)?"fa":"en");
+        if(!list.contains(typing))setLayout(list.get(0));
+        fa=TypingLayouts.by(typing).rtl;
+    }
+    private void setLayout(String id){
+        boolean changed=!typing.equals(id);
+        typing=id;
+        fa=TypingLayouts.by(id).rtl;
+        if(store==null)return;
+        store.prefs.edit().putString("typingActive",id).apply();
+        if(!changed||speech==null||speech.automatic())return;
+        SpeechMode match=speech.follow(id,code->store.ready(store.plan(java.util.Collections.singletonList(code))));
+        if(match!=speech){selectMode(match);return;}
+        String reason=speech.match(id)==null?" not selected":" needs download";
+        if(live==null)note="";
+        layoutWarning=id.toUpperCase(Locale.ROOT)+reason;
+        Toast.makeText(this,layoutWarning+" · Keeping "+speech.label(),Toast.LENGTH_SHORT).show();
+    }
+    private void useLayout(String id){
+        mode=0;caps=shift=chooseLayout=tools=false;altLetters="";
+        setLayout(id);
+        render();
+    }
     private void changeLayout(){java.util.List<String> l=layouts();useLayout(l.get((l.indexOf(typing)+1)%l.size()));}
-    private void layoutPicker(){cancel(false,true);chooseLayout=true;altLetters="";render();}
+    private void layoutPicker(){chooseLayout=true;altLetters="";render();}
     private void cursor(int key){cancel(false,true);sendDownUpKeyEvents(key);render();}
-    private void changeMode(){cancel(false,true);tools=chooseLayout=false;altLetters="";if(store!=null)store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();render();}
-    private void text(String s){if(live!=null)cancel(false,true);InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note="";render();}
+    private void changeMode(){tools=chooseLayout=false;altLetters="";if(store!=null)store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();render();}
+    private void text(String s){if(live!=null)cancel(false,true);InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note=layoutWarning="";render();}
     private void erase(){
         if(live!=null){cancel(false,true);render();}
         InputConnection c=getCurrentInputConnection();if(c==null)return;
-        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else if(protectedField())c.deleteSurroundingTextInCodePoints(1,0);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
+        if(protectedField()){sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);return;}
+        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
     }
     private void enter(){
         if(live!=null){cancel(false,true);render();}InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;
@@ -95,6 +147,7 @@ public final class KeyboardService extends InputMethodService {
         if(!store.ready(plan)){settings();return;}
         InputConnection c=getCurrentInputConnection();if(c==null)return;
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";updateHint();return;}
+        currentTake=active;layoutWarning="";
         final int id=++generation;owner=c;editorAtStart=getCurrentInputEditorInfo();
         CharSequence left=c.getTextBeforeCursor(1,0);boolean space=left!=null&&left.length()>0&&!Character.isWhitespace(left.charAt(left.length()-1));
         String language=active.routes().get(0);String listening=active.label();if(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"))space=false;
@@ -104,26 +157,115 @@ public final class KeyboardService extends InputMethodService {
             public boolean finish(){return c.finishComposingText();}
         },space);
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
-            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;recording=true;note=db < -62?"Listening · low signal":"Listening · "+listening;updateHint();});}
-            public void partial(String s){main.post(()->{if(!owns(id))return;lastPreview=s;boolean supported=composition.preview(s);if(!supported)note="Preview: "+s;updateHint();});}
+            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;note="Listening · "+listening+(db < -62?" · low signal":"");updateHint();});}
+            public void partial(String s){main.post(()->{if(!owns(id))return;boolean supported=composition.preview(s);if(!supported)note="Preview: "+s;updateHint();});}
             public void done(String s,String error,String diagnostics){main.post(()->{
                 working=false;
                 if(!owns(id)){if(generation==id)cancel(false,false);if(showing)render();return;}
                 boolean inserted=composition.finish(s);if(store.prefs.getBoolean("developerMode",false))store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
                 note=error!=null?error:!inserted?"Editor did not accept dictation. Try the test field in Settings.":"";
-                live=null;owner=null;composition=null;editorAtStart=null;lastPreview="";recording=false;render();
+                live=null;currentTake=null;owner=null;composition=null;editorAtStart=null;render();
                 if(error!=null)Toast.makeText(KeyboardService.this,error,Toast.LENGTH_LONG).show();
             });}
         });
         LiveDictation run=live;working=true;note="Preparing microphone…";render();worker.execute(run::run);
     }
-    private String info(){return !note.isEmpty()?note:protectedField()?"Private field · voice off":store==null?"Catalog unavailable":store.ready(store.plan())?String.join(" / ",store.speech())+"  ·  Offline":"Download a voice language";}
-    private void updateHint(){if(hint!=null){hint.setText(info());hint.setContentDescription(info());}}
+    private boolean needsPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;}
+    private String info(){
+        if(protectedField())return "Private · mic off";
+        if(!layoutWarning.isEmpty()&&live==null&&note.isEmpty())return layoutWarning;
+        if(!note.isEmpty())return note;
+        if(speech==null)return "Catalog unavailable";
+        if(!filesReady)return "Download files";
+        return needsPermission()?"Allow mic":"Ready";
+    }
+    private void updateHint(){
+        if(hint==null)return;
+        String status=info();
+        if(!TextUtils.equals(hint.getText(),status))hint.setText(status);
+    }
+    private String speechName(SpeechMode mode){
+        if(!mode.automatic())return ModelStore.display(mode.id);
+        StringBuilder label=new StringBuilder("Auto");
+        for(String code:mode.selected)label.append(", ").append(ModelStore.display(code));
+        return label.toString();
+    }
+    private String micLabel(){
+        if(protectedField())return "Microphone disabled in private fields";
+        if(live!=null)return "Finish dictation, "+speechName(currentTake);
+        if(speech==null||!filesReady)return "Open speech downloads in settings";
+        if(needsPermission())return "Open settings to allow microphone";
+        return "Start dictation, "+speechName(speech);
+    }
+    private View toolbarButton(LinearLayout bar,String icon,String label,boolean accent,Runnable fn){
+        Glyph v=new Glyph(this,icon,accent?onPrimary():fg(),22);
+        action(v,label,accent?primary():board(),24,fn);
+        bar.addView(v,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        return v;
+    }
+    private void speechChip(LinearLayout bar){
+        if(speech==null)return;
+        boolean pending=currentTake!=null&&!currentTake.id.equals(speech.id);
+        boolean multiple=speech.selected.size()>1;
+        String description=(pending?"Next dictation, ":"Speech, ")+speechName(speech)
+                +(filesReady?"":", download required")
+                +(multiple?", tap for "+speechName(speech.next())+", hold to manage languages":", manage speech languages");
+        LinearLayout chip=new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER);
+        action(chip,description,mod(),24,this::cycleSpeech);
+        chip.setOnLongClickListener(v->{manageSpeech();return true;});
+        TextView label=new TextView(this);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        label.setTextDirection(View.TEXT_DIRECTION_LTR);
+        label.setTextColor(fg());label.setGravity(Gravity.CENTER);label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setMaxLines(2);label.setText((pending?"Next ":"")+speech.label());
+        label.setAutoSizeTextTypeUniformWithConfiguration(dp(10),dp(14*Math.min(1.5f,getResources().getConfiguration().fontScale)),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        chip.setPadding(dp(6),0,dp(6),0);
+        chip.addView(label,new LinearLayout.LayoutParams(0,-1,1));
+        chip.addView(new Glyph(this,multiple?"cycle":"settings",fg(),17),new LinearLayout.LayoutParams(dp(24),dp(32)));
+        int available=getResources().getConfiguration().screenWidthDp-(voiceOnly()?110:158);
+        int desired=pending||speech.label().length()>5?136:86;
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(Math.max(64,Math.min(available,desired))),dp(48));
+        params.setMargins(dp(3),0,dp(4),0);
+        bar.addView(chip,params);
+    }
+    private void toolbar(boolean pad){
+        if(speech==null)refreshSpeech();
+        LinearLayout bar=row();
+        boolean back=tools||chooseLayout||!altLetters.isEmpty();
+        toolbarButton(bar,pad||back?"keyboard":"tools",back?"Close panel":pad?"Show typing keyboard":"Expand tools",false,()->{
+            if(back){tools=chooseLayout=false;altLetters="";render();}
+            else if(pad)changeMode();
+            else{tools=true;render();}
+        });
+        if(live==null)toolbarButton(bar,"settings","Keyboard settings",false,this::settings);
+        else toolbarButton(bar,"close","Discard dictation",false,()->{cancel(true,true);render();});
+        Configuration config=getResources().getConfiguration();
+        boolean separate=config.screenWidthDp<360||config.fontScale>1.25f||live!=null||!layoutWarning.isEmpty();
+        hint=new TextView(this);
+        hint.setGravity(Gravity.CENTER);hint.setTextColor(fg());hint.setTextSize(12);
+        hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if(separate)pad(bar,1);else add(bar,hint,1,48,0);
+        updateHint();
+        speechChip(bar);
+        if(!pad)microphone=toolbarButton(bar,live==null?"mic":"stop",micLabel(),true,this::mic);
+        if(separate){
+            hint.setMinLines(1);
+            surface.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        }
+    }
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);r.setOrientation(0);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
     private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),dp(2),dp(margin),dp(2));r.addView(v,p);}
     private void pad(LinearLayout r,float w){add(r,new View(this),w,1,0);}
     private void action(View v,String desc,int color,int radius,Runnable fn){
         v.setContentDescription(desc);v.setFocusable(true);v.setClickable(true);
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo node){
+                super.onInitializeAccessibilityNodeInfo(host,node);
+                node.setClassName(Button.class.getName());
+            }
+        });
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),shape(color,radius),null));
         v.setOnClickListener(x->{if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
     }
@@ -138,24 +280,18 @@ public final class KeyboardService extends InputMethodService {
         int normalH=store==null?48:store.prefs.getInt("height",48);
         int h=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE?Math.min(37,normalH):normalH;
         boolean pad=voiceOnly();
-        LinearLayout bar=row();
-        glyph(bar,pad?"keyboard":"tools",pad?"Show typing keyboard":"Tools",1.3f,40,board(),fg(),22,pad?this::changeMode:()->{tools=!tools;render();});
-        hint=new TextView(this);hint.setGravity(Gravity.CENTER);hint.setTextColor(fg());hint.setTextSize(13);hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);hint.setOnClickListener(v->settings());add(bar,hint,6.6f,40,0);updateHint();
-        if(live!=null)glyph(bar,"close","Cancel dictation",1.2f,40,board(),fg(),19,()->{cancel(true,true);render();});
-        if(pad)glyph(bar,"settings","Settings",1.3f,40,board(),fg(),20,this::settings);
-        else microphone=glyph(bar,live==null?"mic":"stop",live==null?"Start offline dictation":"Finish dictation",1.3f,40,live==null?mod():primary(),live==null?fg():onPrimary(),21,this::mic);
+        toolbar(pad);
         if(chooseLayout){
             LinearLayout list=null;int idx=0;for(String code:layouts()){if(idx++%3==0)list=row();String label=TypingLayouts.by(code).label;key(list,label,"Use "+label,1,44,mod(),13,()->useLayout(code));}
             LinearLayout r=row();key(r,"System keyboards","Choose system keyboard",1,44,normal(),13,this::picker);key(r,"Back","Close layout selector",1,44,normal(),13,()->{chooseLayout=false;render();});
         }else if(!altLetters.isEmpty()&&!pad){LinearLayout r=row();altLetters.codePoints().forEach(cp->{String a=new String(Character.toChars(cp));key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));});});key(r,"×","Cancel alternates",1,48,mod(),16,()->{altLetters="";render();});
         }else if(pad){
             LinearLayout center=row();center.setGravity(Gravity.CENTER);
-            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,live==null?"Start offline dictation":"Finish dictation",primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;
+            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,micLabel(),primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;
             LinearLayout edits=row();View del=glyph(edits,"back","Delete",1,46,mod(),fg(),20,this::erase);repeat(del);key(edits,"Space","Insert space",1.5f,46,normal(),14,()->text(" "));key(edits,fa?"،":",","Comma",1,46,normal(),18,()->text(fa?"،":","));key(edits,".","Full stop",1,46,normal(),18,()->text("."));glyph(edits,"enter","Enter or editor action",1,46,mod(),fg(),20,this::enter);
             LinearLayout foot=row();key(foot,"←","Move cursor left",.7f,44,board(),16,()->cursor(21));key(foot,"→","Move cursor right",.7f,44,board(),16,()->cursor(22));
-            key(foot,"🌐","Choose system keyboard",1,38,board(),16,this::picker);
-            key(foot,live==null?"Tap to dictate":live.stopping()?"Finishing…":"Tap to finish","Dictation control",3,38,board(),15,this::mic);
-            key(foot,"Language","Choose voice language",1.3f,38,board(),12,this::settings);
+            key(foot,"System","Choose system keyboard",1.2f,48,board(),14,this::picker);
+            key(foot,"Layouts","Choose typing layout",1.2f,48,board(),14,this::layoutPicker);
         } else if(tools){
             LinearLayout opts=row();key(opts,"Settings","Settings",1,44,mod(),14,this::settings);key(opts,"Voice only","Use voice pad",1,44,mod(),14,this::changeMode);key(opts,"Layouts","Choose a typing layout",1,44,mod(),15,this::layoutPicker);
             LinearLayout arrows=row();for(int j=0;j<4;j++){final int code=new int[]{21,19,20,22}[j];key(arrows,new String[]{"←","↑","↓","→"}[j],"Move cursor",1,42,normal(),19,()->{cancel(false,true);sendDownUpKeyEvents(code);});}

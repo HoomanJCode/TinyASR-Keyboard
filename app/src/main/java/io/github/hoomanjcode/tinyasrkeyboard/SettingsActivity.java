@@ -37,7 +37,7 @@ public final class SettingsActivity extends Activity {
         permission=button(setup,"Allow microphone",()->requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10));
         LinearLayout voice=group("Speech · on this device");
         langValue=line(voice,"Speech languages","",()->selectMany(true));
-        voice.addView(text("Choose one language for immediate dictation, or several for automatic switching during speech.",14,quiet()));
+        voice.addView(text("Tap the keyboard speech chip to cycle through your languages and Auto. A single language follows the typing layout when its files are ready. Auto listens for sustained changes in speech.",14,quiet()));
         packSummary=text("",14,ink());pad(packSummary,0,8);voice.addView(packSummary);
         downloadStatus=text("",14,quiet());voice.addView(downloadStatus);
         get=button(voice,"Download missing files",this::download);cancel=button(voice,"Cancel download",this::stopDownload);
