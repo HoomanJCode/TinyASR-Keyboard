@@ -1,65 +1,178 @@
 package io.github.hoomanjcode.tinyasrkeyboard;
-import android.Manifest;import android.content.*;import android.content.pm.PackageManager;import android.content.res.Configuration;import android.graphics.Color;import android.graphics.Typeface;import android.graphics.drawable.GradientDrawable;import android.inputmethodservice.InputMethodService;import android.media.*;import android.os.*;import android.view.*;import android.view.inputmethod.*;import android.widget.*;import java.util.Arrays;import java.util.concurrent.*;
 
+import android.Manifest;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.content.res.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.inputmethodservice.InputMethodService;
+import android.os.*;
+import android.text.TextUtils;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** One visible editor, one session, one owned composing region. Never record in the background. */
 public final class KeyboardService extends InputMethodService {
- final Handler main=new Handler(Looper.getMainLooper());final ExecutorService worker=Executors.newSingleThreadExecutor();ModelStore store;LinearLayout surface;TextView status;Button mic;boolean shown=false,fa=false,shift=false,caps=false;int mode=0,epoch=0;long lastShift=0;String message="";Capture active;boolean workerBusy=false;
- static final class Capture{final int epoch;final String lang;final ModelStore.Pack pack;volatile boolean stop=false,cancel=false;Capture(int e,String l,ModelStore.Pack p){epoch=e;lang=l;pack=p;}}
- int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
- boolean dark(){int t=store==null?0:store.prefs.getInt("theme",0);return t==2||(t==0&&(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);}
- int bg(){return dark()?0xff202428:0xffe6ebec;}int keyBg(){return dark()?0xff373f43:0xfffdfefe;}int ink(){return dark()?0xfff0f4f3:0xff263238;}int accent(){return dark()?0xff95d5c7:0xff126d67;}
- GradientDrawable rounded(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}
- @Override public void onCreate(){super.onCreate();try{store=new ModelStore(this);}catch(Exception e){message="Catalog unavailable";}if(store!=null)fa=store.prefs.getBoolean("persianText",false);}
- @Override public View onCreateInputView(){surface=new LinearLayout(this);surface.setOrientation(1);surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);surface.setPadding(dp(3),dp(3),dp(3),dp(6));build();return surface;}
- @Override public boolean onEvaluateFullscreenMode(){return false;}
- @Override public void onStartInput(EditorInfo e,boolean restart){super.onStartInput(e,restart);invalidate();shift=false;caps=false;mode=0;}
- @Override public void onStartInputView(EditorInfo e,boolean restart){super.onStartInputView(e,restart);shown=true;message="";build();}
- @Override public void onFinishInputView(boolean finishing){shown=false;invalidate();super.onFinishInputView(finishing);}
- @Override public void onWindowHidden(){shown=false;invalidate();super.onWindowHidden();}
- @Override public void onFinishInput(){invalidate();super.onFinishInput();}
- @Override public void onDestroy(){invalidate();worker.shutdownNow();super.onDestroy();}
- void invalidate(){epoch++;if(active!=null){active.cancel=true;active.stop=true;active=null;}message="";}
- boolean sensitive(){EditorInfo e=getCurrentInputEditorInfo();return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0;}
- void setStatus(String m){message=m;if(status!=null)status.setText(statusText());if(mic!=null){mic.setText(active==null?"🎙":active.stop?"…":"■");mic.setContentDescription(active==null?"Start dictation":"Stop dictation");mic.setEnabled(!sensitive());}}
- String statusText(){if(!message.isEmpty())return message;if(sensitive())return "Microphone off in protected field";if(store==null)return "Voice not ready";return store.ready(store.language())?"● "+store.language()+" · Offline ready":"↓ "+store.language()+" · Download model";}
- LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setOrientation(0);r.setGravity(Gravity.CENTER);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
- Button key(LinearLayout row,String text,String desc,float weight,int h,boolean special,Runnable action){Button b=new Button(this);b.setText(text);b.setTextSize(special?15:19);b.setTextColor(special?accent():ink());b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);b.setSingleLine(true);b.setBackground(rounded(special?(dark()?0xff2e514d:0xffd0e7e2):keyBg(),8));b.setContentDescription(desc);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(b,p);b.setOnClickListener(v->{if(store==null||store.prefs.getBoolean("haptic",true))v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);action.run();});return b;}
- void build(){if(surface==null)return;surface.removeAllViews();surface.setBackgroundColor(bg());int h=store==null?48:Math.max(40,Math.min(64,store.prefs.getInt("height",48)));LinearLayout toolbar=row();key(toolbar,"⚙","Settings",1,42,true,this::settings);key(toolbar,fa?"فا":"EN","Switch typing language",1.1f,42,true,()->{abortForTyping();fa=!fa;mode=0;shift=false;if(store!=null)store.prefs.edit().putBoolean("persianText",fa).apply();build();});
- key(toolbar,"↔","Text editing tools",1,42,true,()->{abortForTyping();mode=mode==4?0:4;build();});
- status=new TextView(this);status.setTextColor(ink());status.setTextSize(13);status.setGravity(Gravity.CENTER);status.setText(statusText());toolbar.addView(status,new LinearLayout.LayoutParams(0,dp(42),5));status.setOnClickListener(v->settings());
- if(active!=null)key(toolbar,"×","Cancel dictation",1,42,true,()->{invalidate();build();});mic=key(toolbar,active==null?"🎙":active.stop?"…":"■",active==null?"Start dictation":"Stop dictation",1.3f,42,true,this::toggleMic);mic.setEnabled(!sensitive());
- if(mode==4){
-  LinearLayout arrows=row();key(arrows,"←","Cursor left",1,h,true,()->cursor(KeyEvent.KEYCODE_DPAD_LEFT));key(arrows,"↑","Cursor up",1,h,true,()->cursor(KeyEvent.KEYCODE_DPAD_UP));key(arrows,"↓","Cursor down",1,h,true,()->cursor(KeyEvent.KEYCODE_DPAD_DOWN));key(arrows,"→","Cursor right",1,h,true,()->cursor(KeyEvent.KEYCODE_DPAD_RIGHT));
-  LinearLayout edit=row();key(edit,"Select all","Select all",1.4f,h,true,()->edit(android.R.id.selectAll));key(edit,"Cut","Cut selected text",1,h,true,()->edit(android.R.id.cut));key(edit,"Copy","Copy selected text",1,h,true,()->edit(android.R.id.copy));key(edit,"Paste","Paste text",1,h,true,()->edit(android.R.id.paste));
-  LinearLayout last=row();key(last,"Undo","Undo",1,h,true,()->edit(android.R.id.undo));key(last,"Redo","Redo",1,h,true,()->edit(android.R.id.redo));key(last,"ABC","Return to typing",1,h,true,()->{mode=0;build();});return;
- }
- // Number row on letter layout; symbols have a dedicated number row of their own.
- if(mode==0){LinearLayout numbers=row();String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";for(int i=0;i<seq.length();i++){String k=seq.substring(i,i+1);key(numbers,k,k,1,32,false,()->type(k));}}
- String[][] rows=KeyboardLogic.rows(fa,mode);for(int ri=0;ri<rows.length;ri++){LinearLayout r=row();if(ri==2&&mode==0)key(r,fa?"ٔ":caps?"⇪":"⇧","Shift",1.2f,h,true,()->{if(fa)type("ٔ");else {long now=SystemClock.elapsedRealtime();if(now-lastShift<350){caps=!caps;shift=caps;}else {caps=false;shift=!shift;}lastShift=now;build();}});
-  for(String raw:rows[ri]){String k=KeyboardLogic.key(raw,shift,fa,mode);key(r,k,k,1,h,false,()->type(k));}
-  if(ri==2){Button del=key(r,"⌫","Delete",1.3f,h,true,this::erase);del.setOnLongClickListener(v->{erase();return true;});repeatOnHold(del);}}
- LinearLayout bottom=row();key(bottom,mode==0?"?123":mode==1?"=\\<":"ABC","Change keyboard layout",1.3f,h,true,()->{abortForTyping();mode=mode==0?1:mode==1?2:0;build();});key(bottom,"🌐","Switch to another keyboard",1,h,true,this::picker);key(bottom,"☺","Emoji",1,h,true,()->{abortForTyping();mode=mode==3?0:3;build();});key(bottom,fa?"،":",","Comma",.8f,h,false,()->type(fa?"،":","));
- Button space=key(bottom,fa?"فاصله":"English","Space",3.8f,h,false,()->type(" "));space.setOnLongClickListener(v->{picker();return true;});key(bottom,fa?"‌":".",fa?"Half space":"Period",.8f,h,false,()->type(fa?"\u200c":"."));key(bottom,"↵","Enter / editor action",1.3f,h,true,this::enter);
- }
- void repeatOnHold(Button b){final Runnable[] run={null};run[0]=()->{if(!b.isPressed())return;erase();main.postDelayed(run[0],65);};b.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN)main.postDelayed(run[0],450);if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)main.removeCallbacks(run[0]);return false;});}
- void picker(){invalidate();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();}
- void settings(){invalidate();Intent i=new Intent(this,SettingsActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(i);}catch(Exception e){setStatus("Open TinyASR Keyboard settings");}}
- void abortForTyping(){if(active!=null){invalidate();build();}}
- void cursor(int code){abortForTyping();sendDownUpKeyEvents(code);}
- void edit(int action){abortForTyping();if(sensitive()&&(action==android.R.id.cut||action==android.R.id.copy))return;InputConnection c=getCurrentInputConnection();if(c!=null)c.performContextMenuAction(action);}
- void type(String text){abortForTyping();InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(text,1);if(shift&&!caps){shift=false;build();}}
- void erase(){abortForTyping();InputConnection c=getCurrentInputConnection();if(c==null)return;CharSequence s=c.getSelectedText(0);if(s!=null&&s.length()>0)c.commitText("",1);else c.deleteSurroundingTextInCodePoints(1,0);}
- void enter(){abortForTyping();InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;int a=e.imeOptions&EditorInfo.IME_MASK_ACTION;if(a!=EditorInfo.IME_ACTION_NONE&&a!=EditorInfo.IME_ACTION_UNSPECIFIED&&(e.imeOptions&EditorInfo.IME_FLAG_NO_ENTER_ACTION)==0)c.performEditorAction(e.actionId!=0?e.actionId:a);else c.commitText("\n",1);}
- void toggleMic(){if(active!=null){if(!active.stop){active.stop=true;setStatus("Transcribing…");}return;}if(workerBusy){setStatus("Finishing previous dictation…");return;}if(sensitive()||!shown)return;if(store==null){settings();return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){setStatus("Allow microphone in settings");settings();return;}String lang=store.language();ModelStore.Pack p=store.selected(lang);if(!store.ready(lang)){setStatus("Download the language model first");settings();return;}
- Capture cap=new Capture(epoch,lang,p);active=cap;message="Listening… tap ■ to stop";build();workerBusy=true;worker.execute(()->{try{record(cap);}finally{main.post(()->{workerBusy=false;if(shown&&active==null)build();});}});}
- void record(Capture cap){short[] pcm=new short[16000*60];int total=0;AudioRecord audio=null;String result=null,error=null;try{
-  // No model loading or disk/network work before explicit capture. No audio files are created.
-  int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);if(min<=0)throw new IllegalStateException("Microphone unsupported");
-  if(cap.cancel)return;audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));if(audio.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("Cannot open microphone");if(cap.cancel)return;audio.startRecording();
-  while(!cap.stop&&!cap.cancel&&total<pcm.length){int n=audio.read(pcm,total,Math.min(1600,pcm.length-total),AudioRecord.READ_BLOCKING);if(n<0)throw new IllegalStateException("Microphone error "+n);total+=n;}
-  audio.stop();audio.release();audio=null;if(cap.cancel)return;
-  main.post(()->{if(active==cap){cap.stop=true;setStatus("Transcribing locally…");}});
-  if(total<1600)throw new IllegalStateException("Hold for a longer phrase");
-  short[] input=Arrays.copyOf(pcm,total);try{synchronized(ModelStore.LOCK){store.verify(cap.pack);store.verify(store.vad);if(cap.cancel)return;result=NativeSpeech.transcribe(store.path(cap.pack).getAbsolutePath(),store.path(store.vad).getAbsolutePath(),cap.lang,input);}}finally{Arrays.fill(input,(short)0);}
- }catch(Exception|LinkageError e){error=e.getMessage()==null?"Local recognition failed":e.getMessage();}finally{if(audio!=null){try{audio.stop();}catch(Exception ignored){}audio.release();}Arrays.fill(pcm,(short)0);}
- final String text=result,problem=error;main.post(()->{if(cap.cancel||active!=cap||epoch!=cap.epoch||!shown||sensitive())return;active=null;message=problem!=null?problem:text==null||text.isEmpty()?"No speech recognized":"";if(problem==null&&text!=null&&!text.isEmpty()){InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(KeyboardLogic.prefix(c.getTextBeforeCursor(1,0),text),1);}build();});}
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private ModelStore store;
+    private LinearLayout surface;
+    private TextView hint;
+    private View microphone;
+    private boolean showing, fa, shift, caps, tools, working, recording;
+    private int mode,generation;
+    private long lastShift;
+    private String note="", lastPreview="";
+    private LiveDictation live;
+    private VoiceComposition composition;
+    private InputConnection owner;
+    private EditorInfo editorAtStart;
+    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private boolean dark(){int t=store==null?0:store.prefs.getInt("theme",0);return t==2||(t==0&&(getResources().getConfiguration().uiMode&48)==32);}
+    private int board(){return dark()?0xff272931:0xffdce3eb;}private int normal(){return dark()?0xff42454f:0xffffffff;}
+    private int mod(){return dark()?0xff454e61:0xffc7d7e8;}private int fg(){return dark()?0xfff0f2f7:0xff26303b;}
+    private int primary(){return dark()?0xffb0c9e8:0xff285f7a;}private int onPrimary(){return dark()?0xff163348:0xffffffff;}
+    private boolean voiceOnly(){return store!=null&&store.prefs.getBoolean("voiceOnly",false);}
+    private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    @Override public void onCreate(){super.onCreate();try{store=new ModelStore(this);}catch(Exception e){note="Offline catalog unavailable";}}
+    @Override public View onCreateInputView(){surface=new LinearLayout(this);surface.setOrientation(1);surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);render();return surface;}
+    @Override public boolean onEvaluateFullscreenMode(){return false;}
+    @Override public void onStartInput(EditorInfo e,boolean restart){
+        super.onStartInput(e,restart);
+        boolean same=restart&&live!=null&&owner==getCurrentInputConnection()&&editorAtStart!=null&&e!=null&&
+            TextUtils.equals(editorAtStart.packageName,e.packageName)&&editorAtStart.fieldId==e.fieldId&&!KeyboardLogic.password(e.inputType);
+        if(!same){cancel(false,false);shift=false;caps=false;mode=0;tools=false;}
+    }
+    @Override public void onStartInputView(EditorInfo e,boolean restart){super.onStartInputView(e,restart);showing=true;if(live==null){note="";fa=store!=null&&store.prefs.getBoolean("persianText",false);}render();}
+    @Override public void onFinishInputView(boolean finishing){cancel(false,true);showing=false;super.onFinishInputView(finishing);}
+    @Override public void onWindowHidden(){cancel(false,true);showing=false;super.onWindowHidden();}
+    @Override public void onFinishInput(){cancel(false,false);super.onFinishInput();}
+    @Override public void onDestroy(){cancel(false,false);worker.shutdownNow();super.onDestroy();}
+    @Override public void onUpdateSelection(int os,int oe,int ns,int ne,int start,int end){
+        super.onUpdateSelection(os,oe,ns,ne,start,end);
+        if(live!=null&&composition!=null&&composition.ownsSpan()&&start>=0&&end>=0&&(ns!=end||ne!=end)){
+            cancel(false,true);note="Dictation stopped: cursor moved";render();
+        }
+    }
+    private boolean protectedField(){EditorInfo e=getCurrentInputEditorInfo();return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0;}
+    private boolean owns(int id){return generation==id&&showing&&live!=null&&owner!=null&&owner==getCurrentInputConnection()&&!protectedField();}
+    private void cancel(boolean discard,boolean touchEditor){
+        generation++;
+        if(live!=null)live.cancel();
+        if(composition!=null&&touchEditor&&owner!=null&&owner==getCurrentInputConnection())composition.cancel(discard);
+        live=null;composition=null;owner=null;editorAtStart=null;recording=false;lastPreview="";note="";
+    }
+    private void settings(){cancel(false,true);Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(i);}catch(RuntimeException e){note="Open TinyASR Keyboard from your apps";render();}}
+    private void picker(){cancel(false,true);((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();render();}
+    private void changeLayout(){cancel(false,true);fa=!fa;mode=0;caps=shift=false;if(store!=null)store.prefs.edit().putBoolean("persianText",fa).apply();render();}
+    private void changeMode(){cancel(false,true);tools=false;if(store!=null)store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();render();}
+    private void text(String s){if(live!=null)cancel(false,true);InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note="";render();}
+    private void erase(){
+        if(live!=null){cancel(false,true);render();}
+        InputConnection c=getCurrentInputConnection();if(c==null)return;
+        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else c.deleteSurroundingTextInCodePoints(1,0);
+    }
+    private void enter(){
+        if(live!=null){cancel(false,true);render();}InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;
+        if(!sendDefaultEditorAction(true))c.commitText("\n",1);
+    }
+    private void mic(){
+        if(live!=null){if(!live.stopping()){live.stop();note="Finishing…";updateHint();}return;}
+        if(working){note="Finishing previous session…";updateHint();return;}
+        if(!showing||protectedField())return;
+        if(store==null||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED||!store.ready(store.language())){settings();return;}
+        InputConnection c=getCurrentInputConnection();if(c==null)return;
+        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";updateHint();return;}
+        final int id=++generation;owner=c;editorAtStart=getCurrentInputEditorInfo();
+        CharSequence left=c.getTextBeforeCursor(1,0);boolean space=left!=null&&left.length()>0&&!Character.isWhitespace(left.charAt(left.length()-1));
+        String language=store.language();if(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"))space=false;
+        composition=new VoiceComposition(new VoiceComposition.Editor(){
+            public boolean compose(String s){return c.setComposingText(s,1);}
+            public boolean commit(String s){return c.commitText(s,1);}
+            public boolean finish(){return c.finishComposingText();}
+        },space);
+        live=new LiveDictation(store,language,store.selected(language),new LiveDictation.Listener(){
+            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;recording=true;note=db < -62?"Listening · low signal":"Listening · "+language;updateHint();});}
+            public void partial(String s){main.post(()->{if(!owns(id))return;lastPreview=s;boolean supported=composition.preview(s);if(!supported)note="Preview: "+s;updateHint();});}
+            public void done(String s,String error,String diagnostics){main.post(()->{
+                working=false;
+                if(!owns(id)){if(generation==id)cancel(false,false);if(showing)render();return;}
+                boolean inserted=composition.finish(s);store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
+                note=error!=null?error:!inserted?"Editor did not accept dictation. Try the test field in Settings.":"";
+                live=null;owner=null;composition=null;editorAtStart=null;lastPreview="";recording=false;render();
+                if(error!=null)Toast.makeText(KeyboardService.this,error,Toast.LENGTH_LONG).show();
+            });}
+        });
+        LiveDictation run=live;working=true;note="Preparing microphone…";render();worker.execute(run::run);
+    }
+    private String info(){return !note.isEmpty()?note:protectedField()?"Private field · voice off":store==null?"Catalog unavailable":store.ready(store.language())?ModelStore.display(store.language()).split("  ")[0]+"  ·  Offline":"Download a voice language";}
+    private void updateHint(){if(hint!=null){hint.setText(info());hint.setContentDescription(info());}}
+    private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);r.setOrientation(0);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
+    private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),dp(2),dp(margin),dp(2));r.addView(v,p);}
+    private void pad(LinearLayout r,float w){add(r,new View(this),w,1,0);}
+    private void action(View v,String desc,int color,int radius,Runnable fn){
+        v.setContentDescription(desc);v.setFocusable(true);v.setClickable(true);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),shape(color,radius),null));
+        v.setOnClickListener(x->{if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
+    }
+    private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
+        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,icon.equals("enter")?22:14,fn);add(r,v,weight,h,2);return v;
+    }
+    private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
+        TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setSingleLine(true);v.setTextSize(size);v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,7,fn);v.setElevation(dp(.8f));add(r,v,w,h,2);return v;
+    }
+    private void render(){
+        if(surface==null)return;surface.removeAllViews();hint=null;microphone=null;surface.setPadding(dp(3),dp(3),dp(3),dp(4));surface.setBackgroundColor(board());
+        int normalH=store==null?48:store.prefs.getInt("height",48);
+        int h=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE?Math.min(37,normalH):normalH;
+        boolean pad=voiceOnly();
+        LinearLayout bar=row();
+        glyph(bar,pad?"keyboard":"tools",pad?"Show typing keyboard":"Tools",1.3f,40,board(),fg(),22,pad?this::changeMode:()->{tools=!tools;render();});
+        hint=new TextView(this);hint.setGravity(Gravity.CENTER);hint.setTextColor(fg());hint.setTextSize(13);hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);hint.setOnClickListener(v->settings());add(bar,hint,6.6f,40,0);updateHint();
+        if(live!=null)glyph(bar,"close","Cancel dictation",1.2f,40,board(),fg(),19,()->{cancel(true,true);render();});
+        if(pad)glyph(bar,"settings","Settings",1.3f,40,board(),fg(),20,this::settings);
+        else microphone=glyph(bar,live==null?"mic":"stop",live==null?"Start offline dictation":"Finish dictation",1.3f,40,live==null?mod():primary(),live==null?fg():onPrimary(),21,this::mic);
+        if(pad){
+            LinearLayout center=row();pad(center,2);
+            microphone=glyph(center,live==null?"mic":"stop",live==null?"Start offline dictation":"Finish dictation",1.8f,80,primary(),onPrimary(),36,this::mic);
+            pad(center,2);LinearLayout foot=row();
+            key(foot,"🌐","Choose system keyboard",1,38,board(),16,this::picker);
+            key(foot,live==null?"Tap to dictate":live.stopping()?"Finishing…":"Tap to finish","Dictation control",3,38,board(),15,this::mic);
+            key(foot,"Language","Choose voice language",1.3f,38,board(),12,this::settings);
+        } else if(tools){
+            LinearLayout opts=row();key(opts,"Settings","Settings",1,44,mod(),14,this::settings);key(opts,"Voice only","Use voice pad",1,44,mod(),14,this::changeMode);key(opts,fa?"English":"فارسی","Switch typing layout",1,44,mod(),15,this::changeLayout);
+            LinearLayout arrows=row();for(int j=0;j<4;j++){final int code=new int[]{21,19,20,22}[j];key(arrows,new String[]{"←","↑","↓","→"}[j],"Move cursor",1,42,normal(),19,()->{cancel(false,true);sendDownUpKeyEvents(code);});}
+            LinearLayout actions=row();for(int j=0;j<4;j++){final int id=new int[]{android.R.id.selectAll,android.R.id.cut,android.R.id.copy,android.R.id.paste}[j];String name=new String[]{"Select all","Cut","Copy","Paste"}[j];key(actions,name,name,1,42,normal(),14,()->editorAction(id));}
+            LinearLayout bottom=row();key(bottom,"Undo","Undo",1,42,mod(),14,()->editorAction(android.R.id.undo));key(bottom,"Redo","Redo",1,42,mod(),14,()->editorAction(android.R.id.redo));key(bottom,"ABC","Return to typing",1,42,mod(),14,()->{tools=false;render();});
+        } else {
+            if(mode==0&&store!=null&&store.prefs.getBoolean("numberRow",false)){LinearLayout nums=row();String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,normal(),17,()->text(""+ch));}
+            String[][] letters=KeyboardLogic.rows(fa,mode);
+            for(int i=0;i<letters.length;i++){
+                LinearLayout r=row();
+                if(i==1&&mode==0)pad(r,.5f);
+                if(i==2&&mode==0)glyph(r,caps?"caps":"shift","Shift",1.3f,h,mod(),fg(),23,this::shift);
+                for(String raw:letters[i]){String s=KeyboardLogic.key(raw,shift,fa,mode);key(r,s,s,1,h,normal(),mode==0?21:18,()->text(s));}
+                if(i==1&&mode==0)pad(r,.5f);
+                if(i==2){View del=glyph(r,"back","Delete",1.3f,h,mod(),fg(),21,this::erase);repeat(del);}
+            }
+            LinearLayout bot=row();
+            key(bot,mode==0?"?123":mode==1?"=\\<":"ABC","Symbols and letters",1.4f,h,mod(),14,()->{cancel(false,true);mode=mode==0?1:mode==1?2:0;render();});
+            TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.83f,h,mod(),20,()->text(fa?"،":","));comma.setOnLongClickListener(v->{cancel(false,true);mode=3;render();return true;});
+            View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",.93f,h,mod(),fg(),20,this::changeLayout);globe.setOnLongClickListener(v->{picker();return true;});
+            TextView space=key(bot,fa?"فارسی":"English","Space • hold to choose keyboard",4.35f,h,normal(),15,()->text(" "));space.setOnLongClickListener(v->{picker();return true;});
+            TextView period=key(bot,".","Period • hold for Persian half space",.83f,h,mod(),20,()->text("."));period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
+            glyph(bot,"enter","Enter or editor action",1.45f,h,mod(),fg(),22,this::enter);
+        }
+        if(microphone!=null){microphone.setEnabled(!protectedField());microphone.setAlpha(protectedField()?.4f:1f);}
+    }
+    private void shift(){if(fa){text("ٔ");return;}long now=SystemClock.elapsedRealtime();if(now-lastShift<360){caps=!caps;shift=caps;}else{caps=false;shift=!shift;}lastShift=now;render();}
+    private void editorAction(int action){cancel(false,true);InputConnection c=getCurrentInputConnection();if(c!=null&&!(protectedField()&&(action==android.R.id.cut||action==android.R.id.copy)))c.performContextMenuAction(action);}
+    private void repeat(View b){
+        final Runnable[] r=new Runnable[1];r[0]=()->{if(b.isPressed()&&b.isAttachedToWindow()){erase();main.postDelayed(r[0],65);}};
+        b.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN)main.postDelayed(r[0],430);else if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)main.removeCallbacks(r[0]);return false;});
+    }
 }
