@@ -74,10 +74,13 @@ public final class KeyboardService extends InputMethodService {
     private void manageSpeech(){openSettings(true);}
     private void openSettings(boolean languages){
         if(live!=null){Toast.makeText(this,"Finish dictation before opening settings",Toast.LENGTH_SHORT).show();return;}
-        Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if(languages)i.putExtra("page","voice-language");
         try{startActivity(i);}catch(RuntimeException e){note="Open TinyASR Keyboard from your apps";render();}}
-    private void picker(){cancel(false,true);((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();render();}
+    private void picker(){
+        if(live!=null){Toast.makeText(this,"Finish dictation before switching keyboards",Toast.LENGTH_SHORT).show();return;}
+        ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
+    }
     private java.util.List<String> layouts(){return TypingLayouts.sanitize(store==null?"en":store.prefs.getString("typingLayouts","en,fa"));}
     private void refreshSpeech(){
         if(store==null)return;
@@ -112,7 +115,7 @@ public final class KeyboardService extends InputMethodService {
         if(!changed||speech==null||speech.automatic())return;
         SpeechMode match=speech.follow(id,code->store.ready(store.plan(java.util.Collections.singletonList(code))));
         if(match!=speech){selectMode(match);return;}
-        String reason=speech.match(id)==null?" not selected":" needs download";
+        String reason=speech.match(id)==null?" voice unavailable":" needs download";
         if(live==null)note="";
         layoutWarning=id.toUpperCase(Locale.ROOT)+reason;
         Toast.makeText(this,layoutWarning+" · Keeping "+speech.label(),Toast.LENGTH_SHORT).show();
@@ -138,7 +141,7 @@ public final class KeyboardService extends InputMethodService {
         if(!sendDefaultEditorAction(true))c.commitText("\n",1);
     }
     private void mic(){
-        if(live!=null){if(!live.stopping()){live.stop();note="Finishing…";updateHint();}return;}
+        if(live!=null){if(!live.stopping()){live.stop();note="Finishing · "+currentTake.label();render();}return;}
         if(working){note="Finishing previous session…";updateHint();return;}
         if(!showing||protectedField())return;
         if(store==null||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){settings();return;}
@@ -146,7 +149,7 @@ public final class KeyboardService extends InputMethodService {
         ModelStore.Plan plan=store.plan(active.routes());
         if(!store.ready(plan)){settings();return;}
         InputConnection c=getCurrentInputConnection();if(c==null)return;
-        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";updateHint();return;}
+        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";render();return;}
         currentTake=active;layoutWarning="";
         final int id=++generation;owner=c;editorAtStart=getCurrentInputEditorInfo();
         CharSequence left=c.getTextBeforeCursor(1,0);boolean space=left!=null&&left.length()>0&&!Character.isWhitespace(left.charAt(left.length()-1));
@@ -158,7 +161,7 @@ public final class KeyboardService extends InputMethodService {
         },space);
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
             public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;note="Listening · "+listening+(db < -62?" · low signal":"");updateHint();});}
-            public void partial(String s){main.post(()->{if(!owns(id))return;boolean supported=composition.preview(s);if(!supported)note="Preview: "+s;updateHint();});}
+            public void partial(String s){main.post(()->{if(!owns(id))return;boolean supported=composition.preview(s);if(!supported&&!live.stopping())note="Preview: "+s;updateHint();});}
             public void done(String s,String error,String diagnostics){main.post(()->{
                 working=false;
                 if(!owns(id)){if(generation==id)cancel(false,false);if(showing)render();return;}
@@ -192,7 +195,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private String micLabel(){
         if(protectedField())return "Microphone disabled in private fields";
-        if(live!=null)return "Finish dictation, "+speechName(currentTake);
+        if(live!=null)return (live.stopping()?"Finishing, ":"Finish dictation, ")+speechName(currentTake);
         if(speech==null||!filesReady)return "Open speech downloads in settings";
         if(needsPermission())return "Open settings to allow microphone";
         return "Start dictation, "+speechName(speech);
@@ -203,23 +206,30 @@ public final class KeyboardService extends InputMethodService {
         bar.addView(v,new LinearLayout.LayoutParams(dp(48),dp(48)));
         return v;
     }
+    private void fit(TextView text,int minimum,float preferred){
+        int min=dp(minimum);
+        int max=dp(preferred*Math.min(1.5f,getResources().getConfiguration().fontScale));
+        text.setAutoSizeTextTypeUniformWithConfiguration(min,Math.max(min+1,max),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+    }
     private void speechChip(LinearLayout bar){
         if(speech==null)return;
         boolean pending=currentTake!=null&&!currentTake.id.equals(speech.id);
         boolean multiple=speech.selected.size()>1;
         String description=(pending?"Next dictation, ":"Speech, ")+speechName(speech)
                 +(filesReady?"":", download required")
-                +(multiple?", tap for "+speechName(speech.next())+", hold to manage languages":", manage speech languages");
+                +(multiple?", tap for "+speechName(speech.next()):"")
+                +(live!=null?", finish before managing languages":multiple?", hold to manage languages":", manage speech languages");
         LinearLayout chip=new LinearLayout(this);
         chip.setGravity(Gravity.CENTER);
         action(chip,description,mod(),24,this::cycleSpeech);
-        chip.setOnLongClickListener(v->{manageSpeech();return true;});
+        if(live==null)chip.setOnLongClickListener(v->{manageSpeech();return true;});
+        else if(!multiple)chip.setEnabled(false);
         TextView label=new TextView(this);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         label.setTextDirection(View.TEXT_DIRECTION_LTR);
         label.setTextColor(fg());label.setGravity(Gravity.CENTER);label.setTypeface(Typeface.DEFAULT_BOLD);
         label.setMaxLines(2);label.setText((pending?"Next ":"")+speech.label());
-        label.setAutoSizeTextTypeUniformWithConfiguration(dp(10),dp(14*Math.min(1.5f,getResources().getConfiguration().fontScale)),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        fit(label,10,14);
         chip.setPadding(dp(6),0,dp(6),0);
         chip.addView(label,new LinearLayout.LayoutParams(0,-1,1));
         chip.addView(new Glyph(this,multiple?"cycle":"settings",fg(),17),new LinearLayout.LayoutParams(dp(24),dp(32)));
@@ -241,7 +251,7 @@ public final class KeyboardService extends InputMethodService {
         if(live==null)toolbarButton(bar,"settings","Keyboard settings",false,this::settings);
         else toolbarButton(bar,"close","Discard dictation",false,()->{cancel(true,true);render();});
         Configuration config=getResources().getConfiguration();
-        boolean separate=config.screenWidthDp<360||config.fontScale>1.25f||live!=null||!layoutWarning.isEmpty();
+        boolean separate=config.screenWidthDp<360||config.fontScale>1.25f||live!=null||!layoutWarning.isEmpty()||note.length()>18;
         hint=new TextView(this);
         hint.setGravity(Gravity.CENTER);hint.setTextColor(fg());hint.setTextSize(12);
         hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);
@@ -251,7 +261,6 @@ public final class KeyboardService extends InputMethodService {
         speechChip(bar);
         if(!pad)microphone=toolbarButton(bar,live==null?"mic":"stop",micLabel(),true,this::mic);
         if(separate){
-            hint.setMinLines(1);
             surface.addView(hint,new LinearLayout.LayoutParams(-1,-2));
         }
     }
@@ -274,7 +283,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
         TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setMaxLines(1);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        v.setAutoSizeTextTypeUniformWithConfiguration(dp(9),dp(size*Math.min(1.5f,getResources().getConfiguration().fontScale)),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        fit(v,9,size);
         v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,7,fn);v.setElevation(dp(.8f));add(r,v,w,h,2);return v;
     }
     private void tool(LinearLayout row,String name,String description,int height,int color,boolean enabled,Runnable fn){
@@ -285,7 +294,7 @@ public final class KeyboardService extends InputMethodService {
         cell.setTextColor(fg());
         cell.setIncludeFontPadding(false);
         int size=name.length()==1?22:14;
-        cell.setAutoSizeTextTypeUniformWithConfiguration(dp(10),dp(size*Math.min(1.5f,getResources().getConfiguration().fontScale)),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        fit(cell,10,size);
         action(cell,description,color,13,fn);
         cell.setEnabled(enabled);
         cell.setAlpha(enabled?1:.42f);
@@ -355,14 +364,18 @@ public final class KeyboardService extends InputMethodService {
                 if(i==2){View del=glyph(r,"back","Delete",1.5f,h,mod(),fg(),21,this::erase);repeat(del);}
             }
             LinearLayout bot=row();
-            key(bot,mode==0?"?123":mode==1?"=\\<":"ABC","Symbols and letters",1.4f,h,mod(),14,()->{cancel(false,true);mode=mode==0?1:mode==1?2:0;render();});
-            TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.83f,h,mod(),20,()->text(fa?"،":","));comma.setOnLongClickListener(v->{cancel(false,true);mode=3;render();return true;});
+            key(bot,mode==0?"?123":mode==1?"=\\<":"ABC","Symbols and letters",1.4f,h,mod(),14,()->{mode=mode==0?1:mode==1?2:0;render();});
+            TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.83f,h,mod(),20,()->text(fa?"،":","));comma.setOnLongClickListener(v->{mode=3;render();return true;});
             View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",.93f,h,mod(),fg(),20,this::changeLayout);globe.setOnLongClickListener(v->{picker();return true;});
             TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],"Space • hold to choose typing layout",4.35f,h,normal(),15,()->text(" "));space.setOnLongClickListener(v->{layoutPicker();return true;});
             TextView period=key(bot,".","Period • hold for Persian half space",.83f,h,mod(),20,()->text("."));period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
             glyph(bot,"enter","Enter or editor action",1.45f,h,mod(),fg(),22,this::enter);
         }
-        if(microphone!=null){microphone.setEnabled(!protectedField());microphone.setAlpha(protectedField()?.4f:1f);}
+        if(microphone!=null){
+            boolean available=!protectedField()&&(live==null||!live.stopping());
+            microphone.setEnabled(available);
+            microphone.setAlpha(available?1f:.4f);
+        }
     }
     private void shift(){if(fa){text("ٔ");return;}long now=SystemClock.elapsedRealtime();if(now-lastShift<360){caps=!caps;shift=caps;}else{caps=false;shift=!shift;}lastShift=now;render();}
     private void editorAction(int action){

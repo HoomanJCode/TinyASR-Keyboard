@@ -56,6 +56,10 @@ public final class SettingsActivity extends Activity {
         TextView privacy=text("Speech stays on your device. Network access is only for model files you choose to download. Password fields disable the microphone.",13,quiet());pad(privacy,6,16);body.addView(privacy);
         if("voice-language".equals(getIntent().getStringExtra("page"))&&saved==null)body.post(()->selectMany(true));
     }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(store!=null&&"voice-language".equals(intent.getStringExtra("page")))selectMany(true);
+    }
     @Override public void onResume(){super.onResume();refresh();}
     @Override public void onRequestPermissionsResult(int code,String[] perms,int[] results){super.onRequestPermissionsResult(code,perms,results);refresh();}
     @Override public void onDestroy(){if(operation!=null)operation.interrupt();super.onDestroy();}
