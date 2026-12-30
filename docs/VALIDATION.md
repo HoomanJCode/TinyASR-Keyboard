@@ -1,6 +1,6 @@
 # Validation history
 
-See [v0.7.0 results, captures and reproduction steps](VALIDATION-v07.md) for the current keyboard. Prior reports cover [v0.6](VALIDATION-v06.md), [v0.5](VALIDATION-v05.md), [v0.4](VALIDATION-v04.md), [v0.3](VALIDATION-v03.md) and [v0.2](VALIDATION-v02.md).
+See [v0.8.0 results, captures and reproduction steps](VALIDATION-v08.md) for the current keyboard. Prior reports cover [v0.7](VALIDATION-v07.md), [v0.6](VALIDATION-v06.md), [v0.5](VALIDATION-v05.md), [v0.4](VALIDATION-v04.md), [v0.3](VALIDATION-v03.md) and [v0.2](VALIDATION-v02.md).
 
 ## Initial validation
 
