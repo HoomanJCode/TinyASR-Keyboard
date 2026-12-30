@@ -882,7 +882,7 @@ public final class KeyboardService extends InputMethodService {
         if(key.isEnabled()&&key.isShown()&&visible())picker();
         return true; // Android consumes the hold even if switching is blocked.
     }
-    private void spaceGestures(View space){
+    private void spaceGestures(View space,boolean immediate){
         class Gesture implements View.OnTouchListener,View.OnLongClickListener {
             float anchor;
             boolean moving,held;
@@ -910,6 +910,7 @@ public final class KeyboardService extends InputMethodService {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if(moving){view.setPressed(false);return true;}
+                        if(immediate&&!held)return LetterRow.release(view,event);
                 }
                 return false;
             }
@@ -966,7 +967,7 @@ public final class KeyboardService extends InputMethodService {
                     v.setContentDescription(label+suffix);
                 });
                 if(!extra.isEmpty())v.setOnLongClickListener(held->{
-                    held.setPressed(false);
+                    if(english||persian)held.setPressed(false);
                     if(live!=null||!held.isEnabled()||!held.isShown()||!showing)return true;
                     if(variants.isEmpty())text(digit);
                     else{altLetters=extra;render();}
@@ -988,18 +989,24 @@ public final class KeyboardService extends InputMethodService {
             key(bot,mode==1?"=\\<":"123","Switch symbol page",1.1f,h,board(),14,()->{mode=mode==1?2:1;render();});
         }else{
             TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.9f,h,board(),21,()->text(fa?"،":","));
+            if(english||persian)comma.setOnTouchListener(LetterRow::release);
             comma.setOnLongClickListener(v->{mode=3;render();return true;});
         }
         View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",1,h,board(),fg(),21,this::changeLayout);
         globe.setOnLongClickListener(v->{picker();return true;});
         TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],
             "Space • swipe to move cursor • hold for Android keyboard picker",2.84f,h,mod(),14,null,KeyFace.SPACE,()->text(" "));
-        spaceGestures(space);
+        spaceGestures(space,english||persian);
         // Together with Space this uses the original 4.2 units. Period and Enter stay put.
         pageKey(bot,Page.VOICE,1.36f,h);
         TextView period=key(bot,".",fa?"Period • hold for Persian half space":"Period • hold for question mark",
                 .9f,h,board(),21,()->text("."));
-        period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
+        if(english||persian)period.setOnTouchListener(LetterRow::release);
+        period.setOnLongClickListener(v->{
+            if(english||persian)v.setPressed(false);
+            text(fa?"\u200c":"?");
+            return true;
+        });
         glyph(bot,"enter","Enter or editor action",1.5f,h,primary(),0xff163348,22,this::enter);
     }
     private void cachedRows(android.util.LruCache<String,LinearLayout[]> cache,String id,Runnable build){
@@ -1136,8 +1143,7 @@ public final class KeyboardService extends InputMethodService {
                             key.setPressed(false);
                             return true;
                         }
-                        if(key.getParent() instanceof LetterRow)
-                            return ((LetterRow)key.getParent()).release(key,event);
+                        if(key.getParent() instanceof LetterRow)return LetterRow.release(key,event);
                         break;
                 }
                 return false;

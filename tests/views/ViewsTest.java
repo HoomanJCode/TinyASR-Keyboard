@@ -1815,9 +1815,14 @@ public class ViewsTest {
     }
     @Test public void rootSpaceGestures(){
         letters("en",360,false,0,48);
+        pressAt(72,240);
         pressAt(340,432);
+        pressAt(150,240);
+        pressAt(570,432);
+        pressAt(145,432);
+        pressAt(641,240);
         idle(80);
-        assertEquals("existing ",field.toString());
+        assertEquals("existinga s.,l",field.toString());
         rootEvent(MotionEvent.ACTION_DOWN,340,432);
         rootEvent(MotionEvent.ACTION_MOVE,400,432);
         idle(ViewConfiguration.getLongPressTimeout()+80);
@@ -1829,8 +1834,8 @@ public class ViewsTest {
         rootEvent(MotionEvent.ACTION_UP,340,432);
         idle(80);
         assertEquals(1,picker.requests);
-        assertEquals("existing ",field.toString());
-        assertEquals(1,commits);
+        assertEquals("existinga s.,l",field.toString());
+        assertEquals(6,commits);
     }
     @Test public void persianDirectAndHeldLetters(){
         letters("fa",360,true,0,48);

@@ -14,7 +14,6 @@ final class LetterRow extends LinearLayout {
     private final Pattern pattern;
     private final int gutter;
     private final boolean dark,borders;
-    private final int slop;
     private final ArrayList<Runnable> labels=new ArrayList<>();
     private int edgeInset=-1;
 
@@ -24,7 +23,6 @@ final class LetterRow extends LinearLayout {
         this.gutter=gutter;
         this.dark=dark;
         this.borders=borders;
-        slop=ViewConfiguration.get(context).getScaledTouchSlop();
         // Reclaim the surface's side gutters, leaving the inactive one-handed area alone.
         LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT);
         params.leftMargin=params.rightMargin=-gutter;
@@ -38,15 +36,16 @@ final class LetterRow extends LinearLayout {
 
     @Override public void onViewAdded(View child){
         super.onViewAdded(child);
-        child.setOnTouchListener(this::release);
+        child.setOnTouchListener(LetterRow::release);
     }
 
     // Android owns DOWN, slop on MOVE, CANCEL, long presses and split pointer dispatch.
     // Complete a valid UP synchronously so a posted click or unpress cannot race the next tap.
-    boolean release(View key,MotionEvent event){
+    static boolean release(View key,MotionEvent event){
         if(event.getActionMasked()!=MotionEvent.ACTION_UP||!key.isPressed())return false;
         key.cancelLongPress();
         key.setPressed(false);
+        int slop=ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
         float x=event.getX(),y=event.getY();
         if(x>=-slop&&x<key.getWidth()+slop&&y>=-slop&&y<key.getHeight()+slop)
             key.performClick();
