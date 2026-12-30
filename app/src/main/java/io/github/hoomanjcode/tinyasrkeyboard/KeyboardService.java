@@ -25,10 +25,11 @@ public final class KeyboardService extends InputMethodService {
     private int pinCount;
     private TextView speechChip;
     private View microphone;
-    // Reuse only static letter rows within the same editor. No editor contents in either cache.
+    // Reuse static key and tool rows only within the same editor. No cache contains user text.
     private final android.util.LruCache<String,LinearLayout[]> rows=new android.util.LruCache<>(2);
+    private final android.util.LruCache<String,LinearLayout[]> grid=new android.util.LruCache<>(1);
     private final android.util.LruCache<java.util.List<String>,ModelStore.Plan> plans=new android.util.LruCache<>(4);
-    private void clearCaches(){rows.evictAll();plans.evictAll();}
+    private void clearCaches(){rows.evictAll();grid.evictAll();plans.evictAll();}
     private SpeechMode speech;
     private EditorDraft draft;
     private boolean inline;
@@ -750,24 +751,18 @@ public final class KeyboardService extends InputMethodService {
         period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
         glyph(bot,"enter","Enter or editor action",1.5f,h,primary(),0xff163348,22,this::enter);
     }
-    private void letters(int h,boolean numbers){
-        String id=typing+":"+shift+":"+caps+":"+h+":"+numbers+":"+dark()+":"+borders();
-        LinearLayout[] cached=rows.get(id);
+    private void cachedRows(android.util.LruCache<String,LinearLayout[]> cache,String id,Runnable build){
+        LinearLayout[] cached=cache.get(id);
         if(cached==null){
             int first=surface.getChildCount();
-            typingRows(h,numbers);
+            build.run();
             cached=new LinearLayout[surface.getChildCount()-first];
             for(int i=0;i<cached.length;i++)cached[i]=(LinearLayout)surface.getChildAt(first+i);
-            rows.put(id,cached);
+            cache.put(id,cached);
             return;
         }
         for(LinearLayout row:cached){
-            // A take freezes all letter keys, including Space. Do not carry that into idle.
-            for(int j=0;j<row.getChildCount();j++){
-                View key=row.getChildAt(j);
-                key.setEnabled(true);
-                key.setPressed(false);
-            }
+            for(int j=0;j<row.getChildCount();j++)row.getChildAt(j).setPressed(false);
             surface.addView(row);
         }
     }
@@ -804,17 +799,21 @@ public final class KeyboardService extends InputMethodService {
                 String a=new String(Character.toChars(cp));
                 key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
             });
-        }else if(tools)expandedTools(panelH);
+        }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+voiceOnly()+":"+protectedField(),
+                ()->expandedTools(panelH));
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();
         else if(voiceOnly()&&mode!=3)voiceKeys();
-        else if(mode==0)letters(h,numbers);
+        else if(mode==0)cachedRows(rows,typing+":"+shift+":"+caps+":"+h+":"+numbers+":"+dark()+":"+borders(),
+                ()->typingRows(h,numbers));
         else typingRows(h,numbers);
         if(live!=null)freezeKeys();
     }
     private void freezeKeys(){
-        // Don't allow edits or repeat gestures to move the anchor of a pending take.
+        // Never reuse a frozen row. In particular, do not re-enable a private editor's paste tile.
+        rows.evictAll();
+        grid.evictAll();
         for(int i=1;i<surface.getChildCount();i++){
             LinearLayout keys=(LinearLayout)surface.getChildAt(i);
             for(int j=0;j<keys.getChildCount();j++){

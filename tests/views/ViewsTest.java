@@ -366,6 +366,11 @@ public class ViewsTest {
         start();
         assertFalse(button("Microphone disabled").isEnabled());
         assertFalse(button("Paste from clipboard").isEnabled());
+        for(int i=0;i<2;i++){
+            tap("Open tools");
+            assertFalse(find(view.getChildAt(1),"Paste from clipboard").isEnabled());
+            tap("Close panel");
+        }
         tap("Text editing");
         assertFalse(button("Copy").isEnabled());
         assertFalse(button("Cut").isEnabled());
@@ -501,6 +506,7 @@ public class ViewsTest {
         return up;
     }
     @Test public void touchResponse(){
+        View tile=null;
         for(int i=0;i<7;i++){
             timed("q","q");assertEquals(i+1,commits);
             View key=button("q");
@@ -509,6 +515,8 @@ public class ViewsTest {
             assertSame(key,button("q"));
             assertEquals(expected,store.speechMode().id);
             timed("Open tools","Close panel");
+            if(tile!=null)assertSame(tile,button("Resize keyboard"));
+            tile=button("Resize keyboard");
             timed("Close panel","Open tools");
             assertSame(key,button("q"));
             timed("Switch typing language","Hamza");
