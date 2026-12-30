@@ -459,21 +459,75 @@ public class ViewsTest {
         if(revisions==0)assertEquals(before,field.toString());
     }
 
-    // System.nanoTime measures host wall time, separate from Robolectric's virtual clock.
-    private long measure(String action,String next){
+    // Dispatch through the root, including hit testing, Android click posting and the resulting draw.
+    private long timed(String action,String next){
+        idle(100);
+        layout();
         View b=button(action);
+        int[] root=new int[2],point=new int[2];
+        view.getLocationInWindow(root);b.getLocationInWindow(point);
+        int x=point[0]-root[0],y=point[1]-root[1],w=b.getWidth(),h=b.getHeight();
+        Bitmap frame=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(frame);
+        view.draw(canvas);
+        int[] before=new int[w*h],pressed=new int[w*h];
+        frame.getPixels(before,0,w,x,y,w,h);
+        long t=SystemClock.uptimeMillis();
+        MotionEvent downEvent=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x+w/2f,y+h/2f,0);
         long start=System.nanoTime();
-        b.performClick();
+        assertTrue(view.dispatchTouchEvent(downEvent));
+        long state=System.nanoTime();
+        assertTrue(action,b.isPressed());
+        view.draw(canvas);
+        long paint=System.nanoTime();
+        frame.getPixels(pressed,0,w,x,y,w,h);
+        boolean changed=!Arrays.equals(before,pressed);
+        assertTrue("No pressed pixels for "+action,changed);
+        idle(40);
+        assertTrue("Unexpected long hold on "+action+" "+(SystemClock.uptimeMillis()-t),
+                SystemClock.uptimeMillis()-t<ViewConfiguration.getLongPressTimeout());
+        MotionEvent upEvent=MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x+w/2f,y+h/2f,0);
+        long up=System.nanoTime();
+        assertTrue(view.dispatchTouchEvent(upEvent));
+        idle(0);
         long click=System.nanoTime();
         assertNotNull(button(next));
         layout();
-        Bitmap frame=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
-        view.draw(new Canvas(frame));
+        view.draw(canvas);
         long drawn=System.nanoTime();
-        frame.recycle();
-        System.out.printf(Locale.ROOT,"%s state %.3fms through synchronous draw %.3fms%n",action,
-                (click-start)/1e6,(drawn-start)/1e6);
-        return start;
+        downEvent.recycle();upEvent.recycle();frame.recycle();
+        System.out.printf(Locale.ROOT,"touch %s %.3f %.3f %s %.3f %.3f%n",action,
+                (state-start)/1e6,(paint-start)/1e6,changed,(click-up)/1e6,(drawn-up)/1e6);
+        return up;
+    }
+    @Test public void touchResponse(){
+        for(int i=0;i<7;i++){
+            timed("q","q");assertEquals(i+1,commits);
+            View key=button("q");
+            String expected=store.speechMode().next().id;
+            timed("Speech,","Speech,");
+            assertSame(key,button("q"));
+            assertEquals(expected,store.speechMode().id);
+            timed("Open tools","Close panel");
+            timed("Close panel","Open tools");
+            assertSame(key,button("q"));
+            timed("Switch typing language","Hamza");
+            timed("Switch typing language","Shift");
+            assertSame(key,button("q"));
+        }
+    }
+
+    @Test public void fastTyping(){
+        layout();
+        String sequence="quickqwertyquickqwerty";
+        for(char c:sequence.toCharArray()){
+            View key=button(String.valueOf(c));
+            touch(key,MotionEvent.ACTION_DOWN,0,6);
+            touch(key,MotionEvent.ACTION_UP,0,12);
+        }
+        idle(20);
+        assertEquals("existing"+sequence,field.toString());
+        assertEquals(sequence.length(),commits);
     }
     @Test public void dictation()throws Exception{
         editor(false);
@@ -481,7 +535,7 @@ public class ViewsTest {
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
         Clip clip=source("jfk.pcm");
-        long cold=measure("Start dictation","Pause dictation");
+        long cold=timed("Start dictation","Pause dictation");
         assertTrue(view.getKeepScreenOn());
         waitFor(()->clip.samples>=56000||!view.getKeepScreenOn());
         assertTrue("audio "+clip.samples+" "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),clip.samples>=56000);
@@ -492,7 +546,7 @@ public class ViewsTest {
         shot("listening-en-light");
         editorShot("live-en");
         System.out.printf(Locale.ROOT,"start to first test PCM %.3fms%n",(clip.firstSample-cold)/1e6);
-        measure("Pause dictation","Resume dictation");
+        timed("Pause dictation","Resume dictation");
         assertFalse(view.getKeepScreenOn());
         int reads=clip.reads;
         AudioRecord device=clip.device;
@@ -506,14 +560,14 @@ public class ViewsTest {
         Path pack=store.path(store.plan().routes.get("en")).toPath();
         Files.move(pack,pack.resolveSibling("temporarily-unavailable"));
         clip.firstSample=0;
-        long warm=measure("Resume dictation","Pause dictation");
+        long warm=timed("Resume dictation","Pause dictation");
         waitFor(()->clip.samples>=112000);
         assertNotSame(device,clip.device);
         assertTrue(view.getKeepScreenOn());
         assertTrue(field.toString().startsWith("existing And"));
         System.out.printf(Locale.ROOT,"resume to first test PCM %.3fms%n",(clip.firstSample-warm)/1e6);
         View accept=button("Accept dictation");
-        measure("Accept dictation","Finishing");
+        timed("Accept dictation","Finishing");
         accept.performClick();
         assertFalse(view.getKeepScreenOn());
         waitFor(()->find(view,"Accept dictation")==null);
@@ -622,7 +676,11 @@ public class ViewsTest {
         return control;
     }
     @Test public void deferredFromSettings()throws Exception{
-        Switch live=setting("Live typing");
+        timed("Keyboard settings","Open tools");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        assertEquals(SettingsActivity.class.getName(),intent.getComponent().getClassName());
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        Switch live=option(settings.getWindow().getDecorView(),"Live typing");
         assertTrue(live.isChecked());
         live.performClick();
         assertFalse(setting("Live typing").isChecked());
@@ -676,7 +734,7 @@ public class ViewsTest {
     @Test public void interruptedLiveEditor()throws Exception{
         editor(false);
         store.setMode(new SpeechMode(store.speech(),"en"));
-        for(int i=0;i<4;i++){
+        for(int i=0;i<5;i++){
             start();
             Clip clip=source("jfk.pcm");
             int count=revisions;
@@ -698,8 +756,11 @@ public class ViewsTest {
                 case 2:
                     ReflectionHelpers.setField(ime,"mStartedInputConnection",new BaseInputConnection(view,true));
                     idle(250);break;
-                default:
+                case 3:
                     ime.onWindowHidden();break;
+                default:
+                    info.imeOptions|=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+                    idle(250);break;
             }
             String after=field.toString();
             int reads=clip.reads;
@@ -708,6 +769,7 @@ public class ViewsTest {
             idle(100);
             assertEquals(reads,clip.reads);assertEquals(after,field.toString());
             assertEquals(0,commits);assertEquals(0,sends);
+            info.imeOptions=EditorInfo.IME_ACTION_SEND;
             ReflectionHelpers.setField(ime,"mStartedInputConnection",original);
             original.finishComposingText();
             Selection.setSelection(field,field.length());
@@ -745,7 +807,7 @@ public class ViewsTest {
                 tap("Show typing keyboard");
             }
         }
-        tap("Open tools");tap("Change keyboard theme");tap("Key borders · On");
+        tap("Open tools");tap("Change keyboard theme");shot("theme-panel");tap("Key borders · On");
         tap("Finish theme");
         assertFalse(setting("Key borders").isChecked());
         shot("plain-fa-dark");

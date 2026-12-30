@@ -43,7 +43,7 @@ final class ModelStore {
  }
  Plan plan(){return plan(speech());}
  Plan plan(List<String> codes){Plan out=new Plan();out.files.add(vad);if(codes.size()>1)out.files.add(lid);
-  List<PackPlanner.Entry> es=new ArrayList<>();for(Pack p:packs){final long remaining=present(p)?0:p.compressedSize;es.add(new PackPlanner.Entry(){public List<String> languages(){return p.codes;}public long downloadBytes(){return remaining;}});}
+  List<PackPlanner.Entry> es=new ArrayList<>();for(Pack p:packs){final long remaining=!Collections.disjoint(p.codes,codes)&&present(p)?0:p.compressedSize;es.add(new PackPlanner.Entry(){public List<String> languages(){return p.codes;}public long downloadBytes(){return remaining;}});}
   List<Integer> ids=new PackPlanner(es).solve(codes);for(int i:ids)out.files.add(packs.get(i));for(String c:codes)for(int i:ids)if(packs.get(i).codes.contains(c)){out.routes.put(c,packs.get(i));break;}return out;
  }
  boolean ready(Plan p){for(Pack pack:p.files)if(!present(pack))return false;return true;}

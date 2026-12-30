@@ -23,6 +23,12 @@ public final class KeyboardService extends InputMethodService {
     private LinearLayout surface;
     private boolean editing,resizing,theming;
     private int pinCount;
+    private TextView speechChip;
+    private View microphone;
+    // Reuse only static letter rows within the same editor. No editor contents in either cache.
+    private final android.util.LruCache<String,LinearLayout[]> rows=new android.util.LruCache<>(2);
+    private final android.util.LruCache<java.util.List<String>,ModelStore.Plan> plans=new android.util.LruCache<>(4);
+    private void clearCaches(){rows.evictAll();plans.evictAll();}
     private SpeechMode speech;
     private EditorDraft draft;
     private boolean inline;
@@ -58,6 +64,7 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public View onCreateInputView(){
         clearTake();
+        clearCaches();
         surface=new LinearLayout(this){
             @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
                 super.onSizeChanged(w,h,oldW,oldH);
@@ -81,10 +88,11 @@ public final class KeyboardService extends InputMethodService {
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public void onStartInput(EditorInfo e,boolean restart){
         clearTake();
+        clearCaches();
         super.onStartInput(e,restart);
         shift=caps=false;
         closePanels();
-        if(showing)render();
+        // onStartInputView follows for the visible keyboard and performs the layout once.
     }
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         clearTake();
@@ -95,15 +103,15 @@ public final class KeyboardService extends InputMethodService {
         syncLayout();
         render();
     }
-    private void hidden(){showing=false;clearTake();}
+    private void hidden(){showing=false;clearTake();clearCaches();}
     @Override public void onFinishInputView(boolean finishing){hidden();super.onFinishInputView(finishing);}
     @Override public void onWindowHidden(){hidden();super.onWindowHidden();}
     @Override public void onFinishInput(){hidden();super.onFinishInput();}
     @Override public void onUnbindInput(){hidden();super.onUnbindInput();}
     @Override public void onConfigurationChanged(Configuration config){hidden();super.onConfigurationChanged(config);}
-    @Override public void onLowMemory(){abort();super.onLowMemory();}
+    @Override public void onLowMemory(){abort();clearCaches();super.onLowMemory();}
     @Override public void onTrimMemory(int level){
-        if(level>=TRIM_MEMORY_RUNNING_LOW)abort();
+        if(level>=TRIM_MEMORY_RUNNING_LOW){abort();clearCaches();}
         super.onTrimMemory(level);
     }
     @Override public void onDestroy(){
@@ -177,19 +185,30 @@ public final class KeyboardService extends InputMethodService {
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
     }
     private java.util.List<String> layouts(){return TypingLayouts.sanitize(store==null?"en":store.prefs.getString("typingLayouts","en,fa"));}
+    private ModelStore.Plan plan(java.util.List<String> routes){
+        ModelStore.Plan selected=plans.get(routes);
+        if(selected==null||!store.ready(selected)){
+            selected=store.plan(routes);
+            plans.put(routes,selected);
+        }
+        return selected;
+    }
     private void refreshSpeech(){
         if(store==null)return;
+        plans.evictAll();
         speech=store.speechMode();
-        filesReady=store.ready(store.plan(speech.routes()));
+        filesReady=store.ready(plan(speech.routes()));
     }
     private void selectMode(SpeechMode choice){
         store.setMode(choice);
-        refreshSpeech();
+        speech=choice;
+        filesReady=store.ready(plan(choice.routes()));
     }
     private void cycleSpeech(){
         if(speech==null||speech.selected.size()==1){manageSpeech();return;}
         selectMode(speech.next());
-        render();
+        updateSpeechChip();
+        microphone.setContentDescription(micLabel());
         surface.announceForAccessibility("Speech "+speechName(speech)
                 +(filesReady?"":", download required"));
     }
@@ -206,7 +225,7 @@ public final class KeyboardService extends InputMethodService {
         if(store==null)return;
         store.prefs.edit().putString("typingActive",id).apply();
         if(!changed||speech==null||speech.automatic())return;
-        SpeechMode match=speech.follow(id,code->store.ready(store.plan(java.util.Collections.singletonList(code))));
+        SpeechMode match=speech.follow(id,code->store.ready(plan(java.util.Collections.singletonList(code))));
         if(match!=speech){selectMode(match);return;}
         String reason=speech.match(id)==null?" voice unavailable":" needs download";
         String layoutWarning=id.toUpperCase(Locale.ROOT)+reason;
@@ -219,7 +238,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private void changeLayout(){java.util.List<String> l=layouts();if(l.size()==1){layoutPicker();return;}useLayout(l.get((l.indexOf(typing)+1)%l.size()));}
     private void layoutPicker(){chooseLayout=true;altLetters="";render();}
-    private void cursor(int key){if(!editingAllowed())return;sendDownUpKeyEvents(key);render();}
+    private void cursor(int key){if(!editingAllowed())return;sendDownUpKeyEvents(key);}
     private void text(String s){
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();
@@ -242,7 +261,7 @@ public final class KeyboardService extends InputMethodService {
         if(store==null){message("Model catalog unavailable");return;}
         if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");settings();return;}
         SpeechMode active=store.speechMode();
-        ModelStore.Plan plan=store.plan(active.routes());
+        ModelStore.Plan plan=plan(active.routes());
         if(!store.ready(plan)){message("Download the selected speech files first");settings();return;}
         InputConnection c=getCurrentInputConnection();
         if(c==null)return;
@@ -256,6 +275,9 @@ public final class KeyboardService extends InputMethodService {
         inline=store.prefs.getBoolean("liveTyping",true);
         draft=initial;
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
+            // Only the most recent complete utterance is useful if the UI is busy.
+            private final java.util.concurrent.atomic.AtomicReference<String> latest=
+                    new java.util.concurrent.atomic.AtomicReference<>();
             public void level(int ticket,double db){
                 main.post(()->{
                     if(id==generation&&live!=null&&live.state.recording(ticket)){
@@ -263,8 +285,10 @@ public final class KeyboardService extends InputMethodService {
                     }
                 });
             }
-            public void partial(String s){
+            public void partial(String words){
+                if(latest.getAndSet(words)!=null)return;
                 main.post(()->{
+                    String s=latest.getAndSet(null);
                     if(id!=generation||live==null||live.state.finishing()||live.state.idle())return;
                     if(!owns(id)){abort();return;}
                     if(!inline)recording.preview(s);
@@ -434,14 +458,20 @@ public final class KeyboardService extends InputMethodService {
         plate(v,color,radius,x,y,false);
     }
     private void plate(View v,int color,int radius,int x,int y,boolean outline){
-        GradientDrawable face=shape(outline&&color==board()?normal():color,outline?9:radius);
+        int fill=outline&&color==board()?normal():color;
+        GradientDrawable face=shape(fill,outline?9:radius);
         if(outline)face.setStroke(dp(1),dark()?(color==primary()?0xff61748a:0xffa0b4cb):0xff586e84);
-        Drawable d=new InsetDrawable(face,dp(x),dp(y),dp(x),dp(y));
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),d,null));
+        face.setColor(pressColors(fill));
+        v.setBackground(new InsetDrawable(face,dp(x),dp(y),dp(x),dp(y)));
+    }
+    // Solid state colors give feedback on the first pressed draw, even without animators.
+    static ColorStateList pressColors(int rest){
+        int pressed=Color.luminance(rest)>.4?0xff83b5df:0xff537397;
+        return new ColorStateList(new int[][]{{android.R.attr.state_pressed},{}},new int[]{pressed,rest});
     }
     private View icon(LinearLayout bar,String glyph,String label,int color,Runnable fn){
         Glyph v=new Glyph(this,glyph,color==primary()?0xff163348:fg(),21);
-        action(v,label,color,20,fn);
+        action(v,label,fn);
         plate(v,color,18,7,7);
         bar.addView(v,new LinearLayout.LayoutParams(dp(48),dp(48)));
         return v;
@@ -455,26 +485,25 @@ public final class KeyboardService extends InputMethodService {
             tools=!back;
             render();
         });
-        int chipWidth=speech==null?0:speech.label().length()>4?66:48;
+        // A mode change keeps every touch target in the same place, including the pins.
+        int chipWidth=speech==null?0:speech.selected.size()>1||speech.label().length()>4?66:48;
         pinCount=Math.max(0,Math.min(4,(width-96-chipWidth)/48));
         java.util.List<Shortcut> pins=Shortcut.pins(savedPins());
         if(pinCount==0)pad(bar,1);
         for(int i=0;i<pinCount;i++){
             Shortcut s=pins.get(i);
             Glyph pin=new Glyph(this,s.icon,fg(),21);
-            action(pin,name(s),board(),16,()->runTool(s));
+            action(pin,name(s),()->runTool(s));
             if(tools){
                 plate(pin,normal(),12,3,8);
                 dragSource(pin,s);
                 dropTarget(pin,i);
             }
+            else plate(pin,board(),16,3,6);
             if(s==Shortcut.PASTE&&protectedField())disable(pin);
             bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
         }
         if(speech!=null){
-            boolean multiple=speech.selected.size()>1;
-            String desc="Speech, "+speechName(speech)+(filesReady?"":", download required")+
-                (multiple?", tap for "+speechName(speech.next())+", hold to manage languages":", manage speech languages");
             TextView chip=new TextView(this);
             chip.setTextDirection(View.TEXT_DIRECTION_LTR);
             chip.setTextColor(fg());
@@ -482,16 +511,26 @@ public final class KeyboardService extends InputMethodService {
             chip.setGravity(Gravity.CENTER);
             chip.setIncludeFontPadding(false);
             chip.setMaxLines(1);
-            chip.setText(speech.label());
-            fit(chip,8,chipWidth>48?10:12);
-            action(chip,desc,mod(),12,this::cycleSpeech);
-            plate(chip,mod(),12,chipWidth==48?5:1,12);
-            chip.setPadding(dp(6),0,dp(6),0);
+            speechChip=chip;
+            action(chip,"Speech",this::cycleSpeech);
             chip.setOnLongClickListener(v->{manageSpeech();return true;});
             bar.addView(chip,new LinearLayout.LayoutParams(dp(chipWidth),dp(48)));
+            updateSpeechChip();
         }
         View mic=icon(bar,"mic",micLabel(),normal(),this::mic);
+        microphone=mic;
         if(protectedField()||store==null)disable(mic);
+    }
+    private void updateSpeechChip(){
+        boolean multiple=speech.selected.size()>1;
+        boolean wide=speech.label().length()>4;
+        int inset=wide?1:multiple?14:5;
+        speechChip.setContentDescription("Speech, "+speechName(speech)+(filesReady?"":", download required")+
+                (multiple?", tap for "+speechName(speech.next())+", hold to manage languages":", manage speech languages"));
+        speechChip.setText(speech.label());
+        fit(speechChip,8,wide?10:12);
+        plate(speechChip,mod(),12,inset,12);
+        speechChip.setPadding(dp(inset+3),0,dp(inset+3),0);
     }
     private void disable(View v){v.setEnabled(false);v.setAlpha(.38f);}
     private void expandedTools(int height){
@@ -502,10 +541,11 @@ public final class KeyboardService extends InputMethodService {
             LinearLayout tile=new LinearLayout(this);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            action(tile,name(s),board(),12,()->runTool(s));
+            action(tile,name(s),()->runTool(s));
             dragSource(tile,s);
             Glyph icon=new Glyph(this,s.icon,fg(),22);
-            icon.setBackground(shape(normal(),12));
+            icon.setDuplicateParentStateEnabled(true);
+            plate(icon,normal(),12,0,0);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
             params.setMargins(dp(5),dp(3),dp(5),0);
             tile.addView(icon,params);
@@ -525,7 +565,7 @@ public final class KeyboardService extends InputMethodService {
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);r.setOrientation(0);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
     private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),0,dp(margin),0);r.addView(v,p);}
     private void pad(LinearLayout r,float w){add(r,new View(this),w,1,0);}
-    private void action(View v,String desc,int color,int radius,Runnable fn){
+    private void action(View v,String desc,Runnable fn){
         v.setContentDescription(desc);v.setFocusable(true);v.setClickable(true);
         v.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo node){
@@ -533,16 +573,15 @@ public final class KeyboardService extends InputMethodService {
                 node.setClassName(Button.class.getName());
             }
         });
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),shape(color,radius),null));
         v.setOnClickListener(x->{if(!x.isAttachedToWindow()||!x.isEnabled()||live!=null)return;if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
     }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
-        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,22,fn);plate(v,color,22,2,5,borders());add(r,v,weight,h,0);return v;
+        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,fn);plate(v,color,22,2,5,borders());add(r,v,weight,h,0);return v;
     }
     private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
         TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setMaxLines(1);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         fit(v,9,size);
-        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,22,fn);plate(v,color,22,2,5,borders());add(r,v,w,h,0);return v;
+        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,fn);plate(v,color,22,2,5,borders());add(r,v,w,h,0);return v;
     }
     private void tool(LinearLayout row,String name,String description,int height,int color,boolean enabled,Runnable fn){
         TextView cell=new TextView(this);
@@ -553,7 +592,7 @@ public final class KeyboardService extends InputMethodService {
         cell.setIncludeFontPadding(false);
         int size=name.length()==1?22:14;
         fit(cell,10,size);
-        action(cell,description,color,13,fn);plate(cell,color,13,1,3);
+        action(cell,description,fn);plate(cell,color,13,1,3);
         cell.setEnabled(enabled);
         cell.setAlpha(enabled?1:.42f);
         add(row,cell,1,height,2);
@@ -711,6 +750,27 @@ public final class KeyboardService extends InputMethodService {
         period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
         glyph(bot,"enter","Enter or editor action",1.5f,h,primary(),0xff163348,22,this::enter);
     }
+    private void letters(int h,boolean numbers){
+        String id=typing+":"+shift+":"+caps+":"+h+":"+numbers+":"+dark()+":"+borders();
+        LinearLayout[] cached=rows.get(id);
+        if(cached==null){
+            int first=surface.getChildCount();
+            typingRows(h,numbers);
+            cached=new LinearLayout[surface.getChildCount()-first];
+            for(int i=0;i<cached.length;i++)cached[i]=(LinearLayout)surface.getChildAt(first+i);
+            rows.put(id,cached);
+            return;
+        }
+        for(LinearLayout row:cached){
+            // A take freezes all letter keys, including Space. Do not carry that into idle.
+            for(int j=0;j<row.getChildCount();j++){
+                View key=row.getChildAt(j);
+                key.setEnabled(true);
+                key.setPressed(false);
+            }
+            surface.addView(row);
+        }
+    }
     private void render(){
         if(surface==null)return;
         surface.removeAllViews();
@@ -749,6 +809,7 @@ public final class KeyboardService extends InputMethodService {
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();
         else if(voiceOnly()&&mode!=3)voiceKeys();
+        else if(mode==0)letters(h,numbers);
         else typingRows(h,numbers);
         if(live!=null)freezeKeys();
     }

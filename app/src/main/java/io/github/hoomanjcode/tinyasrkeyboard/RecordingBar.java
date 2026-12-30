@@ -3,8 +3,6 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
@@ -25,16 +23,18 @@ final class RecordingBar extends LinearLayout {
         super(context);
         this.ink=ink;this.secondary=secondary;this.accent=accent;this.language=language;
         setGravity(Gravity.CENTER_VERTICAL);
-        if(cancel!=null)button("close","Cancel dictation",false,cancel);
+        if(cancel!=null)button(this,"close","Cancel dictation",false,cancel);
         center=new LinearLayout(context);
         center.setOrientation(VERTICAL);
         center.setGravity(Gravity.CENTER);
         addView(center,new LayoutParams(0,-1,1));
         wait=new ProgressBar(context);
         wait.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        center.addView(wait,new LayoutParams(dp(20),dp(20)));
+        FrameLayout signal=new FrameLayout(context);
+        signal.addView(wait,new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
         trace=new Trace(context,ink);
-        center.addView(trace,new LayoutParams(-1,0,1));
+        signal.addView(trace,new FrameLayout.LayoutParams(-1,-1));
+        center.addView(signal,new LayoutParams(-1,0,1));
         draft=new TextView(context);
         draft.setSingleLine();
         draft.setEllipsize(TextUtils.TruncateAt.START);
@@ -44,25 +44,28 @@ final class RecordingBar extends LinearLayout {
         draft.setTextSize(13);
         draft.setIncludeFontPadding(false);
         center.addView(draft,new LayoutParams(-1,dp(21)));
-        pause=button("pause","Pause dictation",false,pauseAction);
-        play=button("play","Resume dictation",false,resume);
-        done=button("check","Accept dictation",true,accept);
+        // Shared slots keep pause/resume and the signal from remeasuring every key row.
+        FrameLayout toggle=new FrameLayout(context);
+        addView(toggle,new LayoutParams(dp(48),dp(48)));
+        pause=button(toggle,"pause","Pause dictation",false,pauseAction);
+        play=button(toggle,"play","Resume dictation",false,resume);
+        done=button(this,"check","Accept dictation",true,accept);
         show(DictationState.Phase.LISTENING,true);
     }
 
-    private View button(String icon,String name,boolean primary,Runnable action){
+    private View button(ViewGroup parent,String icon,String name,boolean primary,Runnable action){
         FrameLayout target=new FrameLayout(getContext());
         target.setContentDescription(name);
         target.setFocusable(true);
-        target.setOnClickListener(v->{if(v.isAttachedToWindow())action.run();});
-        target.setForeground(new RippleDrawable(ColorStateList.valueOf(0x20808080),null,null));
+        target.setOnClickListener(v->{if(v.isAttachedToWindow()&&v.isShown()&&v.isEnabled())action.run();});
         Glyph glyph=new Glyph(getContext(),icon,primary?0xff163348:ink,22);
         GradientDrawable circle=new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(primary?accent:secondary);
+        glyph.setDuplicateParentStateEnabled(true);
+        circle.setColor(KeyboardService.pressColors(primary?accent:secondary));
         glyph.setBackground(circle);
         target.addView(glyph,new FrameLayout.LayoutParams(dp(34),dp(34),Gravity.CENTER));
-        addView(target,new LayoutParams(dp(48),dp(48)));
+        parent.addView(target,dp(48),dp(48));
         return target;
     }
     void preview(String text) {
@@ -76,14 +79,14 @@ final class RecordingBar extends LinearLayout {
     void show(DictationState.Phase phase,boolean opening) {
         boolean paused=phase==DictationState.Phase.PAUSED;
         boolean finishing=phase==DictationState.Phase.FINISHING;
-        play.setVisibility(paused?VISIBLE:GONE);
-        pause.setVisibility(paused?GONE:VISIBLE);
+        play.setVisibility(paused?VISIBLE:INVISIBLE);
+        pause.setVisibility(paused?INVISIBLE:VISIBLE);
         pause.setEnabled(!finishing);
         done.setEnabled(!finishing);
         pause.setAlpha(finishing?.35f:1f);
         done.setAlpha(finishing?.35f:1f);
-        wait.setVisibility(opening||finishing?VISIBLE:GONE);
-        trace.setVisibility(opening||finishing?GONE:VISIBLE);
+        wait.setVisibility(opening||finishing?VISIBLE:INVISIBLE);
+        trace.setVisibility(opening||finishing?INVISIBLE:VISIBLE);
         trace.setAlpha(paused?.45f:1f);
         draft.setVisibility(draft.length()==0?GONE:VISIBLE);
         String state=finishing?"Finishing":paused?"Paused":opening?"Opening microphone":"Listening";
