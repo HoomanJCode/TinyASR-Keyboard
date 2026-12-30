@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" font-family="DejaVu Sans, sans-serif">
+<title>TinyASR Keyboard · v0.4 wireframes</title>
+<desc>Three views show the shared speech chip, typing keys, editing tools and Voice Only during deferred language selection.</desc>
+<defs>
+ <g id="mic" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+  <rect x="-4" y="-12" width="8" height="15" rx="4"/><path d="M-8 -3a8 9 0 0 0 16 0M0 6V11M-4 11h8"/>
+ </g>
+ <g id="bar">
+  <circle cx="332" cy="28" r="21" fill="#285f7a"/><use href="#mic" x="332" y="28" color="white"/>
+  <rect x="195" y="8" width="110" height="40" rx="20" fill="#c7d7e8"/>
+  <text x="250" y="33" font-size="13" font-weight="bold">EN+FA Auto ↻</text>
+  <text x="76" y="35" font-size="22">⚙</text>
+ </g>
+ <rect id="tile" width="84" height="44" rx="12"/>
+ <g id="tiles"><use href="#tile"/><use href="#tile" x="88"/><use href="#tile" x="176"/><use href="#tile" x="264"/></g>
+ <rect id="key" width="31" height="44" rx="7"/>
+ <g id="seven"><use href="#key"/><use href="#key" x="35"/><use href="#key" x="70"/><use href="#key" x="105"/><use href="#key" x="140"/><use href="#key" x="175"/><use href="#key" x="210"/></g>
+</defs>
+<rect width="1200" height="500" fill="#152c39"/>
+<text x="32" y="46" fill="white" font-size="25">TinyASR Keyboard   /   Speech within reach</text>
+<text x="33" y="76" fill="#a4c7d2" font-size="15">v0.4   ·   Interaction wireframes   ·   360 dp portrait</text>
+<g fill="#b8dfeb" font-size="14" letter-spacing="2">
+ <text x="32" y="122">01   TYPE</text><text x="420" y="122">02   TOOLS</text><text x="808" y="122">03   VOICE ONLY</text>
+</g>
+<g text-anchor="middle" fill="#26303b">
+ <g transform="translate(32 143)">
+  <rect width="360" height="256" rx="16" fill="#dce3eb"/><use href="#bar"/>
+  <text x="27" y="35" font-size="23">⊞</text><text x="146" y="32" font-size="13">Ready</text>
+  <g fill="white"><use href="#seven" x="7" y="56"/><use href="#key" x="252" y="56"/><use href="#key" x="287" y="56"/><use href="#key" x="322" y="56"/>
+   <use href="#seven" x="24" y="105"/><use href="#key" x="269" y="105"/><use href="#key" x="304" y="105"/><use href="#seven" x="59" y="154"/>
+   <rect x="116" y="203" width="141" height="44" rx="7"/></g>
+  <g fill="#c7d7e8"><rect x="7" y="154" width="48" height="44" rx="8"/><rect x="305" y="154" width="48" height="44" rx="8"/><rect x="7" y="203" width="104" height="44" rx="10"/><rect x="262" y="203" width="91" height="44" rx="10"/></g>
+  <g font-size="20"><text x="22" y="85">q</text><text x="57" y="85">w</text><text x="92" y="85">e</text><text x="127" y="85">r</text><text x="162" y="85">t</text><text x="197" y="85">y</text><text x="232" y="85">u</text><text x="267" y="85">i</text><text x="302" y="85">o</text><text x="337" y="85">p</text>
+   <text x="39" y="134">a</text><text x="74" y="134">s</text><text x="109" y="134">d</text><text x="144" y="134">f</text><text x="179" y="134">g</text><text x="214" y="134">h</text><text x="249" y="134">j</text><text x="284" y="134">k</text><text x="319" y="134">l</text><text x="31" y="183">⇧</text><text x="74" y="183">z</text><text x="109" y="183">x</text><text x="144" y="183">c</text><text x="179" y="183">v</text><text x="214" y="183">b</text><text x="249" y="183">n</text><text x="284" y="183">m</text><text x="329" y="183">⌫</text></g>
+  <text x="59" y="230" font-size="14">?123   ,   ◎</text><text x="186" y="230">English</text><text x="307" y="230">.      ↵</text>
+ </g>
+ <g transform="translate(420 143)">
+  <rect width="360" height="256" rx="16" fill="#dce3eb"/><use href="#bar"/>
+  <text x="27" y="35" font-size="23">⌨</text><text x="146" y="32" font-size="13">Ready</text>
+  <g fill="#c7d7e8"><use href="#tiles" x="6" y="56"/><use href="#tiles" x="6" y="203"/></g>
+  <g fill="white"><use href="#tiles" x="6" y="105"/><use href="#tiles" x="6" y="154"/></g>
+  <g font-size="13"><text x="48" y="83">Voice only</text><text x="136" y="83">Layouts</text><text x="224" y="83">Speech</text><text x="312" y="83">Emoji</text>
+   <text x="48" y="133" font-size="21">←</text><text x="136" y="133" font-size="21">↑</text><text x="224" y="133" font-size="21">↓</text><text x="312" y="133" font-size="21">→</text>
+   <text x="48" y="181">Select all</text><text x="136" y="181">Cut</text><text x="224" y="181">Copy</text><text x="312" y="181">Paste</text>
+   <text x="48" y="230">Undo</text><text x="136" y="230">Redo</text><text x="224" y="230">System</text><text x="312" y="230">ABC</text></g>
+ </g>
+ <g transform="translate(808 143)" fill="#f0f2f7">
+  <rect width="360" height="256" rx="16" fill="#272931"/>
+  <text x="27" y="35" font-size="23">⌨</text><text x="332" y="35" font-size="22">×</text>
+  <text x="125" y="32" font-size="13">Listening · FA</text>
+  <rect x="205" y="8" width="98" height="40" rx="20" fill="#454e61"/><text x="254" y="33" font-size="14" font-weight="bold">Next EN ↻</text>
+  <circle cx="180" cy="100" r="40" fill="#b0c9e8"/><rect x="168" y="88" width="24" height="24" rx="4" fill="#163348"/>
+  <rect x="7" y="155" width="346" height="44" rx="13" fill="#454e61"/>
+  <text x="37" y="183">⌫</text><text x="106" y="183">Space</text><text x="188" y="183">،</text><text x="255" y="183">.</text><text x="320" y="183">↵</text>
+  <text x="33" y="232">←</text><text x="91" y="232">→</text><text x="180" y="232" font-size="13">System</text><text x="282" y="232" font-size="13">Layouts</text>
+ </g>
+</g>
+<g fill="#e0eff7" font-size="14"><text x="32" y="435">EN → FA → EN+FA Auto → EN</text><text x="420" y="435">The top controls stay in reach.</text><text x="808" y="435">Stop keeps the draft. × discards it.</text></g>
+<g fill="#a4c7d2" font-size="13"><text x="32" y="460">Hold the chip to manage speech.</text><text x="420" y="460">Editing commands depend on the editor.</text><text x="808" y="460">Language changes apply to the next take.</text></g>
+</svg>
