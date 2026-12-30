@@ -2,7 +2,7 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 
 /** One take. The reader must close its recorder whenever its ticket expires, even on fast resume. */
 final class DictationState {
-    enum Phase { IDLE, LISTENING, PAUSED, FINISHING }
+    enum Phase { IDLE, LISTENING, PAUSED, FINISHING, REVIEW }
     private volatile Phase phase = Phase.IDLE;
     private int ticket;
     private boolean full;
@@ -39,6 +39,17 @@ final class DictationState {
     synchronized boolean accept() {
         if (phase != Phase.LISTENING && phase != Phase.PAUSED) return false;
         move(Phase.FINISHING);
+        return true;
+    }
+    // Only after the worker has returned the final transcript and closed capture.
+    synchronized boolean review() {
+        if (!finishing()) return false;
+        move(Phase.REVIEW);
+        return true;
+    }
+    synchronized boolean insert() {
+        if (phase != Phase.REVIEW) return false;
+        move(Phase.IDLE);
         return true;
     }
     synchronized boolean complete() {

@@ -25,13 +25,19 @@ public final class PauseTest {
         int next=reader.get(1,TimeUnit.SECONDS);
         check(s.recording(next) && s.accept() && !s.accept() && !s.recording(next));
         check(!s.resume() && !s.pause() && !s.keepAwake(true) && s.complete() && !s.complete());
-        for (int phase=0;phase<4;phase++) {
+        s=new DictationState();
+        check(s.start()&&!s.review()&&!s.insert()&&s.accept()&&!s.insert()&&s.review());
+        check(!s.review()&&!s.accept()&&!s.resume()&&!s.pause()&&!s.complete());
+        check(!s.keepAwake(true)&&s.awaitCapture()<0&&s.insert()&&!s.insert()&&s.idle());
+        for (int phase=0;phase<5;phase++) {
             s=new DictationState();
             s.start();
             if (phase>0) s.pause();
             if (phase==2) check(s.accept());
             if (phase==3) { s.limit(); check(!s.resume()); }
+            if (phase==4) check(s.accept()&&s.review());
             s.cancel();
+            check(!s.insert());
             check(!s.keepAwake(true) && s.awaitCapture()<0 && !s.accept() && !s.complete() && !s.start());
         }
         System.out.println("Pause, ticket invalidation, visible-only awake, limit, finish and cancellation passed.");
