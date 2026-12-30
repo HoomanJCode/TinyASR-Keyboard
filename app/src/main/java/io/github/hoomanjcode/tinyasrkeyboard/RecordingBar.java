@@ -25,7 +25,7 @@ final class RecordingBar extends LinearLayout {
         super(context);
         this.ink=ink;this.secondary=secondary;this.accent=accent;this.language=language;
         setGravity(Gravity.CENTER_VERTICAL);
-        button("close","Cancel dictation",false,cancel);
+        if(cancel!=null)button("close","Cancel dictation",false,cancel);
         center=new LinearLayout(context);
         center.setOrientation(VERTICAL);
         center.setGravity(Gravity.CENTER);

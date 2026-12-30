@@ -41,7 +41,7 @@ public class ViewsTest {
     private ModelStore store;
     private EditorInfo info;
     private ViewGroup view;
-    private final Editable field=new SpannableStringBuilder("existing");
+    private Editable field=new SpannableStringBuilder("existing");
     private int commits, sends, lastAction, cursor, width=360;
     private static final Path ROOT=Paths.get(".deps/smoke");
     private static final Path SHOTS=Paths.get(System.getProperty("shots"));
@@ -176,6 +176,60 @@ public class ViewsTest {
             Thread.sleep(20);
             idle(20);
         }
+    }
+    private int revisions;
+    private LinearLayout scene;
+    // A real Android EditText, including its EditableInputConnection and composing spans.
+    private void editor(boolean rtl){
+        Activity screen=Robolectric.buildActivity(Activity.class).setup().get();
+        scene=new LinearLayout(screen);
+        scene.setOrientation(LinearLayout.VERTICAL);
+        scene.setBackgroundColor(android.graphics.Color.WHITE);
+        EditText input=new EditText(screen);
+        input.setText(rtl?"متن قبلی":"existing");
+        input.setTextDirection(rtl?View.TEXT_DIRECTION_RTL:View.TEXT_DIRECTION_LTR);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input.setSelection(input.length());
+        input.setMinLines(2);
+        input.setPadding(24,20,24,20);
+        scene.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        ((ViewGroup)view.getParent()).removeView(view);
+        scene.addView(view,new LinearLayout.LayoutParams(-1,-2));
+        screen.setContentView(scene);
+        input.requestFocus();
+        field=input.getText();
+        info=new EditorInfo();
+        InputConnection base=input.onCreateInputConnection(info);
+        InputConnection ic=new InputConnectionWrapper(base,false){
+            @Override public boolean commitText(CharSequence value,int position){
+                commits++;return super.commitText(value,position);
+            }
+            @Override public boolean performEditorAction(int action){sends++;return true;}
+            @Override public boolean setComposingText(CharSequence value,int position){
+                revisions++;return super.setComposingText(value,position);
+            }
+            @Override public boolean endBatchEdit(){
+                boolean result=super.endBatchEdit();
+                int cursor=Selection.getSelectionEnd(field);
+                ime.onUpdateSelection(-1,-1,cursor,cursor,
+                        BaseInputConnection.getComposingSpanStart(field),
+                        BaseInputConnection.getComposingSpanEnd(field));
+                return result;
+            }
+        };
+        ReflectionHelpers.setField(ime,"mInputEditorInfo",info);
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+    }
+    private void editorShot(String name)throws Exception{
+        idle(32);
+        scene.measure(View.MeasureSpec.makeMeasureSpec(width*2,View.MeasureSpec.EXACTLY),0);
+        scene.layout(0,0,width*2,scene.getMeasuredHeight());
+        Bitmap frame=Bitmap.createBitmap(scene.getWidth(),scene.getHeight(),Bitmap.Config.ARGB_8888);
+        scene.draw(new Canvas(frame));
+        try(OutputStream out=Files.newOutputStream(SHOTS.resolve(name+".png"))){
+            assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,out));
+        }
+        frame.recycle();
     }
     @Test public void dragTargets(){
         tap("Open tools");
@@ -324,6 +378,7 @@ public class ViewsTest {
     }
 
     @Test public void interruptions()throws Exception{
+        store.prefs.edit().putBoolean("liveTyping",false).apply();
         store.setMode(new SpeechMode(store.speech(),"en"));
         for(int i=0;i<13;i++){
             Clip clip=source("jfk.pcm");
@@ -370,6 +425,7 @@ public class ViewsTest {
         }
     }
     @Test public void cancelWhileFinishing()throws Exception{
+        store.prefs.edit().putBoolean("liveTyping",false).apply();
         store.prefs.edit().putString("typingActive","fa").putInt("theme",2).putBoolean("voiceOnly",true).apply();
         store.setMode(new SpeechMode(store.speech(),"fa"));
         start();
@@ -393,13 +449,14 @@ public class ViewsTest {
 
     private void blockedSpace(String name){
         View space=button(name);
+        String before=field.toString();
         assertFalse(space.isEnabled());
         touch(space,MotionEvent.ACTION_DOWN,0,0);
         touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
         idle(32);
         assertEquals(0,picker.requests);
         assertEquals(0,commits);
-        assertEquals("existing",field.toString());
+        if(revisions==0)assertEquals(before,field.toString());
     }
 
     // System.nanoTime measures host wall time, separate from Robolectric's virtual clock.
@@ -419,6 +476,7 @@ public class ViewsTest {
         return start;
     }
     @Test public void dictation()throws Exception{
+        editor(false);
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
         Clip clip=source("jfk.pcm");
@@ -426,7 +484,12 @@ public class ViewsTest {
         assertTrue(view.getKeepScreenOn());
         waitFor(()->clip.samples>=56000||!view.getKeepScreenOn());
         assertTrue("audio "+clip.samples+" "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),clip.samples>=56000);
+        assertNull(find(view,"Cancel dictation"));
+        assertEquals(0,commits);
+        assertTrue("inline revisions "+revisions,revisions>=2);
+        assertEquals(8,BaseInputConnection.getComposingSpanStart((Spannable)field));
         shot("listening-en-light");
+        editorShot("live-en");
         System.out.printf(Locale.ROOT,"start to first test PCM %.3fms%n",(clip.firstSample-cold)/1e6);
         measure("Pause dictation","Resume dictation");
         assertFalse(view.getKeepScreenOn());
@@ -446,7 +509,7 @@ public class ViewsTest {
         waitFor(()->clip.samples>=112000);
         assertNotSame(device,clip.device);
         assertTrue(view.getKeepScreenOn());
-        assertEquals("existing",field.toString());
+        assertTrue(field.toString().startsWith("existing And"));
         System.out.printf(Locale.ROOT,"resume to first test PCM %.3fms%n",(clip.firstSample-warm)/1e6);
         View accept=button("Accept dictation");
         measure("Accept dictation","Finishing");
@@ -455,6 +518,8 @@ public class ViewsTest {
         waitFor(()->find(view,"Accept dictation")==null);
         assertEquals(1,commits);
         assertEquals(0,sends);
+        assertEquals(-1,BaseInputConnection.getComposingSpanStart((Spannable)field));
+        assertEquals(1,field.toString().split("my fellow",-1).length-1);
         assertTrue(field.toString(),field.toString().startsWith("existing ")&&field.toString().contains("country"));
     }
     @Test public void configuration()throws Exception{
@@ -489,7 +554,7 @@ public class ViewsTest {
 
     @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
     public void rtl()throws Exception{
-        width=393;
+        width=393;editor(true);
         store.prefs.edit().putString("typingActive","fa").putInt("theme",1).apply();
         store.setMode(new SpeechMode(store.speech(),"fa"));
         start();
@@ -499,13 +564,17 @@ public class ViewsTest {
         Clip clip=source("fa-sample.pcm");
         tap("Start dictation");
         waitFor(()->clip.samples>=75200);
+        waitFor(()->revisions>=2);
         shot("listening-fa-light");
+        editorShot("live-fa");
         tap("Pause dictation");
         assertFalse(view.getKeepScreenOn());
         shot("paused-fa-light");
-        tap("Cancel dictation");
-        assertEquals("existing",field.toString());
-        assertEquals(0,commits);
+        tap("Accept dictation");
+        waitFor(()->find(view,"Accept dictation")==null);
+        assertTrue(field.toString(),field.toString().startsWith("متن قبلی این"));
+        assertEquals(1,commits);
+        assertEquals(0,sends);
     }
 
     @Test @Config(qualifiers="w432dp-h900dp-xhdpi")
@@ -532,5 +601,128 @@ public class ViewsTest {
         ime.onFinishInput();
         assertFalse(view.getKeepScreenOn());
         assertEquals(0,commits);
+    }
+    private Switch option(View v,String label){
+        if(v instanceof Switch&&label.contentEquals(((Switch)v).getText()))return (Switch)v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                Switch s=option(g.getChildAt(i),label);
+                if(s!=null)return s;
+            }
+        }
+        return null;
+    }
+    private Switch setting(String label){
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        Switch control=option(page.getWindow().getDecorView(),label);
+        assertNotNull(label,control);
+        return control;
+    }
+    @Test public void deferredFromSettings()throws Exception{
+        Switch live=setting("Live typing");
+        assertTrue(live.isChecked());
+        live.performClick();
+        assertFalse(setting("Live typing").isChecked());
+        editor(false);
+        store.setMode(new SpeechMode(store.speech(),"en"));
+        start();
+        Clip clip=source("jfk.pcm");
+        tap("Start dictation");
+        waitFor(()->clip.samples>=56000);
+        assertNotNull(button("Cancel dictation"));
+        assertEquals(0,revisions);
+        assertEquals("existing",field.toString());
+        tap("Accept dictation");
+        waitFor(()->find(view,"Accept dictation")==null);
+        assertTrue(field.toString().startsWith("existing And"));
+        assertEquals(1,commits);assertEquals(0,sends);
+    }
+    @Test public void ownership(){
+        InputConnection ic=ime.getCurrentInputConnection();
+        field.append(" suffix");
+        Selection.setSelection(field,8);
+        EditorDraft d=EditorDraft.begin(ic,"en",()->true);
+        assertTrue(d.update("want",false));
+        assertTrue(d.update("won",false));
+        assertTrue(d.update("one",false));
+        assertEquals("existing one suffix",field.toString());
+        assertTrue(d.update("one.",true));
+        assertFalse(d.update("again",true));
+        assertEquals("existing one. suffix",field.toString());
+        assertEquals(1,commits);
+        Selection.setSelection(field,1,3);
+        assertNull(EditorDraft.begin(ic,"en",()->true));
+        Selection.setSelection(field,8);
+        d=EditorDraft.begin(ic,"fa",()->true);
+        assertTrue(d.update("سلام",false));
+        field.replace(9,13,"کارب");
+        String user=field.toString();
+        assertFalse(d.update("سلام دوست",true));
+        assertEquals(user,field.toString());
+        d.release();
+        Selection.setSelection(field,8);
+        d=EditorDraft.begin(ic,"en",()->true);
+        assertTrue(d.update("two",false));
+        ic.finishComposingText();
+        user=field.toString();
+        assertFalse(d.update("three",true));
+        assertEquals(user,field.toString());
+        assertEquals(1,commits);
+        assertEquals(0,sends);
+    }
+    @Test public void interruptedLiveEditor()throws Exception{
+        editor(false);
+        store.setMode(new SpeechMode(store.speech(),"en"));
+        for(int i=0;i<4;i++){
+            start();
+            Clip clip=source("jfk.pcm");
+            int count=revisions;
+            tap("Start dictation");
+            waitFor(()->revisions>count);
+            tap("Pause dictation");
+            waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+            int n=field.length();
+            InputConnection original=ime.getCurrentInputConnection();
+            switch(i){
+                case 0:
+                    field.replace(n-1,n,"!");
+                    tap("Accept dictation");
+                    break;
+                case 1:
+                    Selection.setSelection(field,0);
+                    ime.onUpdateSelection(n,n,0,0,BaseInputConnection.getComposingSpanStart(field),n);
+                    break;
+                case 2:
+                    ReflectionHelpers.setField(ime,"mStartedInputConnection",new BaseInputConnection(view,true));
+                    idle(250);break;
+                default:
+                    ime.onWindowHidden();break;
+            }
+            String after=field.toString();
+            int reads=clip.reads;
+            waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+            assertFalse(view.getKeepScreenOn());
+            idle(100);
+            assertEquals(reads,clip.reads);assertEquals(after,field.toString());
+            assertEquals(0,commits);assertEquals(0,sends);
+            ReflectionHelpers.setField(ime,"mStartedInputConnection",original);
+            original.finishComposingText();
+            Selection.setSelection(field,field.length());
+        }
+    }
+    @Test public void multilingualLive()throws Exception{
+        editor(false);
+        start();
+        assertTrue(store.speechMode().automatic());
+        Clip clip=source("163.pcm");
+        tap("Start dictation");
+        waitFor(()->clip.samples>=clip.pcm.limit());
+        assertTrue(revisions>1);
+        tap("Accept dictation");
+        waitFor(()->find(view,"Accept dictation")==null);
+        assertEquals(1,commits);assertEquals(0,sends);
+        String value=field.toString();
+        assertTrue(value,value.startsWith("existing ")&&value.contains("framework")&&value.matches(".*[آ-ی].*"));
     }
 }

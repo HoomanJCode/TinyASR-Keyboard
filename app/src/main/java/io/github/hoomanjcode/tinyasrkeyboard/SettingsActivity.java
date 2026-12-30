@@ -36,6 +36,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout setup=group("Setup");enableValue=line(setup,"Enable keyboard","",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));activeValue=line(setup,"Active keyboard","",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
         permission=button(setup,"Allow microphone",()->requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10));
         LinearLayout voice=group("Speech · on this device");
+        toggle(voice,"Live typing","liveTyping",true);
+        voice.addView(text("Show and correct words in the app as you speak. Turn off to keep a private preview until you tap ✓.",14,quiet()));
         langValue=line(voice,"Speech languages","",()->selectMany(true));
         voice.addView(text("Tap the keyboard speech chip to cycle through your languages and Auto. A single language follows the typing layout when its files are ready. Auto listens for sustained changes in speech.",14,quiet()));
         packSummary=text("",14,ink());pad(packSummary,0,8);voice.addView(packSummary);
@@ -47,7 +49,7 @@ public final class SettingsActivity extends Activity {
         typingValue=line(keys,"Typing layouts","",()->selectMany(false));
         String[] themes={"System","Light","Dark"};line(keys,"Theme",themes[theme],()->choose("Theme",themes,theme,i->{store.prefs.edit().putInt("theme",i).apply();recreate();}));
         TextView heightLabel=text("Key height   "+store.prefs.getInt("height",48)+" dp",15,ink());pad(heightLabel,0,7);keys.addView(heightLabel);SeekBar h=new SeekBar(this);h.setMax(24);h.setProgress(store.prefs.getInt("height",48)-40);keys.addView(h);h.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean user){if(user){store.prefs.edit().putInt("height",40+n).apply();heightLabel.setText("Key height   "+(40+n)+" dp");}}});
-        LinearLayout test=group("Test and troubleshoot");test.addView(text("Tap here, then tap the toolbar microphone. Speak when the waveform appears. Tap pause to take a break, ✓ to insert or × to discard.",14,quiet()));EditText input=new EditText(this);input.setHint("Try your keyboard");input.setMinLines(2);input.setGravity(Gravity.TOP|Gravity.START);test.addView(input);
+        LinearLayout test=group("Test and troubleshoot");test.addView(text("Tap here, then tap the toolbar microphone. Speak when the waveform appears. Pause to take a break. Tap ✓ to finish without sending. With Live typing off, × discards the preview.",14,quiet()));EditText input=new EditText(this);input.setHint("Try your keyboard");input.setMinLines(2);input.setGravity(Gravity.TOP|Gravity.START);test.addView(input);
         LinearLayout advanced=group("Advanced");Switch developer=new Switch(this);developer.setText("Developer mode");developer.setTextColor(ink());developer.setMinHeight(dp(52));developer.setChecked(store.prefs.getBoolean("developerMode",false));advanced.addView(developer);
         LinearLayout dev=new LinearLayout(this);dev.setOrientation(1);advanced.addView(dev);dev.setVisibility(developer.isChecked()?View.VISIBLE:View.GONE);
         toggle(dev,"Use alternate microphone source","recognitionMic",false);

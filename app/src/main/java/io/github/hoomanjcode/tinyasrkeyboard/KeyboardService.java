@@ -8,7 +8,6 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.inputmethodservice.InputMethodService;
 import android.os.*;
-import android.text.TextUtils;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -24,7 +23,9 @@ public final class KeyboardService extends InputMethodService {
     private LinearLayout surface;
     private boolean editing,resizing;
     private int pinCount;
-    private SpeechMode speech, currentTake;
+    private SpeechMode speech;
+    private EditorDraft draft;
+    private boolean inline;
     private boolean filesReady;
     private boolean showing, fa, shift, caps, tools;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
@@ -45,7 +46,7 @@ public final class KeyboardService extends InputMethodService {
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
-                key.equals("voiceLanguage")||key.equals("recognitionMic")||key.equals("voiceOnly")))abort();
+                key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")||key.equals("voiceOnly")))abort();
     };
     @Override public void onCreate(){
         super.onCreate();
@@ -114,8 +115,7 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public void onUpdateSelection(int os,int oe,int ns,int ne,int start,int end){
         super.onUpdateSelection(os,oe,ns,ne,start,end);
-        // Drafts live in this IME only, so any cursor movement during a take is external.
-        if(live!=null&&(os!=ns||oe!=ne||ns!=ne))abort();
+        if(draft!=null&&!draft.selection(ns,ne,start,end))abort();
     }
     private boolean protectedField(){
         EditorInfo e=getCurrentInputEditorInfo();
@@ -140,12 +140,17 @@ public final class KeyboardService extends InputMethodService {
         }
     };
     private void clearTake(){
+        EditorDraft previous=draft;
+        draft=null;
+        boolean same=owner!=null&&owner==getCurrentInputConnection()&&editorAtStart==getCurrentInputEditorInfo()
+                &&!protectedField();
         generation++;
         main.removeCallbacks(guard);
         if(surface!=null)surface.setKeepScreenOn(false);
         if(live!=null)live.cancel();
         if(recording!=null)recording.preview("");
-        live=null;recording=null;currentTake=null;owner=null;editorAtStart=null;
+        live=null;recording=null;owner=null;editorAtStart=null;
+        if(same&&previous!=null)previous.release();
     }
     private void abort(){
         if(live==null)return;
@@ -157,7 +162,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private boolean editingAllowed(){
         if(live==null)return true;
-        message("Accept or cancel dictation first");
+        message("Finish dictation first");
         return false;
     }
     private void settings(){openSettings(false);}
@@ -241,10 +246,15 @@ public final class KeyboardService extends InputMethodService {
         if(!store.ready(plan)){message("Download the selected speech files first");settings();return;}
         InputConnection c=getCurrentInputConnection();
         if(c==null)return;
-        if(!TextUtils.isEmpty(c.getSelectedText(0))){message("Place the cursor before dictating");return;}
-        currentTake=active;
         final int id=++generation;
-        owner=c;editorAtStart=getCurrentInputEditorInfo();
+        EditorInfo target=getCurrentInputEditorInfo();
+        EditorDraft initial=EditorDraft.begin(c,active.routes().get(0),()->owns(id));
+        if(initial==null){message("Place the cursor in a text field that supports dictation");return;}
+        if(id!=generation||target!=getCurrentInputEditorInfo()||c!=getCurrentInputConnection()
+                ||!visible()||protectedField())return;
+        owner=c;editorAtStart=target;
+        inline=store.prefs.getBoolean("liveTyping",true);
+        draft=initial;
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
             public void level(int ticket,double db){
                 main.post(()->{
@@ -254,13 +264,21 @@ public final class KeyboardService extends InputMethodService {
                 });
             }
             public void partial(String s){
-                main.post(()->{if(owns(id)&&!live.state.finishing())recording.preview(s);});
+                main.post(()->{
+                    if(id!=generation||live==null||live.state.finishing()||live.state.idle())return;
+                    if(!owns(id)){abort();return;}
+                    if(!inline)recording.preview(s);
+                    else if(!draft.update(s,false)&&id==generation){
+                        abort();
+                        message("Editor changed or cannot revise text. Try turning off Live typing.");
+                    }
+                });
             }
             public void limit(){
                 main.post(()->{
                     if(owns(id)&&!live.state.finishing()){
                         showPhase(false);
-                        message("Two-minute limit reached. Accept or cancel this take.");
+                        message("Two-minute limit reached. Finish this take.");
                     }
                 });
             }
@@ -271,7 +289,7 @@ public final class KeyboardService extends InputMethodService {
         live.state.start();
         lastVoiceTap=SystemClock.elapsedRealtime();
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
-            ()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
+            inline?null:()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
             ()->transition(id,"accept"));
         // Preserve the key layout and touch geometry. Only swap the 48 dp toolbar.
         surface.removeViewAt(0);
@@ -292,7 +310,7 @@ public final class KeyboardService extends InputMethodService {
         }else if(action.equals("pause")){
             if(!state.pause())return;
         }else if(!state.resume()){
-            message("Accept or cancel this take");
+            message("Finish this take");
             return;
         }
         showPhase(action.equals("resume"));
@@ -307,20 +325,9 @@ public final class KeyboardService extends InputMethodService {
         if(store.prefs.getBoolean("developerMode",false))
             store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
         if(error==null&&live.state.finishing()&&!words.isEmpty()){
-            InputConnection c=owner;
-            String language=currentTake.routes().get(0);
-            if(!TextUtils.isEmpty(c.getSelectedText(0))){
-                error="Selection changed. Dictation discarded.";
-            }else{
-                CharSequence before=c.getTextBeforeCursor(1,0);
-                String value=language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue")
-                        ?words:KeyboardLogic.prefix(before,words);
-                // Claim the final once, before crossing into editor code. Never issue an editor action.
-                if(owns(id)&&live.state.complete()){
-                    c.finishComposingText();
-                    if(owns(id)&&!c.commitText(value,1))error="Editor did not accept dictation";
-                }
-            }
+            // Claim before entering the app. commitText replaces the verified draft once.
+            if(live.state.complete()&&!draft.update(words,true))
+                error="Editor changed or could not accept dictation";
         }
         if(id==generation){
             clearTake();

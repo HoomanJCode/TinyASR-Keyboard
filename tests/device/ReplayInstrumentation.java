@@ -2,8 +2,8 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 import android.app.Instrumentation;
 import android.os.Bundle;
 import android.text.*;
-import android.view.View;
-import android.view.inputmethod.BaseInputConnection;
+import android.widget.EditText;
+import android.view.inputmethod.*;
 import java.io.*;import java.nio.*;import java.util.*;
 
 /** Separate test-only APK, same signing key. Launches a native replay on an Android device. */
@@ -32,26 +32,31 @@ public final class ReplayInstrumentation extends Instrumentation {
     private String replay(ModelStore store,ModelStore.Pack pack,String code,String sample,String expected)throws Exception{
         byte[] binary;try(InputStream in=fixture(sample)){binary=ModelStore.readAll(in);}short[] audio=new short[Math.min(binary.length/2,8*16000)];
         ByteBuffer.wrap(binary).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(audio);
-        final Editable editable=new SpannableStringBuilder("existing ");
-        final VoiceComposition[] composition=new VoiceComposition[1];final int[] commitCount={0};
+        final Editable[] editable=new Editable[1];
+        final EditorDraft[] composition=new EditorDraft[1];
+        final int[] commitCount={0};
         runOnMainSync(()->{
-            View target=new View(getTargetContext());BaseInputConnection ic=new BaseInputConnection(target,true){@Override public Editable getEditable(){return editable;}};
-            Selection.setSelection(editable,editable.length());
-            composition[0]=new VoiceComposition(new VoiceComposition.Editor(){
-                public boolean compose(String s){return ic.setComposingText(s,1);}
-                public boolean commit(String s){commitCount[0]++;return ic.commitText(s,1);}
-                public boolean finish(){return ic.finishComposingText();}
-            },false);
+            EditText target=new EditText(getTargetContext());
+            target.setText("existing ");
+            target.setSelection(target.length());
+            editable[0]=target.getText();
+            InputConnection ic=new InputConnectionWrapper(target.onCreateInputConnection(new EditorInfo()),false){
+                @Override public boolean commitText(CharSequence s,int position){
+                    commitCount[0]++;
+                    return super.commitText(s,position);
+                }
+            };
+            composition[0]=EditorDraft.begin(ic,code,()->true);
         });
         String last="";int first=-1,nEdits=0;StreamingText text=new StreamingText(code);
         try(NativeSpeech nativeSession=new NativeSpeech(store.path(pack).toString(),store.path(store.vad).toString(),code)){
             for(int i=0;i<audio.length;i+=1600){int n=Math.min(1600,audio.length-i);
                 text.apply(nativeSession.push(Arrays.copyOfRange(audio,i,i+n),n));String current=text.preview();
-                if(!current.equals(last)){if(first<0&&!current.isEmpty())first=i+n;runOnMainSync(()->composition[0].preview(current));last=current;nEdits++;}
+                if(!current.equals(last)){if(first<0&&!current.isEmpty())first=i+n;runOnMainSync(()->composition[0].update(current,false));last=current;nEdits++;}
             }text.apply(nativeSession.finish());
         }
-        runOnMainSync(()->composition[0].finish(text.finalText()));
-        if(first<=0||first>=audio.length||nEdits<2||!text.finalText().toLowerCase(Locale.ROOT).contains(expected)||!editable.toString().equals("existing "+text.finalText())||commitCount[0]!=1)throw new AssertionError(code+" replay/editor failed: "+first+"/"+nEdits+"/"+commitCount[0]);
+        runOnMainSync(()->composition[0].update(text.finalText(),true));
+        if(first<=0||first>=audio.length||nEdits<2||!text.finalText().toLowerCase(Locale.ROOT).contains(expected)||!editable[0].toString().equals("existing "+text.finalText())||commitCount[0]!=1)throw new AssertionError(code+" replay/editor failed: "+first+"/"+nEdits+"/"+commitCount[0]);
         return code+" first="+first/16000.+"s edits="+nEdits+" commits="+commitCount[0];
     }
 }
