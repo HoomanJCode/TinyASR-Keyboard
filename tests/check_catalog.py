@@ -11,6 +11,12 @@ class Catalog(unittest.TestCase):
    self.assertRegex(p['file'],r'^[\w.-]+\.gz$');self.assertNotIn('..',p['file']);self.assertRegex(p['sha256'],r'^[a-f0-9]{64}$');self.assertRegex(p['compressedSha256'],r'^[a-f0-9]{64}$');self.assertGreater(p['bytes'],0);self.assertLess(p['bytes'],200000000)
  def test_pin(self): self.assertEqual(cat['revision'],'c2e03f26442ab2e4b9e14c3919a85eede2f86d84');self.assertEqual(cat['base'],'https://raw.githubusercontent.com/dkaraush/tinyasr/'+cat['revision']+'/models/')
  def test_shared_fa_en(self):self.assertTrue(any({'en','fa'}<=set(p['languages']) for p in cat['models']))
+ def test_package(self):
+  import xml.etree.ElementTree as ET
+  r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
+  ns="{http://schemas.android.com/apk/res/android}"
+  self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.4.0","4"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot();ns='{http://schemas.android.com/apk/res/android}';self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},{'android.permission.INTERNET','android.permission.RECORD_AUDIO'});self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false');self.assertEqual(r.find('application/service').get(ns+'permission'),'android.permission.BIND_INPUT_METHOD')
