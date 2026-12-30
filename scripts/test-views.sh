@@ -41,6 +41,6 @@ printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_pack
     > "$work/view-tests/com/android/tools/test_config.properties"
 javac --release 11 -cp "$base/sdk/platforms/android-34/android.jar:$cp:$work/classes.jar" \
     -d "$work/view-tests" tests/views/ViewsTest.java
-java -Dshots="$work/screenshots" -Djava.library.path="$PWD/build/route-tests" \
+java -Djava.library.path="$PWD/build/route-tests" \
     -Drobolectric.offline=true -Drobolectric.dependency.dir="$t" \
     -cp "$work/view-tests:$work/classes.jar:$cp" org.junit.runner.JUnitCore "$pkg.ViewsTest"

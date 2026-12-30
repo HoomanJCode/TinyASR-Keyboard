@@ -44,7 +44,6 @@ public class ViewsTest {
     private Editable field=new SpannableStringBuilder("existing");
     private int commits, sends, lastAction, cursor, width=360;
     private static final Path ROOT=Paths.get(".deps/smoke");
-    private static final Path SHOTS=Paths.get(System.getProperty("shots"));
     private static final class Clip implements ShadowAudioRecord.AudioRecordSource {
         final ShortBuffer pcm;
         volatile int reads, samples;
@@ -73,7 +72,6 @@ public class ViewsTest {
         return clip;
     }
     @Before public void open()throws Exception{
-        Files.createDirectories(SHOTS);
         org.robolectric.shadows.ShadowApplication.getInstance().grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         ime=Robolectric.buildService(KeyboardService.class).create().get();
         picker=org.robolectric.shadow.api.Shadow.extract(ime.getSystemService(Context.INPUT_METHOD_SERVICE));
@@ -143,11 +141,25 @@ public class ViewsTest {
     }
     private void capture(View target,String name)throws IOException{
         Bitmap image=Bitmap.createBitmap(target.getWidth(),target.getHeight(),Bitmap.Config.ARGB_8888);
-        target.draw(new Canvas(image));
-        try(OutputStream out=Files.newOutputStream(SHOTS.resolve(name+".png"))){
-            assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,out));
+        try{
+            target.draw(new Canvas(image));
+            // Only host-generated fixtures can reach this optional, local, memory-only viewer.
+            String pipe=System.getenv("TINYASR_QA_PIPE");
+            if(pipe==null||pipe.isEmpty())return;
+            Path fifo=Paths.get(pipe);
+            int mode=(Integer)Files.getAttribute(fifo,"unix:mode",LinkOption.NOFOLLOW_LINKS);
+            if((mode&0170000)!=0010000)throw new IOException("The QA viewer requires a named pipe");
+            ByteArrayOutputStream png=new ByteArrayOutputStream();
+            assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,png));
+            try(DataOutputStream out=new DataOutputStream(Files.newOutputStream(fifo,
+                    StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS))){
+                out.writeUTF(name);
+                out.writeInt(png.size());
+                png.writeTo(out);
+            }
+        }finally{
+            image.recycle();
         }
-        image.recycle();
     }
     @Test public void keyboard()throws Exception{
         for(int w:new int[]{360,393,432}){
@@ -237,12 +249,7 @@ public class ViewsTest {
         idle(32);
         scene.measure(View.MeasureSpec.makeMeasureSpec(width*2,View.MeasureSpec.EXACTLY),0);
         scene.layout(0,0,width*2,scene.getMeasuredHeight());
-        Bitmap frame=Bitmap.createBitmap(scene.getWidth(),scene.getHeight(),Bitmap.Config.ARGB_8888);
-        scene.draw(new Canvas(frame));
-        try(OutputStream out=Files.newOutputStream(SHOTS.resolve(name+".png"))){
-            assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,out));
-        }
-        frame.recycle();
+        capture(scene,name);
     }
     @Test public void dragTargets(){
         tap("Open tools");
