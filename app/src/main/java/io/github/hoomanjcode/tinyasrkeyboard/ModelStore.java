@@ -31,11 +31,18 @@ final class ModelStore {
  boolean present(Pack p){return p!=null&&path(p).isFile()&&path(p).length()==p.size;}
  boolean ready(String lang){return present(vad)&&present(selected(lang));}
  List<String> speech(){List<String>a=new ArrayList<>();for(String c:prefs.getString("speechLanguages",language()).split(","))if(languages().contains(c)&&!a.contains(c))a.add(c);return a.isEmpty()?Collections.singletonList(language()):a;}
- void selectSpeech(List<String> codes){if(codes.isEmpty()||!languages().containsAll(codes))throw new IllegalArgumentException("Choose a supported language");prefs.edit().putString("speechLanguages",String.join(",",codes)).putString("voiceLanguage",codes.get(0)).apply();}
+ void selectSpeech(List<String> codes){if(codes.isEmpty()||!languages().containsAll(codes))throw new IllegalArgumentException("Choose a supported language");
+  SharedPreferences.Editor edit=prefs.edit().putString("speechLanguages",String.join(",",codes)).putString("voiceLanguage",codes.get(0));
+  if(!codes.equals(speech()))edit.remove("speechMode");
+  edit.apply();
+ }
+ SpeechMode speechMode(){return new SpeechMode(speech(),prefs.getString("speechMode",SpeechMode.AUTO));}
+ void setMode(SpeechMode mode){prefs.edit().putString("speechMode",mode.id).apply();}
  static final class Plan{
   final List<Pack> files=new ArrayList<>();final LinkedHashMap<String,Pack> routes=new LinkedHashMap<>();
  }
- Plan plan(){Plan out=new Plan();List<String> codes=speech();out.files.add(vad);if(codes.size()>1)out.files.add(lid);
+ Plan plan(){return plan(speech());}
+ Plan plan(List<String> codes){Plan out=new Plan();out.files.add(vad);if(codes.size()>1)out.files.add(lid);
   List<PackPlanner.Entry> es=new ArrayList<>();for(Pack p:packs){final long remaining=present(p)?0:p.compressedSize;es.add(new PackPlanner.Entry(){public List<String> languages(){return p.codes;}public long downloadBytes(){return remaining;}});}
   List<Integer> ids=new PackPlanner(es).solve(codes);for(int i:ids)out.files.add(packs.get(i));for(String c:codes)for(int i:ids)if(packs.get(i).codes.contains(c)){out.routes.put(c,packs.get(i));break;}return out;
  }

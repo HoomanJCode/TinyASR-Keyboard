@@ -21,6 +21,7 @@ final class LiveDictation {
     }
     private final ModelStore models;
     private final String language;
+    private final ModelStore.Plan plan;
     private final Listener listener;
     private final CaptureQueue queue = new CaptureQueue(60); // up to ~6s at 100ms/block
     private final AudioPipeline.Meter meter = new AudioPipeline.Meter();
@@ -28,8 +29,9 @@ final class LiveDictation {
     private volatile String captureError;
     private volatile int captureRate, sourceId;
     private long deliveredSamples;
-    LiveDictation(ModelStore store,String language,Listener listener) {
-        this.models=store;this.language=language;this.listener=listener;
+    LiveDictation(ModelStore store,ModelStore.Plan plan,Listener listener) {
+        this.models=store;this.plan=plan;this.listener=listener;
+        language=plan.routes.keySet().iterator().next();
     }
     void stop(){stopped=true;}
     void cancel(){cancelled=true;stopped=true;}
@@ -95,7 +97,7 @@ final class LiveDictation {
     }
     static String message(Throwable t){String s=t.getMessage();return s==null?t.getClass().getSimpleName():s;}
     void run(){
-        int revisions=0;ModelStore.Plan plan=models.plan();
+        int revisions=0;
         QuietRetry recovery=new QuietRetry();int recoveryGain=0;
         String error=null,finalText="";short[] batch=new short[1600];int fill=0;Thread reader=null;
         try{
