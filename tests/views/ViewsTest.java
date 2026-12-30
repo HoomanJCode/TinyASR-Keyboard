@@ -139,8 +139,11 @@ public class ViewsTest {
     private void shot(String name)throws Exception{
         idle(32);
         layout();
-        Bitmap image=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
-        view.draw(new Canvas(image));
+        capture(view,name);
+    }
+    private void capture(View target,String name)throws IOException{
+        Bitmap image=Bitmap.createBitmap(target.getWidth(),target.getHeight(),Bitmap.Config.ARGB_8888);
+        target.draw(new Canvas(image));
         try(OutputStream out=Files.newOutputStream(SHOTS.resolve(name+".png"))){
             assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,out));
         }
@@ -1126,12 +1129,16 @@ public class ViewsTest {
         start();
         return pty;
     }
-    private void optIn(){
+    private void optIn(boolean captureSettings)throws Exception{
         timed("Keyboard settings","Open tools");
         Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
         SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
         Switch toggle=option(page.getWindow().getDecorView(),"Termux voice typing");
         assertFalse(toggle.isChecked());
+        if(captureSettings){
+            idle(50);
+            capture((View)toggle.getParent(),"termux-setting");
+        }
         toggle.performClick();
         assertTrue(setting("Termux voice typing").isChecked());
         assertTrue(setting("Live typing").isChecked());
@@ -1141,7 +1148,7 @@ public class ViewsTest {
         Pty pty=terminal(InputType.TYPE_NULL);
         assertFalse(button("Microphone disabled").isEnabled());
         button("Microphone disabled").performClick();
-        optIn();
+        optIn(true);
         assertTrue(button("Start dictation").isEnabled());
         assertFalse(button("Paste from clipboard").isEnabled());
         tap("Text editing");
@@ -1180,7 +1187,7 @@ public class ViewsTest {
     @Test public void termuxDictation()throws Exception{
         store.setMode(new SpeechMode(store.speech(),"en"));
         Pty pty=terminal(InputType.TYPE_NULL);
-        optIn();
+        optIn(false);
         start();
         Clip clip=source("jfk.pcm");
         timed("Start dictation","Pause dictation");
@@ -1220,5 +1227,179 @@ public class ViewsTest {
         ime.onFinishCandidatesView(false);
         ime.onFinishInput();
         pty.check(line);
+    }
+
+    // Hold the real worker behind a gate so we can exercise rare final corrections,
+    // invalid text, delivery errors and stale callbacks deterministically.
+    private AutoCloseable scriptedTermux(){
+        store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).apply();
+        java.util.concurrent.CountDownLatch gate=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
+        worker.submit(()->{gate.await();return null;});
+        return ()->{ime.onWindowHidden();gate.countDown();};
+    }
+    private LiveDictation.Listener scriptedFinal(String finalText){
+        tap("Start dictation");
+        LiveDictation take=ReflectionHelpers.getField(ime,"live");
+        LiveDictation.Listener updates=ReflectionHelpers.getField(take,"listener");
+        updates.partial("Draft");idle(20);
+        assertEquals("Draft",rolling().getText().toString());
+        updates.partial("Corrected preview");idle(300);
+        assertEquals("Corrected preview",rolling().getText().toString());
+        tap("Finish and review");
+        assertFalse(view.getKeepScreenOn());
+        updates.partial("Late preview");
+        updates.done(finalText,null,"");
+        idle(50);
+        return updates;
+    }
+    @Test public void termuxExactlyOnce()throws Exception{
+        try(AutoCloseable gate=scriptedTermux()){
+            for(int failure=0;failure<=2;failure++){
+                store.prefs.edit().putBoolean("liveTyping",failure==0).apply();
+                Pty pty=terminal(LEGACY);
+                LiveDictation.Listener updates=scriptedFinal("  سلام\r\nnew\ttext\u0000\u001b\u007f\u0085🙂\u2029");
+                String expected="سلام new text 🙂";
+                assertEquals(expected,review().line());
+                TextView displayed=ReflectionHelpers.getField(review(),"preview");
+                assertEquals(expected,displayed.getText().toString());
+                updates.done("Changed after review",null,"");
+                updates.partial("Late");idle(100);
+                assertEquals(expected,review().line());
+                pty.check();
+                pty.failure=failure;
+                View insert=button("Insert one line");
+                pty.repeat=insert;
+                tap("Insert one line");
+                insert.performClick();
+                updates.done("Stale result",null,"");idle(250);
+                pty.check(expected);
+                assertNull(find(view,"Insert one line"));
+                assertEquals(0,displayed.length());
+                if(failure!=0)assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+                        .toString().contains("uncertain"));
+            }
+            Pty longTake=terminal(0);
+            String longLine=String.join(" ",Collections.nCopies(64,"Review this line"));
+            scriptedFinal(longLine);
+            layout();
+            ScrollView scroll=(ScrollView)review().getChildAt(0);
+            assertTrue(scroll.canScrollVertically(1));
+            scroll.scrollTo(0,scroll.getChildAt(0).getHeight());
+            assertTrue(scroll.canScrollVertically(-1));
+            assertEquals(longLine,((TextView)scroll.getChildAt(0)).getText().toString());
+            tap("Discard Termux preview");
+            longTake.check();
+            Pty empty=terminal(0);
+            scriptedFinal("\r\n\t\u001b\u009b\u2028");
+            assertNull(find(view,"Insert one line"));
+            assertFalse(view.getKeepScreenOn());
+            empty.check();
+        }
+    }
+
+    @Test public void termuxReviewInterrupted()throws Exception{
+        try(AutoCloseable gate=scriptedTermux()){
+            for(int scenario=0;scenario<16;scenario++){
+                Pty pty=terminal(InputType.TYPE_NULL);
+                LiveDictation.Listener stale=scriptedFinal("Review this");
+                Pty other=new Pty();
+                View insert=button("Insert one line");
+                TermuxReview old=review();
+                switch(scenario){
+                    case 0:tap("Discard Termux preview");break;
+                    case 1:ime.onWindowHidden();break;
+                    case 2:ime.onFinishInputView(false);break;
+                    case 3:ime.onStartInput(info,true);break;
+                    case 4:ime.onUnbindInput();break;
+                    case 5:ime.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));idle(20);break;
+                    case 6:ime.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL);break;
+                    case 7:ime.onUpdateSelection(0,0,1,1,-1,-1);break;
+                    case 8:info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;break;
+                    case 9:info.imeOptions|=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;break;
+                    case 10:info.fieldId++;break;
+                    case 11:info.packageName="com.termux.other";break;
+                    case 12:ReflectionHelpers.setField(ime,"mStartedInputConnection",other);break;
+                    case 13:
+                        EditorInfo replacement=new EditorInfo();
+                        replacement.packageName=info.packageName;replacement.imeOptions=info.imeOptions;
+                        ReflectionHelpers.setField(ime,"mInputEditorInfo",replacement);
+                        break;
+                    case 14:setting("Termux voice typing").performClick();break;
+                    case 15:org.robolectric.shadows.ShadowApplication.getInstance()
+                            .denyPermissions(android.Manifest.permission.RECORD_AUDIO);break;
+                }
+                // Try before the periodic guard fires. The button must check the target itself.
+                insert.performClick();
+                assertNull("scenario "+scenario,ReflectionHelpers.getField(ime,"live"));
+                assertEquals("",old.line());
+                assertFalse(view.getKeepScreenOn());
+                store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).apply();
+                org.robolectric.shadows.ShadowApplication.getInstance()
+                        .grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+                Pty fresh=terminal(0);
+                stale.partial("late");stale.done("late",null,"");
+                insert.performClick();idle(250);
+                assertNull(find(view,"Insert one line"));
+                pty.check();other.check();fresh.check();
+            }
+        }
+    }
+
+    @Test public void termuxCaptureInterrupted()throws Exception{
+        store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).apply();
+        for(int scenario=0;scenario<5;scenario++){
+            Pty pty=terminal(0);
+            Clip clip=source("jfk.pcm");
+            tap("Start dictation");
+            waitFor(()->clip.samples>=1280);
+            switch(scenario){
+                case 0:tap("Cancel dictation");break;
+                case 1:ime.onFinishInput();break;
+                case 2:
+                    org.robolectric.shadows.ShadowKeyguardManager lock=Shadows.shadowOf(
+                            ime.getSystemService(android.app.KeyguardManager.class));
+                    lock.setKeyguardLocked(true);idle(220);lock.setKeyguardLocked(false);
+                    break;
+                case 3:
+                    org.robolectric.shadows.ShadowApplication.getInstance()
+                            .denyPermissions(android.Manifest.permission.RECORD_AUDIO);
+                    idle(220);
+                    org.robolectric.shadows.ShadowApplication.getInstance()
+                            .grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+                    break;
+                case 4:ReflectionHelpers.setField(ime,"mStartedInputConnection",new Pty());idle(220);break;
+            }
+            waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+            int reads=clip.reads;
+            Thread.sleep(50);idle(250);
+            assertEquals(reads,clip.reads);
+            assertNull(ReflectionHelpers.getField(ime,"live"));
+            assertFalse(view.getKeepScreenOn());
+            pty.check();
+        }
+    }
+
+    @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
+    public void termuxPersian()throws Exception{
+        width=393;
+        store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).putString("typingActive","fa")
+                .putInt("theme",2).putBoolean("keyBorders",true).apply();
+        store.setMode(new SpeechMode(store.speech(),"fa"));
+        Pty pty=terminal(LEGACY);
+        Clip clip=source("fa-sample.pcm");
+        tap("Show typing keyboard");
+        tap("Start dictation");
+        waitFor(()->clip.samples>=96000&&rolling().length()>0);
+        tap("Finish and review");
+        waitFor(()->find(view,"Insert one line")!=null);
+        TermuxReview panel=review();
+        assertTrue(panel.line(),panel.line().contains("این"));
+        shot("termux-review-fa");
+        tap("Show voice pad");
+        assertSame(panel,review());
+        tap("Discard Termux preview");
+        assertNotNull(button("Show typing keyboard"));
+        pty.check();
     }
 }
