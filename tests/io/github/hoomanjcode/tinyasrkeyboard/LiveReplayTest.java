@@ -44,12 +44,12 @@ public final class LiveReplayTest {
     }
     static String decode(String model,String vad,String language,short[] data,String expected)throws Exception {
         StreamingText t=new StreamingText(language);Editor editor=new Editor();VoiceComposition composition=new VoiceComposition(editor,false);
-        int first=-1,frames=0,changes=0;String last="";Set<String> drafts=new HashSet<>();
+        int first=-1,frames=0,changes=0,rewrites=0;String last="";Set<String> drafts=new HashSet<>();
         long started=System.nanoTime();
         try(NativeSpeech session=new NativeSpeech(model,vad,language)){
             for(int i=0;i<data.length;i+=1600){int n=Math.min(1600,data.length-i);
                 t.apply(session.push(Arrays.copyOfRange(data,i,i+n),n));frames+=n;
-                String partial=t.preview();if(!partial.equals(last)&&!partial.isEmpty()){if(first<0)first=frames;drafts.add(partial);changes++;composition.preview(partial);last=partial;}
+                String partial=t.preview();if(!partial.equals(last)&&!partial.isEmpty()){if(!last.isEmpty()&&!partial.startsWith(last))rewrites++;if(first<0)first=frames;drafts.add(partial);changes++;composition.preview(partial);last=partial;}
             }
             t.apply(session.finish());composition.finish(t.finalText());
         }
@@ -57,7 +57,7 @@ public final class LiveReplayTest {
             ok(first>0&&first<data.length,"must output before stop");ok(drafts.size()>1,"must update partial");ok(t.finalText().toLowerCase(Locale.ROOT).contains(expected),"expected recognized words, got: "+t.finalText());
             ok(editor.commits==1&&editor.stable.equals("existing "+t.finalText()),"real native editor output exactly once");
         }else ok(editor.commits==0&&t.finalText().isEmpty(),"silence must not insert text");
-        System.out.printf(Locale.ROOT,"language=%s audio=%.2fs first_nonempty=%.2fs preview_revisions=%d runtime=%.2fs final=%s%n",language,data.length/16000.,first/16000.,changes,(System.nanoTime()-started)/1e9,t.finalText());
+        System.out.printf(Locale.ROOT,"language=%s audio=%.2fs first_nonempty=%.2fs preview_revisions=%d nonprefix_corrections=%d runtime=%.2fs final=%s%n",language,data.length/16000.,first/16000.,changes,rewrites,(System.nanoTime()-started)/1e9,t.finalText());
         return t.finalText();
     }
     public static void main(String[] args)throws Exception{
