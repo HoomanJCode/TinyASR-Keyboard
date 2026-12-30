@@ -7,7 +7,7 @@ Base `dd2fa1b`. [Concept and interaction review](design/compact-v05.md) committe
 | Item | Verified locally |
 | --- | --- |
 | APK | `build/TinyASR-Keyboard-v0.5.0.apk` · 1,483,814 bytes |
-| SHA-256 | `d127656ff9425e85f51dab793d212d84513b081b7bfea0e978dbdee400200c35` |
+| SHA-256 | `657c1b766c1db11bbfa3038c43171f70d7bb68c5e0a6f4c6ef90bb24ce8a37d4` |
 | Android package | `io.github.hoomanjcode.tinyasrkeyboard` · version 0.5.0 · code 5 · min 29 · target 34 |
 | Signing | APK Signature Scheme v3 verified with one signer. Certificate SHA-256 matched the local v0.4.0 APK. |
 | Native | arm64-v8a and x86_64. All eight ELF LOAD entries aligned to 0x4000. APK passed `zipalign -c -P 16 4`. |
@@ -15,9 +15,19 @@ Base `dd2fa1b`. [Concept and interaction review](design/compact-v05.md) committe
 
 The keyboard APK above is the update for an installation signed with the same certificate. The separate `build/v05/device-test/instrumentation.apk` is only a test runner. Both APKs are ignored build products. The local build used the existing Android toolchain from Unity, JDK 17.0.21.1, platform 34, Build Tools 36.0.0, NDK r27c and Rust 1.93.1 with cached matching standard library sources. All 25 pinned engine files passed verification.
 
+## Space gesture update
+
+The rebuilt APK includes `b4c624b`. The signer matches both v0.4.0 and the earlier code 5 build. Only the DEX and signature entries changed in the APK. Both native libraries, the manifest and the assets are byte-identical to the previous build. The local checksum is in `build/v05-sha256.txt`.
+
+Timed touch events on the typing and Voice Only spacebars each produced one space for a tap, no insertion for cancellation and exactly one call to `InputMethodManager.showInputMethodPicker()` on hold. Releasing after the hold inserted nothing. A typing swipe moved the cursor in both directions without requesting the picker or inserting text. The globe still cycles TinyASR layouts and Tools → Layouts selects by name. Holding the globe or the Voice Only keyboard button also requested the picker.
+
+The [view tests](../tests/views/ViewsTest.java) count requests with a test-only Robolectric shadow. The system dialog and switching to a different installed keyboard still need device verification. Hiding the IME before the hold threshold produced no request, editor write or microphone read. Holds while dictating or paused produced no picker request or insertion. The tests then continued through explicit acceptance or cancellation.
+
 ## Render review
 
 [All 47 PNGs](screens/v05/) are unedited keyboard surfaces from the actual Android views, rendered at 2 pixels per dp with Robolectric 4.14.1, Android 14 framework classes and native graphics. Tests attach the IME view to a host activity and supply an editor. They use the classes compiled for the release, the signed APK for resources, a shadow AudioRecord fed public PCM and the production JNI bridge compiled for Linux. The PNGs omit system navigation, system insets and the containing app. Files are also generated under `build/v05/screenshots/`.
+
+The gesture update changed no visible keys. All 47 surfaces were rendered again. Forty files were byte-identical and the remaining seven differed only in the live waveform or draft. The committed examples are unchanged.
 
 | Typing | Tools replacing the keys |
 | --- | --- |
@@ -46,28 +56,30 @@ These are single-run host measurements using System.nanoTime. They do not predic
 
 | Public clip | Observed path | First route push | Post-resume pushes | Median | Maximum |
 | --- | --- | ---: | ---: | ---: | ---: |
-| JFK | EN | 228.608 ms | 7 | 12.734 ms | 194.287 ms |
-| FLEURS fa_ir | FA | 224.775 ms | 13 | 11.125 ms | 130.358 ms |
-| Perle-ai 92 | FA → EN → FA | 0.001 ms | 13 | 0.002 ms | 347.165 ms |
-| Perle-ai 163 | EN → FA | 0.001 ms | 9 | 0.002 ms | 143.274 ms |
+| JFK | EN | 235.613 ms | 7 | 14.820 ms | 172.501 ms |
+| FLEURS fa_ir | FA | 244.199 ms | 13 | 10.980 ms | 191.195 ms |
+| Perle-ai 92 | FA → EN → FA | 0.001 ms | 13 | 0.002 ms | 319.521 ms |
+| Perle-ai 163 | EN → FA | 0.002 ms | 9 | 0.002 ms | 133.406 ms |
 
-The fixed-mode first 100 ms push opens the native recognizer. Each warm sample measures a 100 ms push on the same live route immediately after a 25 ms pause between blocks. The Auto route often just buffers that block until a detection hop. Its very small medians describe buffering. Paused and uninterrupted transcripts and segment lists matched on all four files. File verification, recording and UI are outside this measurement.
+The fixed-mode first 100 ms push opens the native recognizer. Each warm sample measures a 100 ms push on the same live route immediately after a 25 ms pause between blocks. The Auto route often just buffers that block until a detection hop. Its very small medians describe buffering. File verification, recording and UI are outside this measurement.
+
+**Native replay limitation.** The original v0.5 run matched all four clips. In the gesture rerun timed above, the strict equality check passed the first three clips and failed on 163. Two retries failed on JFK. In a separate comparison, language routes matched for all four clips, but the paused transcript of 163 repeated the Persian word «ولی». Two of four uninterrupted replays of 163 also repeated that word. All four followed the same EN → FA route. The cause of the variation is unresolved. The recognizer and the test assertion are unchanged.
 
 | English UI test | Click to state change | Click through forced layout and software bitmap draw |
 | --- | ---: | ---: |
-| Start | 15.914 ms | 83.663 ms |
-| Pause | 0.747 ms | 12.998 ms |
-| Resume | 1.011 ms | 31.561 ms |
-| Accept | 0.771 ms | 33.984 ms |
+| Start | 24.381 ms | 154.014 ms |
+| Pause | 0.712 ms | 31.316 ms |
+| Resume | 1.645 ms | 70.914 ms |
+| Accept | 2.203 ms | 106.187 ms |
 
-The second column times the click handler. The third includes the control lookup, measurement, layout, bitmap allocation and draw on the JVM. It excludes display presentation. From tap to the test source's first PCM delivery was 117.618 ms at startup and 0.458 ms on resume. Capture and UI run concurrently. These readings apply only to the software source. The test moved the isolated sandbox copy of the pack away during pause. Resume still produced the expected English phrase in one commit. The original public fixtures stayed in place.
+The second column times the click handler. The third includes the control lookup, measurement, layout, bitmap allocation and draw on the JVM. It excludes display presentation. From tap to the test source's first PCM delivery was 223.553 ms at startup and 1.451 ms on resume. Capture and UI run concurrently. These readings apply only to the software source. Other replay work ran concurrently on the host. The test moved the isolated sandbox copy of the pack away during pause. Resume still produced the expected English phrase in one commit. The original public fixtures stayed in place.
 
 ## Tests run
 
 - 22 keyboard logic checks, 13 layout and model planning checks, speech mode suite and nine catalog, package and privacy tests passed.
 - Production host JNI streaming passed 25 checks per language. The first nonempty preview arrived after 0.90 seconds of English audio and 3.40 seconds of Persian audio. Silence, missing model, empty input and unsupported language checks passed. The quiet-recovery test reproduced a useful retry at 1/1000 amplitude. Intermediate attenuations produced imperfect nonempty text, which does not trigger retry.
-- Router invariants passed, including contiguous delivery and idempotent finish. The legacy composing controller replay had 18 English and 24 Persian previews with one final each. The v0.5 IME uses the private preview described above.
-- Ten Android-view tests passed. Cases cover real key and tile actions, a dispatched drag/drop sequence, accessible pin swaps, emoji insertion and deletion, symbol pages, cursor gesture, theme, height, hand position, mode cycling, private fields, editor actions, rapid pauses, recorder replacement via a test double, error cleanup and cancellation during finishing. Zero further source reads were observed on pause. No Send action occurred.
+- Router invariants passed, including contiguous delivery and idempotent finish. The legacy composing controller replay had 21 English and 25 Persian previews with one final each. The v0.5 IME uses the private preview described above.
+- All 13 Android-view tests passed. Cases cover real key and tile actions, a dispatched drag/drop sequence, accessible pin swaps, emoji insertion and deletion, symbol pages, Space gestures, theme, height, hand position, mode cycling, private fields, editor actions, rapid pauses, recorder replacement via a test double, error cleanup and cancellation during finishing. Zero further source reads were observed on pause. No Send action occurred.
 - Interruption checks cover cancel, hide, view visibility, finish, unbind, editor restart, selection, replacement connection, configuration, settings, memory pressure, screen-off broadcast and simulated keyguard lock. Assertions check the view's keep-awake flag, recorder release and no late insertion.
 
 ## Repeat

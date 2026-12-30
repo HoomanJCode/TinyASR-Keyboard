@@ -9,7 +9,7 @@
 1. Open **TinyASR Keyboard**, enable it in Android's keyboard list, then select it with **Active keyboard**.
 2. Choose **Allow microphone**. Under **Speech languages**, select one or more languages. Review the files, then choose **Download missing files**. Multilingual mode adds a shared language detector.
 3. Tap the test field, then the rightmost microphone. Speak when the waveform appears. **Ⅱ** stops the microphone and keeps the draft. **▶** resumes the same take. **✓** finishes recognition and inserts the result once. **×** discards the take, including while it is finishing. Send remains a separate action in your app.
-4. Tap the grid at the left for **Voice only**. The small row has delete, space, comma, period, Enter and a keyboard button. Tap the keyboard button to restore letters or hold it for Android's keyboard picker.
+4. Tap the grid at the left for **Voice only**. The small row has delete, space, comma, period, Enter and a keyboard button. Tap the keyboard button to restore letters. Hold **Space** or the keyboard button to open Android's keyboard picker.
 
 The waveform uses microphone samples. A one-line preview shows recent words inside the keyboard. The editor stays untouched until you accept. Keys stay in place during dictation and editing resumes when the take ends. A two-minute audio limit pauses for your decision. Moving the cursor, changing editors, locking the screen or hiding the keyboard discards the pending take.
 
@@ -25,7 +25,8 @@ Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. 
 
 ## Typing and customization
 
-- Choose from eleven [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Use the globe to cycle, hold Space to choose by name, slide on Space to move the cursor, or hold the globe for the system keyboard picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
+- Tap **Space** to insert one space. Slide left or right on the typing keyboard’s spacebar to move the cursor. Hold **Space** to open Android’s keyboard picker directly. Finish or cancel dictation before switching keyboards.
+- Tap the globe to cycle TinyASR [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Choose **Tools → Layouts** to select one by name. Holding the globe also opens Android’s picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
 - Tap the grid for tools. Hold a tile and drag it over a top shortcut to pin it, or drag one shortcut over another to swap them. Screen readers have pin actions. The left arrow closes the tray. Narrow keyboards fit fewer pins.
 - **Clipboard** asks the editor to paste. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
 - **Theme** cycles system, light and dark. **One-handed** cycles left, right and full width. **Resize** adjusts key height. Tap the height value to reset. Settings also offers a number row and touch feedback.
