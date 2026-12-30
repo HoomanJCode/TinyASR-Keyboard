@@ -65,8 +65,10 @@ public class ViewsTest {
             return n;
         }
     }
+    private Clip activeClip;
     private Clip source(String name)throws Exception{
         Clip clip=new Clip(name);
+        activeClip=clip;
         ShadowAudioRecord.setSourceProvider(rec->{clip.device=rec;return clip;});
         return clip;
     }
@@ -201,6 +203,9 @@ public class ViewsTest {
         ((ViewGroup)view.getParent()).removeView(view);
         scene.addView(view,new LinearLayout.LayoutParams(-1,-2));
         screen.setContentView(scene);
+        connect(input);
+    }
+    private void connect(EditText input){
         input.requestFocus();
         field=input.getText();
         info=new EditorInfo();
@@ -553,6 +558,8 @@ public class ViewsTest {
         assertEquals(sequence.length(),commits);
     }
     private void switchDuringTake(boolean letters,boolean listening){
+        AudioRecord recorder=activeClip.device;
+        assertNotNull(recorder);
         LiveDictation take=ReflectionHelpers.getField(ime,"live");
         EditorDraft owned=ReflectionHelpers.getField(ime,"draft");
         View bar=view.getChildAt(0);
@@ -562,6 +569,7 @@ public class ViewsTest {
         String toLetters="Show typing keyboard",toVoice="Show voice pad";
         timed(letters?toLetters:toVoice,letters?toVoice:toLetters);
         assertSame(bar,view.getChildAt(0));
+        assertSame(recorder,activeClip.device);
         assertSame(take,ReflectionHelpers.getField(ime,"live"));
         assertSame(owned,ReflectionHelpers.getField(ime,"draft"));
         assertEquals(phase,take.state.phase());
@@ -703,7 +711,9 @@ public class ViewsTest {
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
         Clip clip=source("jfk.pcm");
+        tap("Open tools");
         tap("Start dictation");
+        assertNotNull(button("Show typing keyboard"));
         // Non-aligned stops leave data in the production capture accumulator.
         for(int target:new int[]{7040,18560,32640}){
             waitFor(()->clip.samples>=target);
@@ -753,6 +763,7 @@ public class ViewsTest {
         Clip clip=source("jfk.pcm");
         tap("Start dictation");
         waitFor(()->clip.samples>=56000);
+        switchDuringTake(true,true);
         assertNotNull(button("Cancel dictation"));
         assertEquals(0,revisions);
         assertEquals("existing",field.toString());
@@ -805,6 +816,7 @@ public class ViewsTest {
             waitFor(()->revisions>count);
             tap("Pause dictation");
             waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+            tap("Show typing keyboard");
             int n=field.length();
             InputConnection original=ime.getCurrentInputConnection();
             switch(i){
@@ -880,5 +892,152 @@ public class ViewsTest {
         tap("Finish theme");
         assertFalse(setting("Key borders").isChecked());
         shot("plain-fa-dark");
+    }
+    private EditText testField(View view){
+        if(view instanceof EditText&&"Try your keyboard".contentEquals(((EditText)view).getHint()))
+            return (EditText)view;
+        if(view instanceof ViewGroup){
+            ViewGroup parent=(ViewGroup)view;
+            for(int i=0;i<parent.getChildCount();i++){
+                EditText input=testField(parent.getChildAt(i));
+                if(input!=null)return input;
+            }
+        }
+        return null;
+    }
+    @Test public void settingsTestField()throws Exception{
+        Clip clip=source("jfk.pcm");
+        tap("Keyboard settings");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        View root=settings.getWindow().getDecorView();
+        Switch toggle=option(root,"Key borders");
+        EditText input=testField(root);
+        assertNotNull(input);
+        connect(input);
+        start();
+        tap("Open tools");tap("Change keyboard theme");
+        tap("Key borders · Off");
+        assertTrue(toggle.isChecked());
+        toggle.performClick();
+        assertNotNull(button("Key borders · Off"));
+        tap("Finish theme");
+        tap("Show typing keyboard");tap("q");tap("Show voice pad");tap("Full stop");
+        assertEquals("q.",input.getText().toString());
+        assertEquals(2,commits);assertEquals(0,sends);assertNull(clip.device);
+    }
+    @Test public void borderControls()throws Exception{
+        for(String theme:new String[]{"Light","Dark"}){
+            for(boolean enable:new boolean[]{true,false}){
+                timed("Open tools","Close panel");
+                timed("Change keyboard theme and key borders","Finish theme");
+                tap(theme+" theme");
+                timed("Key borders · "+(enable?"Off":"On"),"Key borders · "+(enable?"On":"Off"));
+                String suffix=theme.toLowerCase(Locale.ROOT)+(enable?"-on":"-off");
+                shot("theme-"+suffix);
+                tap("Finish theme");
+                ime.onWindowHidden();
+                start();
+                shot("pad-"+suffix);
+                assertEquals(theme.equals("Light")?1:2,store.prefs.getInt("theme",0));
+                // The launcher and keyboard share the same persistent preference.
+                Switch toggle=setting("Key borders");
+                android.view.accessibility.AccessibilityNodeInfo node=toggle.createAccessibilityNodeInfo();
+                assertTrue(node.isCheckable());
+                assertEquals(enable,node.isChecked());
+                assertNotNull(button("Show typing keyboard"));
+            }
+        }
+        assertEquals(0,commits);assertEquals(0,sends);
+    }
+
+    @Test public void voiceFirstLifecycle()throws Exception{
+        Clip clip=source("jfk.pcm");
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        assertNull(option(page.getWindow().getDecorView(),"Voice only · hide letter keys"));
+        for(boolean old:new boolean[]{true,false}){
+            store.prefs.edit().putBoolean("voiceOnly",old).putInt("theme",2).apply();
+            start();
+            assertNotNull(button("Show typing keyboard"));
+            assertNull(find(view,"Show voice pad"));
+            tap("Show typing keyboard");
+            assertNotNull(button("q"));
+            tap("Speech,");tap("Open tools");tap("Close panel");
+            assertNotNull(button("Show voice pad"));
+            // A width change and an in-place input restart both keep manual navigation.
+            width=393;layout();idle(64);
+            assertNotNull(button("Show voice pad"));
+            ime.onStartInput(info,true);ime.onStartInputView(info,true);
+            assertNotNull(button("Show voice pad"));
+            ime.onWindowHidden();
+            ime.onStartInputView(info,false);
+            assertNotNull(button("Show typing keyboard"));
+            tap("Show typing keyboard");
+            ime.onFinishInputView(false);
+            ime.onStartInputView(info,false);
+            assertNotNull(button("Show typing keyboard"));
+            tap("Show typing keyboard");
+            view.setVisibility(View.GONE);idle(32);view.setVisibility(View.VISIBLE);idle(32);
+            assertNotNull(button("Show typing keyboard"));
+            tap("Show typing keyboard");
+            // Fresh focus even if the IME window stays on screen.
+            info=new EditorInfo();info.inputType=1;info.fieldId=49;
+            ReflectionHelpers.setField(ime,"mInputEditorInfo",info);
+            start();
+            assertNotNull(button("Show typing keyboard"));
+            assertEquals(old,store.prefs.getBoolean("voiceOnly",!old));
+            assertEquals(2,store.prefs.getInt("theme",0));
+        }
+        assertEquals(0,clip.reads);assertNull(clip.device);
+        assertEquals(0,picker.requests);assertEquals(0,commits);assertEquals(0,sends);
+        assertFalse(view.getKeepScreenOn());
+    }
+
+    @Test public void pageTouchResponse()throws Exception{
+        Clip clip=source("jfk.pcm");
+        assertFalse(store.prefs.contains("voiceOnly"));
+        View bar=view.getChildAt(0);
+        System.out.println("idle navigation begin");
+        for(int i=0;i<8;i++){
+            timed("Show typing keyboard","Show voice pad");
+            assertSame(bar,view.getChildAt(0));
+            assertEquals(488,view.getHeight());
+            assertTrue(button("Space •").isEnabled());
+            timed("Show voice pad","Show typing keyboard");
+            assertSame(bar,view.getChildAt(0));
+            assertEquals(200,view.getHeight());
+        }
+        System.out.println("idle navigation end");
+        View key=button("Show typing keyboard");
+        touch(key,MotionEvent.ACTION_DOWN,0,0);
+        touch(key,MotionEvent.ACTION_CANCEL,0,11);
+        idle(32);
+        assertSame(key,button("Show typing keyboard"));
+        tap("Show typing keyboard");
+        tap("q");tap("Show voice pad");tap("Insert space");
+        tap("Show typing keyboard");tap("w");
+        assertEquals("existingq w",field.toString());
+        assertEquals(3,commits);assertEquals(0,sends);assertEquals(0,picker.requests);
+        assertNull(clip.device);assertFalse(view.getKeepScreenOn());
+        assertFalse(store.prefs.contains("voiceOnly"));
+    }
+
+    @Test public void navigationAlternatives()throws Exception{
+        Clip clip=source("jfk.pcm");
+        tap("Open tools");
+        shot("voice-tools");
+        assertTrue(button("Typing keyboard").performAccessibilityAction(android.R.id.button1,null));
+        tap("Close panel");
+        tap("Typing keyboard");assertNotNull(button("Voice pad"));
+        tap("Show voice pad");assertNotNull(button("Typing keyboard"));
+        tap("Show typing keyboard");assertNotNull(button("Voice pad"));
+        tap("Numbers and symbols");tap("Show voice pad");
+        tap("Open tools");tap("Emoji");tap("Show voice pad");
+        assertNotNull(button("Open tools"));
+        tap("Open tools");tap("Layouts");tap("Use فارسی");
+        assertNotNull(button("Insert space"));
+        tap("Show typing keyboard");assertNotNull(button("ض"));
+        tap("Voice pad");
+        assertEquals(0,commits);assertEquals(0,picker.requests);assertNull(clip.device);
     }
 }

@@ -54,6 +54,7 @@ public final class KeyboardService extends InputMethodService {
         @Override public void onReceive(Context context,Intent intent){abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if("keyBorders".equals(key)&&live==null&&showing&&surface!=null)render();
         if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
                 key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")))abort();
     };
@@ -591,7 +592,15 @@ public final class KeyboardService extends InputMethodService {
             r.addView(tile,new LinearLayout.LayoutParams(0,dp(height),1));
         }
     }
-    private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);r.setOrientation(0);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
+    private LinearLayout row(){
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        // Weight-based keys are centered, so skip the extra baseline measurement.
+        row.setBaselineAligned(false);
+        surface.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        return row;
+    }
     private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),0,dp(margin),0);r.addView(v,p);}
     private void pad(LinearLayout r,float w){add(r,new View(this),w,1,0);}
     private void action(View v,String desc,Runnable fn){
@@ -678,10 +687,8 @@ public final class KeyboardService extends InputMethodService {
         }
         LinearLayout controls=row();
         String label="Key borders · "+(borders()?"On":"Off");
-        tool(controls,label,label,48,borders()?primary():normal(),true,()->{
-            store.prefs.edit().putBoolean("keyBorders",!borders()).apply();
-            render();
-        });
+        tool(controls,label,label,48,borders()?primary():normal(),true,
+                ()->store.prefs.edit().putBoolean("keyBorders",!borders()).apply());
         tool(controls,"Done","Finish theme",48,mod(),true,()->{theming=false;render();});
     }
     private void resizePanel(int h){

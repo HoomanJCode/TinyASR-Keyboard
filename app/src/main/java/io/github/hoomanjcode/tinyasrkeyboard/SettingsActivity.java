@@ -19,7 +19,23 @@ public final class SettingsActivity extends Activity {
         LinearLayout g=new LinearLayout(this);g.setOrientation(1);g.setBackground(shape(card(),17));pad(g,14,6);body.addView(g,new LinearLayout.LayoutParams(-1,-2));return g;}
     private Button button(LinearLayout g,String name,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setOnClickListener(v->action.run());g.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;}
     private TextView line(LinearLayout g,String title,String value,Runnable pick){LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setMinimumHeight(dp(52));item.addView(text(title,15,ink()),new LinearLayout.LayoutParams(0,-2,1.1f));TextView right=text(value+"  ›",14,accent());right.setGravity(Gravity.END);item.addView(right,new LinearLayout.LayoutParams(0,-2,1));item.setOnClickListener(v->pick.run());item.setFocusable(true);g.addView(item);return right;}
-    private void toggle(LinearLayout g,String label,String key,boolean def){Switch s=new Switch(this);s.setText(label);s.setTextColor(ink());s.setTextSize(15);s.setMinHeight(dp(52));s.setChecked(store.prefs.getBoolean(key,def));s.setOnCheckedChangeListener((v,checked)->store.prefs.edit().putBoolean(key,checked).apply());g.addView(s);}
+    private Switch borderSwitch;
+    private final SharedPreferences.OnSharedPreferenceChangeListener appearanceChanged=(prefs,key)->{
+        if("keyBorders".equals(key))borderSwitch.setChecked(prefs.getBoolean(key,false));
+    };
+    private Switch toggle(LinearLayout g,String label,String key,boolean def){
+        Switch s=new Switch(this);
+        s.setText(label);
+        s.setTextColor(ink());
+        s.setTextSize(15);
+        s.setMinHeight(dp(52));
+        s.setChecked(store.prefs.getBoolean(key,def));
+        s.setOnCheckedChangeListener((v,checked)->{
+            if(checked!=store.prefs.getBoolean(key,def))store.prefs.edit().putBoolean(key,checked).apply();
+        });
+        g.addView(s);
+        return s;
+    }
     private void choose(String title,String[] names,int current,java.util.function.IntConsumer done){if(!busy)new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names,current,(dialog,index)->{dialog.dismiss();done.accept(index);}).setNegativeButton("Cancel",null).show();}
     @Override public void onCreate(Bundle saved){
         int theme=getSharedPreferences("keyboard",MODE_PRIVATE).getInt("theme",0);
@@ -51,7 +67,8 @@ public final class SettingsActivity extends Activity {
         TextView heightLabel=text("Key height   "+store.prefs.getInt("height",48)+" dp",15,ink());pad(heightLabel,0,7);keys.addView(heightLabel);SeekBar h=new SeekBar(this);h.setMax(24);h.setProgress(store.prefs.getInt("height",48)-40);keys.addView(h);h.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean user){if(user){store.prefs.edit().putInt("height",40+n).apply();heightLabel.setText("Key height   "+(40+n)+" dp");}}});
         LinearLayout appearance=group("Theme");
         String[] themes={"System","Light","Dark"};line(appearance,"Appearance",themes[theme],()->choose("Theme",themes,theme,i->{store.prefs.edit().putInt("theme",i).apply();recreate();}));
-        toggle(appearance,"Key borders","keyBorders",false);
+        borderSwitch=toggle(appearance,"Key borders","keyBorders",false);
+        store.prefs.registerOnSharedPreferenceChangeListener(appearanceChanged);
         LinearLayout test=group("Test and troubleshoot");test.addView(text("Tap here to open the voice pad. Tap the microphone to record. Speak when the waveform appears. Pause to take a break. Tap ✓ to finish without sending. With Live typing off, × discards the preview.",14,quiet()));EditText input=new EditText(this);input.setHint("Try your keyboard");input.setMinLines(2);input.setGravity(Gravity.TOP|Gravity.START);test.addView(input);
         LinearLayout advanced=group("Advanced");Switch developer=new Switch(this);developer.setText("Developer mode");developer.setTextColor(ink());developer.setMinHeight(dp(52));developer.setChecked(store.prefs.getBoolean("developerMode",false));advanced.addView(developer);
         LinearLayout dev=new LinearLayout(this);dev.setOrientation(1);advanced.addView(dev);dev.setVisibility(developer.isChecked()?View.VISIBLE:View.GONE);
@@ -67,7 +84,11 @@ public final class SettingsActivity extends Activity {
     }
     @Override public void onResume(){super.onResume();refresh();}
     @Override public void onRequestPermissionsResult(int code,String[] perms,int[] results){super.onRequestPermissionsResult(code,perms,results);refresh();}
-    @Override public void onDestroy(){if(operation!=null)operation.interrupt();super.onDestroy();}
+    @Override public void onDestroy(){
+        if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(appearanceChanged);
+        if(operation!=null)operation.interrupt();
+        super.onDestroy();
+    }
     private List<String> typing(){return TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa"));}
     private String mib(long bytes){return String.format(Locale.ROOT,"%.1f MiB",bytes/1048576.);}
     private void refresh(){
