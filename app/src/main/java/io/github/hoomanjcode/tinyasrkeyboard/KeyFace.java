@@ -23,6 +23,10 @@ enum KeyFace {
     }
 
     void apply(View key,boolean dark,boolean borders){
+        apply(key,dark,borders,0,0);
+    }
+
+    void apply(View key,boolean dark,boolean borders,int left,int right){
         float d=key.getResources().getDisplayMetrics().density;
         GradientDrawable face=new GradientDrawable();
         face.setCornerRadius(radius*d);
@@ -31,9 +35,10 @@ enum KeyFace {
             int stroke=dark?(this==ENTER?0xff61748a:0xffa0b4cb):0xff586e84;
             face.setStroke(Math.max(1,Math.round(d)),stroke);
         }
-        // Keep the entire weighted cell clickable, including the visible gap.
+        // The visible gap and any extra reach at the row ends stay clickable.
         int x=Math.round(2*d),y=Math.round(3*d);
-        key.setBackground(new InsetDrawable(face,x,y,x,y));
+        key.setBackground(new InsetDrawable(face,x+left,y,x+right,y));
+        key.setPadding(x+left,key instanceof Numbered?Math.round(12*d):y,x+right,y);
     }
 
     /** The hint shares the letter's touch and accessibility target. */
@@ -52,7 +57,7 @@ enum KeyFace {
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            canvas.drawText(digit,getWidth()-6*density,13*density,ink);
+            canvas.drawText(digit,getWidth()-getPaddingRight()-4*density,13*density,ink);
         }
     }
 }

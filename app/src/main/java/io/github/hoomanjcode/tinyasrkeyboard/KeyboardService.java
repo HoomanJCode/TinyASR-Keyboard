@@ -717,7 +717,6 @@ public final class KeyboardService extends InputMethodService {
         v.setIncludeFontPadding(false);
         action(v,desc,fn);
         keyPlate(v,color,face);
-        if(digit!=null)v.setPadding(dp(2),dp(12),dp(2),dp(3));
         add(r,v,w,h,0);
         return v;
     }
@@ -917,24 +916,35 @@ public final class KeyboardService extends InputMethodService {
         space.setOnTouchListener(gesture);
         space.setOnLongClickListener(gesture);
     }
+    private LinearLayout letterRow(LetterRow.Pattern pattern){
+        LetterRow row=new LetterRow(this,pattern,dp(3),dark(),borders());
+        surface.addView(row);
+        return row;
+    }
     private void typingRows(int h,boolean numbers){
+        boolean english=mode==0&&typing.equals("en");
+        boolean persian=mode==0&&typing.equals("fa");
         if(mode==0&&numbers){
-            LinearLayout nums=row();
+            LinearLayout nums=english||persian?letterRow(LetterRow.Pattern.EVEN):row();
             String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";
             for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,board(),17,()->text(""+ch));
         }
         TypingLayouts layout=TypingLayouts.by(typing);
-        boolean persian=mode==0&&typing.equals("fa");
         String[][] letters=mode==0?layout.rows:KeyboardLogic.rows(fa,mode);
         String digits=typing.equals("fa")?"۱۲۳۴۵۶۷۸۹۰":typing.equals("en")?"1234567890":"";
         boolean hints=mode==0&&!numbers;
         for(int i=0;i<letters.length;i++){
-            LinearLayout r=row();
-            boolean stagger=i==1&&mode==0&&letters[1].length<letters[0].length;
+            LinearLayout r;
+            if(english&&i==1)r=letterRow(LetterRow.Pattern.HOME);
+            else if(english&&i==2)r=letterRow(LetterRow.Pattern.SHIFT);
+            else if(english||persian)r=letterRow(LetterRow.Pattern.EVEN);
+            else r=row();
+            boolean stagger=!english&&i==1&&mode==0&&letters[1].length<letters[0].length;
             if(stagger)pad(r,.5f);
+            float side=english?1.5f:persian?1:1.72f;
             if(i==2&&mode==0&&!persian)
                 glyph(r,caps?"caps":"shift",fa?"Hamza":caps?"Shift, caps lock":shift?"Shift, on":"Shift",
-                        1.72f,h,mod(),shift?(dark()?primary():0xff174c7c):fg(),24,this::shift);
+                        side,h,mod(),shift?(dark()?primary():0xff174c7c):fg(),24,this::shift);
             for(int j=0;j<letters[i].length;j++){
                 String raw=letters[i][j];
                 String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;
@@ -952,7 +962,7 @@ public final class KeyboardService extends InputMethodService {
             }
             if(stagger)pad(r,.5f);
             if(i==2){
-                View del=glyph(r,"back","Delete",persian?1:1.72f,h,mod(),fg(),24,this::erase);
+                View del=glyph(r,"back","Delete",side,h,mod(),fg(),24,this::erase);
                 repeat(del);
             }
         }
