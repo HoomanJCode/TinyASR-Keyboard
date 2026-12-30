@@ -552,7 +552,7 @@ public class ViewsTest {
             tile=button("Resize keyboard");
             timed("Close panel","Open tools");
             assertSame(key,button("q"));
-            timed("Switch typing language","Hamza");
+            timed("Switch typing language","ظ");
             timed("Switch typing language","Shift");
             assertSame(key,button("q"));
         }
@@ -1463,8 +1463,9 @@ public class ViewsTest {
         assertEquals("existingq13é",field.toString());
         tap("Switch typing language");
         layout();
-        assertTrue(button("Hamza").getWidth()>=96);
-        assertTrue(button("Delete").getWidth()>=96);
+        assertNull(find(view,"Hamza"));
+        assertNull(find(view,"Shift"));
+        assertTrue(Math.abs(button("ظ").getWidth()-button("ژ").getWidth())<=1);
         assertTrue(button("ض").performLongClick());
         assertTrue(button("ه").performLongClick());
         tap("۸");

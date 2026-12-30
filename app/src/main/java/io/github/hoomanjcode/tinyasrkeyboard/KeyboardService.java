@@ -923,20 +923,22 @@ public final class KeyboardService extends InputMethodService {
             String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";
             for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,board(),17,()->text(""+ch));
         }
-        String[][] letters=mode==0?TypingLayouts.by(typing).rows:KeyboardLogic.rows(fa,mode);
+        TypingLayouts layout=TypingLayouts.by(typing);
+        boolean persian=mode==0&&typing.equals("fa");
+        String[][] letters=mode==0?layout.rows:KeyboardLogic.rows(fa,mode);
         String digits=typing.equals("fa")?"۱۲۳۴۵۶۷۸۹۰":typing.equals("en")?"1234567890":"";
         boolean hints=mode==0&&!numbers;
         for(int i=0;i<letters.length;i++){
             LinearLayout r=row();
             boolean stagger=i==1&&mode==0&&letters[1].length<letters[0].length;
             if(stagger)pad(r,.5f);
-            if(i==2&&mode==0)
+            if(i==2&&mode==0&&!persian)
                 glyph(r,caps?"caps":"shift",fa?"Hamza":caps?"Shift, caps lock":shift?"Shift, on":"Shift",
                         1.72f,h,mod(),shift?(dark()?primary():0xff174c7c):fg(),24,this::shift);
             for(int j=0;j<letters[i].length;j++){
                 String raw=letters[i][j];
                 String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;
-                String variants=mode==0?TypingLayouts.accents(raw):"";
+                String variants=mode==0?layout.variants(raw):"";
                 String digit=hints&&i==0&&j<digits.length()?digits.substring(j,j+1):null;
                 String extra=digit==null?variants:digit+variants;
                 String label=extra.isEmpty()?s:s+" • hold for "+extra;
@@ -950,7 +952,7 @@ public final class KeyboardService extends InputMethodService {
             }
             if(stagger)pad(r,.5f);
             if(i==2){
-                View del=glyph(r,"back","Delete",1.72f,h,mod(),fg(),24,this::erase);
+                View del=glyph(r,"back","Delete",persian?1:1.72f,h,mod(),fg(),24,this::erase);
                 repeat(del);
             }
         }
@@ -1030,7 +1032,9 @@ public final class KeyboardService extends InputMethodService {
             LinearLayout r=row();
             altLetters.codePoints().forEach(cp->{
                 String a=new String(Character.toChars(cp));
-                key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
+                boolean mark=cp==0x0654;
+                key(r,mark?"◌"+a:a,mark?"Hamza above":a,1,48,normal(),21,
+                        ()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
             });
         }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+page+":"+clipboardBlocked(),
                 ()->expandedTools(panelH));
