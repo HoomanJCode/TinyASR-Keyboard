@@ -14,3 +14,5 @@ Only run this on a test emulator/device you control. No microphone or third-part
     adb -s SERIAL shell am instrument -w -r io.github.hoomanjcode.tinyasrkeyboard.tests/io.github.hoomanjcode.tinyasrkeyboard.ReplayInstrumentation
 
 The test-only runner copies verified model files into the target application's private model store. It streams up to eight seconds of each fixed public sample through native inference and actual Android Editable composition, requiring an early nonempty draft, more than one revision, the expected phrase, and one final insertion without erasing the original prefix. Only test code has access to the shell fixture reader; the installed keyboard has neither instrumentation entry points nor shell access. No Play Protect settings are changed.
+
+For v0.5.0 the keyboard APK is in `build/` and the separate test APK is `build/v05/device-test/instrumentation.apk`. This older runner still exercises the standalone composing controller. The new IME keeps drafts in its own bar. Use `scripts/test-views.sh` for its actual acceptance, cancellation, pause and focus paths on a host JVM.

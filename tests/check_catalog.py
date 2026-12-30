@@ -16,8 +16,13 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
   ns="{http://schemas.android.com/apk/res/android}"
   self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
-  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.4.0","4"))
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.5.0","5"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot();ns='{http://schemas.android.com/apk/res/android}';self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},{'android.permission.INTERNET','android.permission.RECORD_AUDIO'});self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false');self.assertEqual(r.find('application/service').get(ns+'permission'),'android.permission.BIND_INPUT_METHOD')
+ def test_privacy_boundaries(self):
+  code='\n'.join(p.read_text() for p in (root/'app/src/main/java').rglob('*.java'))
+  for forbidden in ('getPrimaryClip','addPrimaryClipChangedListener','newWakeLock','SCREEN_OFF_TIMEOUT','WordProbe'):
+   self.assertNotIn(forbidden,code)
+  self.assertNotIn('android.permission.WAKE_LOCK',(root/'app/src/main/AndroidManifest.xml').read_text())
 if __name__=='__main__':unittest.main()
