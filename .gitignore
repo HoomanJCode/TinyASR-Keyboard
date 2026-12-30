@@ -1,0 +1,10 @@
+/build/
+/.deps/
+/.gradle/
+/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*.bin
+*.onnx
