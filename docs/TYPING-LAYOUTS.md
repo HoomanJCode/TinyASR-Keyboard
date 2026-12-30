@@ -1,4 +1,6 @@
-# Typing is independent of speech
+# Typing layouts and speech mode
+
+Choose layouts separately from speech languages. In v0.4 a change of layout follows an installed voice only in single-language mode. Exact codes take priority. When there is no exact code, a unique selected regional or script variant can match its base language. Ambiguous, missing or unselected matches keep the previous mode. Auto keeps the original speech selection and route order. Switching layouts never downloads a pack or changes the selection in Settings.
 
 The keyboard ships a fixed set of eleven editable letter layouts. Select any nonempty subset. Tap the globe to cycle; hold Space to choose by name; hold the globe for Android's system IME picker. Holding letters with variants opens an explicit alternate row. Persian includes the half-space (hold Period). The text, symbols and voice-only controls generate ordinary editor actions rather than storing typed text. Backspace uses Android ICU character boundaries in ordinary fields and avoids reading password fields.
 
