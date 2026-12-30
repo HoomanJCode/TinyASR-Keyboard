@@ -451,5 +451,12 @@
         "zh-Hant"
       ]
     }
-  ]
+  ],
+  "lid": {
+    "file": "tinylid.bin.gz",
+    "compressedBytes": 3878012,
+    "compressedSha256": "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79",
+    "bytes": 4443098,
+    "sha256": "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
+  }
 }

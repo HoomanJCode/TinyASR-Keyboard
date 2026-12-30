@@ -62,3 +62,29 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_hoomanjcode_tinyasrkeyboa
  return events(env,tinyasr_session_finish(live->session));
 }
 extern "C" JNIEXPORT void JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeSpeech_liveClose(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<Live*>(handle);}
+
+#include <tinylid.h>
+#include <fstream>
+#include <sstream>
+static bool pinnedBytes(const char* path,std::vector<uint8_t>& v){
+ std::ifstream f(path,std::ios::binary|std::ios::ate);if(!f)return false;auto len=f.tellg();
+ if(len<=0||len>16*1024*1024)return false;v.resize(static_cast<size_t>(len));f.seekg(0);return bool(f.read((char*)v.data(),len));
+}
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeLid_open(JNIEnv* e,jclass,jstring lid,jstring vad){
+ Utf l(e,lid),v(e,vad);if(!l.p||!v.p)return 0;std::vector<uint8_t> bytes,gate;
+ if(!pinnedBytes(l.p,bytes)||!pinnedBytes(v.p,gate)){fail(e,"Missing or invalid detector files");return 0;}
+ std::unique_ptr<TinylidModel,decltype(&tinylid_free)> m(tinylid_load(bytes.data(),bytes.size()),tinylid_free);
+ if(!m||tinylid_set_vad(m.get(),gate.data(),gate.size())!=0){fail(e,"TinyLID rejected detector or speech gate");return 0;}
+ tinylid_set_threads(m.get(),2);return reinterpret_cast<jlong>(m.release());
+}
+extern "C" JNIEXPORT jstring JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeLid_classes(JNIEnv* e,jclass,jlong h){
+ auto m=reinterpret_cast<TinylidModel*>(h);if(!m){fail(e,"Closed detector");return nullptr;}
+ std::string list;for(uint32_t i=0;i<tinylid_num_languages(m);i++){if(i)list+=",";list+=tinylid_language(m,i);}return e->NewStringUTF(list.c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeLid_vote(JNIEnv* e,jclass,jlong h,jshortArray pcm,jint n,jstring candidates){
+ auto m=reinterpret_cast<TinylidModel*>(h);if(!m||!pcm||n<1||n>38400||n>e->GetArrayLength(pcm)){fail(e,"Invalid detection window");return nullptr;}
+ Utf c(e,candidates);if(!c.p)return nullptr;std::vector<short> s(n);std::vector<float> f(n);e->GetShortArrayRegion(pcm,0,n,s.data());if(e->ExceptionCheck())return nullptr;
+ for(int i=0;i<n;i++)f[i]=s[i]/32768.f;char code[64]={};float score=0;int rc=tinylid_detect(m,f.data(),n,c.p,code,sizeof(code),&score);
+ if(rc<0){fail(e,"Language detection failed");return nullptr;}return e->NewStringUTF(rc==0?"":score<.20f?"?":code);
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeLid_release(JNIEnv*,jclass,jlong h){tinylid_free(reinterpret_cast<TinylidModel*>(h));}
