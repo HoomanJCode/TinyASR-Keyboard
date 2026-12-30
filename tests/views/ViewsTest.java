@@ -1624,6 +1624,7 @@ public class ViewsTest {
             assertEquals(label,left,start+key.getLeft());
             assertEquals(label,right,start+key.getRight());
             assertEquals(label,height,key.getHeight());
+            if(index==0)assertEquals(label,row.getChildAt(0).getPaddingTop(),key.getPaddingTop());
             // Check the actual painted face as well as its wider Android hit rectangle.
             android.graphics.drawable.InsetDrawable bg=(android.graphics.drawable.InsetDrawable)key.getBackground();
             android.graphics.Rect face=bg.getDrawable().getBounds();

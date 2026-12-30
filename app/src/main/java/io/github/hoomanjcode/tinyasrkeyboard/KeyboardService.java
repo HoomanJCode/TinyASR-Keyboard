@@ -959,7 +959,9 @@ public final class KeyboardService extends InputMethodService {
                 String digit=hints&&i==0&&j<digits.length()?digits.substring(j,j+1):null;
                 String extra=digit==null?variants:digit+variants;
                 String suffix=extra.isEmpty()?"":" • hold for "+extra;
-                TextView v=key(r,s,s+suffix,1,h,board(),mode==0?21:mode==3?24:19,digit,KeyFace.LETTER,
+                // Reserve the same hint space above Persian ج without inventing an eleventh digit.
+                String hint=persian&&hints&&i==0&&digit==null?"":digit;
+                TextView v=key(r,s,s+suffix,1,h,board(),mode==0?21:mode==3?24:19,hint,KeyFace.LETTER,
                         ()->text(english?TypingLayouts.key(raw,shift,"en"):s));
                 if(english)((LetterRow)r).onShift(()->{
                     String label=TypingLayouts.key(raw,shift,"en");
