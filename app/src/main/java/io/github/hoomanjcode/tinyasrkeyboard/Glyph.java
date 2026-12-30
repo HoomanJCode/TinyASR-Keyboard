@@ -15,7 +15,29 @@ final class Glyph extends View {
         case "pause":p.setStrokeWidth(3);c.drawLine(8,5,8,19,p);c.drawLine(16,5,16,19,p);break;
         case "play":p.setStyle(Paint.Style.FILL);points(c,7,4,20,12,7,20,7,4);break;
         case "check":points(c,4,12,10,18,20,6);break;
-        case "cycle":c.drawArc(4,4,20,20,45,110,false,p);c.drawArc(4,4,20,20,225,110,false,p);points(c,15,9,20,9,20,4);points(c,4,20,4,15,9,15);break;
+        case "return":points(c,20,12,4,12,11,5);points(c,4,12,11,19);break;
+        case "clipboard":
+            c.drawRoundRect(5,5,19,21,2,2,p);c.drawRoundRect(9,3,15,7,1,1,p);
+            c.drawLine(9,12,15,12,p);c.drawLine(9,16,13,16,p);break;
+        case "edit":
+            points(c,9,4,15,4);points(c,9,20,15,20);points(c,12,4,12,20);
+            points(c,6,9,3,12,6,15);points(c,18,9,21,12,18,15);break;
+        case "theme":c.drawCircle(12,12,9,p);p.setStyle(Paint.Style.FILL);c.drawArc(3,3,21,21,90,180,true,p);break;
+        case "hand":
+            c.drawRoundRect(5,2,19,22,3,3,p);c.drawLine(10,18,14,18,p);
+            points(c,12,8,9,11,12,14);points(c,9,11,16,11);break;
+        case "resize":
+            points(c,5,3,19,3);points(c,5,21,19,21);points(c,9,9,12,6,15,9);
+            points(c,9,15,12,18,15,15);points(c,12,6,12,18);break;
+        case "layouts":
+            points(c,3,18,8,5,13,18);points(c,5,13,11,13);
+            c.drawCircle(17.5f,14.5f,3.5f,p);c.drawLine(21,11,21,18,p);break;
+        case "left":case "up":case "down":case "right":
+            c.rotate(shape.equals("right")?180:shape.equals("up")?90:shape.equals("down")?-90:0,12,12);
+            points(c,20,12,4,12,10,6);points(c,4,12,10,18);break;
+        case "undo":case "redo":
+            if(shape.equals("redo"))c.scale(-1,1,12,12);
+            points(c,9,4,4,9,9,14);points(c,4,9,15,9);c.drawArc(10,9,20,19,-90,180,false,p);points(c,15,19,9,19);break;
         case "tools":for(int x:new int[]{4,14})for(int y:new int[]{4,14})c.drawRoundRect(x,y,x+6,y+6,1.3f,1.3f,p);break;
         case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
         case "back":points(c,2,12,8,5,21,5,21,19,8,19,2,12);points(c,11,9,16,15);points(c,16,9,11,15);break;

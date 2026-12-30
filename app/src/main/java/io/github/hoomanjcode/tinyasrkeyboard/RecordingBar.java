@@ -105,7 +105,8 @@ final class RecordingBar extends LinearLayout {
             paint.setColor(ink);
         }
         void sample(double db) {
-            float level=Math.min(1,Math.max(0,(float)(db+64)/48));
+            float level=Math.min(1,Math.max(0,(float)(db+53)/43));
+            level*=level;
             smoothed+=(level-smoothed)*(level>smoothed?.75f:.32f);
             levels[index]=smoothed;
             index=(index+1)%levels.length;
@@ -113,7 +114,7 @@ final class RecordingBar extends LinearLayout {
         }
         @Override protected void onDraw(Canvas canvas) {
             float mid=getHeight()*.5f;
-            float extent=Math.min(mid-2*density,14*density);
+            float extent=Math.min(mid-4*density,14*density);
             float x=getWidth()-6*density;
             for(int i=1;x>=6*density&&i<=levels.length;i++,x-=4*density){
                 float h=.3f*density+extent*levels[(index+levels.length-i)%levels.length];

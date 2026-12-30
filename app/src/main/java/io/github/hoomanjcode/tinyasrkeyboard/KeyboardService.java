@@ -22,24 +22,22 @@ public final class KeyboardService extends InputMethodService {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private ModelStore store;
     private LinearLayout surface;
-    private TextView hint;
-    private View microphone;
+    private boolean editing,resizing;
+    private int pinCount;
     private SpeechMode speech, currentTake;
     private boolean filesReady;
-    private String layoutWarning="";
     private boolean showing, fa, shift, caps, tools;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
     private long lastShift;
-    private String note="";
     private LiveDictation live;
     private RecordingBar recording;
     private InputConnection owner;
     private EditorInfo editorAtStart;
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private boolean dark(){int t=store==null?0:store.prefs.getInt("theme",0);return t==2||(t==0&&(getResources().getConfiguration().uiMode&48)==32);}
-    private int board(){return dark()?0xff272931:0xffdce3eb;}private int normal(){return dark()?0xff42454f:0xffffffff;}
-    private int mod(){return dark()?0xff454e61:0xffc7d7e8;}private int fg(){return dark()?0xfff0f2f7:0xff26303b;}
-    private int primary(){return dark()?0xffb0c9e8:0xffb4d8fa;}private int onPrimary(){return 0xff163348;}
+    private int board(){return dark()?0xff232832:0xffe8eef5;}private int normal(){return dark()?0xff353d4a:0xffffffff;}
+    private int mod(){return dark()?0xff414f65:0xffd2dfed;}private int fg(){return dark()?0xffedf2fa:0xff21313e;}
+    private int primary(){return dark()?0xffa8d5ff:0xffb4d8fa;}
     private boolean voiceOnly(){return store!=null&&store.prefs.getBoolean("voiceOnly",false);}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private final BroadcastReceiver screenOff=new BroadcastReceiver(){
@@ -52,7 +50,7 @@ public final class KeyboardService extends InputMethodService {
     @Override public void onCreate(){
         super.onCreate();
         try{store=new ModelStore(this);store.prefs.registerOnSharedPreferenceChangeListener(changed);}
-        catch(Exception e){note="Catalog unavailable";}
+        catch(Exception e){store=null;}
         IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenOff,filter);
@@ -60,6 +58,11 @@ public final class KeyboardService extends InputMethodService {
     @Override public View onCreateInputView(){
         clearTake();
         surface=new LinearLayout(this){
+            @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+                super.onSizeChanged(w,h,oldW,oldH);
+                if(w!=oldW&&w>0&&(oldW>0||Math.abs(w-dp(getResources().getConfiguration().screenWidthDp))>2))
+                    post(()->{if(surface==this&&isAttachedToWindow())render();});
+            }
             @Override protected void onDetachedFromWindow(){
                 if(surface==this)clearTake();
                 super.onDetachedFromWindow();
@@ -79,14 +82,14 @@ public final class KeyboardService extends InputMethodService {
         clearTake();
         super.onStartInput(e,restart);
         shift=caps=false;
-        mode=0;tools=chooseLayout=false;altLetters="";
+        closePanels();
         if(showing)render();
     }
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         clearTake();
         super.onStartInputView(e,restart);
         showing=true;
-        note=layoutWarning="";
+        closePanels();
         refreshSpeech();
         syncLayout();
         render();
@@ -163,7 +166,7 @@ public final class KeyboardService extends InputMethodService {
         if(live!=null){Toast.makeText(this,"Finish dictation before opening settings",Toast.LENGTH_SHORT).show();return;}
         Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if(languages)i.putExtra("page","voice-language");
-        try{startActivity(i);}catch(RuntimeException e){note="Open TinyASR Keyboard from your apps";render();}}
+        try{startActivity(i);}catch(RuntimeException e){message("Open TinyASR Keyboard from your apps");}}
     private void picker(){
         if(live!=null){Toast.makeText(this,"Finish dictation before switching keyboards",Toast.LENGTH_SHORT).show();return;}
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
@@ -177,14 +180,12 @@ public final class KeyboardService extends InputMethodService {
     private void selectMode(SpeechMode choice){
         store.setMode(choice);
         refreshSpeech();
-        if(live==null)note="";
-        layoutWarning="";
     }
     private void cycleSpeech(){
         if(speech==null||speech.selected.size()==1){manageSpeech();return;}
         selectMode(speech.next());
         render();
-        surface.announceForAccessibility((live==null?"Speech ":"Next dictation ")+speechName(speech)
+        surface.announceForAccessibility("Speech "+speechName(speech)
                 +(filesReady?"":", download required"));
     }
     private void syncLayout(){
@@ -203,8 +204,7 @@ public final class KeyboardService extends InputMethodService {
         SpeechMode match=speech.follow(id,code->store.ready(store.plan(java.util.Collections.singletonList(code))));
         if(match!=speech){selectMode(match);return;}
         String reason=speech.match(id)==null?" voice unavailable":" needs download";
-        if(live==null)note="";
-        layoutWarning=id.toUpperCase(Locale.ROOT)+reason;
+        String layoutWarning=id.toUpperCase(Locale.ROOT)+reason;
         Toast.makeText(this,layoutWarning+" · Keeping "+speech.label(),Toast.LENGTH_SHORT).show();
     }
     private void useLayout(String id){
@@ -215,8 +215,12 @@ public final class KeyboardService extends InputMethodService {
     private void changeLayout(){java.util.List<String> l=layouts();if(l.size()==1){layoutPicker();return;}useLayout(l.get((l.indexOf(typing)+1)%l.size()));}
     private void layoutPicker(){chooseLayout=true;altLetters="";render();}
     private void cursor(int key){if(!editingAllowed())return;sendDownUpKeyEvents(key);render();}
-    private void changeMode(){tools=chooseLayout=false;altLetters="";if(store!=null)store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();render();}
-    private void text(String s){if(!editingAllowed())return;InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note=layoutWarning="";render();}
+    private void text(String s){
+        if(!editingAllowed())return;
+        InputConnection c=getCurrentInputConnection();
+        if(c!=null)c.commitText(s,1);
+        if(shift&&!caps){shift=false;render();}
+    }
     private void erase(){
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();if(c==null)return;
@@ -269,7 +273,10 @@ public final class KeyboardService extends InputMethodService {
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
             ()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
             ()->transition(id,"accept"));
-        render();
+        // Preserve the key layout and touch geometry. Only swap the 48 dp toolbar.
+        surface.removeViewAt(0);
+        surface.addView(recording,0,new LinearLayout.LayoutParams(-1,dp(48)));
+        freezeKeys();
         showPhase(true);
         main.post(guard);
         worker.execute(live::run);
@@ -322,19 +329,6 @@ public final class KeyboardService extends InputMethodService {
         }
     }
     private boolean needsPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;}
-    private String info(){
-        if(protectedField())return "Private · mic off";
-        if(!layoutWarning.isEmpty()&&live==null&&note.isEmpty())return layoutWarning;
-        if(!note.isEmpty())return note;
-        if(speech==null)return "Catalog unavailable";
-        if(!filesReady)return "Download files";
-        return needsPermission()?"Allow mic":"Ready";
-    }
-    private void updateHint(){
-        if(hint==null)return;
-        String status=info();
-        if(!TextUtils.equals(hint.getText(),status))hint.setText(status);
-    }
     private String speechName(SpeechMode mode){
         if(!mode.automatic())return ModelStore.display(mode.id);
         StringBuilder label=new StringBuilder("Auto");
@@ -343,77 +337,184 @@ public final class KeyboardService extends InputMethodService {
     }
     private String micLabel(){
         if(protectedField())return "Microphone disabled in private fields";
-        if(live!=null)return (live.state.finishing()?"Finishing, ":"Finish dictation, ")+speechName(currentTake);
         if(speech==null||!filesReady)return "Open speech downloads in settings";
         if(needsPermission())return "Open settings to allow microphone";
         return "Start dictation, "+speechName(speech);
     }
-    private View toolbarButton(LinearLayout bar,String icon,String label,boolean accent,Runnable fn){
-        Glyph v=new Glyph(this,icon,accent?onPrimary():fg(),22);
-        action(v,label,accent?primary():board(),24,fn);
+    private String savedPins(){return store==null?"":store.prefs.getString("pins","");}
+    private void pin(int index,Shortcut shortcut){
+        store.prefs.edit().putString("pins",Shortcut.replace(savedPins(),index,shortcut)).apply();
+        render();
+        surface.announceForAccessibility(shortcut.label+" pinned to slot "+(index+1));
+    }
+    private void dragSource(View source,Shortcut shortcut){
+        source.setOnLongClickListener(v->v.startDragAndDrop(
+            ClipData.newPlainText("Shortcut",shortcut.name()),new View.DragShadowBuilder(v),shortcut,0));
+        source.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo n){
+                super.onInitializeAccessibilityNodeInfo(v,n);
+                n.setClassName(Button.class.getName());
+                for(int i=0;i<pinCount;i++)n.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                    android.R.id.button1+i,"Pin to slot "+(i+1)));
+            }
+            @Override public boolean performAccessibilityAction(View v,int action,Bundle args){
+                int i=action-android.R.id.button1;
+                if(i>=0&&i<pinCount){pin(i,shortcut);return true;}
+                return super.performAccessibilityAction(v,action,args);
+            }
+        });
+    }
+    private void dropTarget(View target,int index){
+        target.setOnDragListener((v,event)->{
+            if(!(event.getLocalState() instanceof Shortcut))return false;
+            switch(event.getAction()){
+                case DragEvent.ACTION_DRAG_ENTERED:v.setScaleX(.88f);v.setScaleY(.88f);break;
+                case DragEvent.ACTION_DRAG_EXITED:
+                case DragEvent.ACTION_DRAG_ENDED:v.setScaleX(1);v.setScaleY(1);break;
+                case DragEvent.ACTION_DROP:
+                    Shortcut item=(Shortcut)event.getLocalState();
+                    v.post(()->{if(v.isAttachedToWindow()&&tools)pin(index,item);});
+                    break;
+            }
+            return true;
+        });
+    }
+    private String name(Shortcut s){
+        switch(s){
+            case VOICE:return voiceOnly()?"Typing keyboard":"Voice only";
+            case PASTE:return "Paste from clipboard";
+            case SYSTEM:return "Choose system keyboard";
+            case SETTINGS:return "Keyboard settings";
+            case SPEECH:return "Manage speech languages";
+            case HAND:return "One-handed layout, cycle left, right and full width";
+            case RESIZE:return "Resize keyboard";
+            case THEME:return "Change keyboard theme";
+            default:return s.label;
+        }
+    }
+    private void closePanels(){
+        tools=chooseLayout=editing=resizing=false;
+        altLetters="";
+        mode=0;
+    }
+    private void runTool(Shortcut s){
+        if(store==null||live!=null)return;
+        closePanels();
+        switch(s){
+            case EMOJI:mode=3;break;
+            case SETTINGS:settings();break;
+            case SYSTEM:picker();break;
+            case SPEECH:manageSpeech();break;
+            case PASTE:editorAction(android.R.id.paste);break;
+            case EDIT:editing=true;break;
+            case LAYOUTS:chooseLayout=true;break;
+            case VOICE:store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();break;
+            case LANGUAGE:changeLayout();return;
+            case RESIZE:resizing=true;break;
+            case THEME:
+                int theme=(store.prefs.getInt("theme",0)+1)%3;
+                store.prefs.edit().putInt("theme",theme).apply();
+                message(new String[]{"System theme","Light theme","Dark theme"}[theme]);break;
+            case HAND:
+                int side=(store.prefs.getInt("hand",0)+1)%3;
+                store.prefs.edit().putInt("hand",side).apply();break;
+        }
+        render();
+    }
+    private void fit(TextView view,int minimum,float preferred){
+        int min=dp(minimum);
+        int max=dp(preferred*Math.min(1.5f,getResources().getConfiguration().fontScale));
+        view.setAutoSizeTextTypeUniformWithConfiguration(min,Math.max(min+1,max),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+    }
+    private void plate(View v,int color,int radius,int x,int y){
+        Drawable d=new InsetDrawable(shape(color,radius),dp(x),dp(y),dp(x),dp(y));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),d,null));
+    }
+    private View icon(LinearLayout bar,String glyph,String label,int color,Runnable fn){
+        Glyph v=new Glyph(this,glyph,color==primary()?0xff163348:fg(),21);
+        action(v,label,color,20,fn);
+        plate(v,color,18,7,7);
         bar.addView(v,new LinearLayout.LayoutParams(dp(48),dp(48)));
         return v;
     }
-    private void fit(TextView text,int minimum,float preferred){
-        int min=dp(minimum);
-        int max=dp(preferred*Math.min(1.5f,getResources().getConfiguration().fontScale));
-        text.setAutoSizeTextTypeUniformWithConfiguration(min,Math.max(min+1,max),1,android.util.TypedValue.COMPLEX_UNIT_PX);
-    }
-    private void speechChip(LinearLayout bar){
-        if(speech==null)return;
-        boolean pending=currentTake!=null&&!currentTake.id.equals(speech.id);
-        boolean multiple=speech.selected.size()>1;
-        String description=(pending?"Next dictation, ":"Speech, ")+speechName(speech)
-                +(filesReady?"":", download required")
-                +(multiple?", tap for "+speechName(speech.next()):"")
-                +(live!=null?", finish before managing languages":multiple?", hold to manage languages":", manage speech languages");
-        LinearLayout chip=new LinearLayout(this);
-        chip.setGravity(Gravity.CENTER);
-        action(chip,description,mod(),24,this::cycleSpeech);
-        if(live==null)chip.setOnLongClickListener(v->{manageSpeech();return true;});
-        else if(!multiple)chip.setEnabled(false);
-        TextView label=new TextView(this);
-        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        label.setTextDirection(View.TEXT_DIRECTION_LTR);
-        label.setTextColor(fg());label.setGravity(Gravity.CENTER);label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setMaxLines(2);label.setText((pending?"Next ":"")+speech.label());
-        fit(label,10,14);
-        chip.setPadding(dp(6),0,dp(6),0);
-        chip.addView(label,new LinearLayout.LayoutParams(0,-1,1));
-        chip.addView(new Glyph(this,multiple?"cycle":"settings",fg(),17),new LinearLayout.LayoutParams(dp(24),dp(32)));
-        int available=getResources().getConfiguration().screenWidthDp-(voiceOnly()&&!chooseLayout?110:158);
-        int desired=pending||speech.label().length()>5?136:86;
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(Math.max(64,Math.min(available,desired))),dp(48));
-        params.setMargins(dp(3),0,dp(4),0);
-        bar.addView(chip,params);
-    }
-    private void toolbar(boolean pad){
+    private void toolbar(int width){
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
-        boolean back=tools||chooseLayout||!altLetters.isEmpty();
-        toolbarButton(bar,pad||back?"keyboard":"tools",back?"Close panel":pad?"Show typing keyboard":"Expand tools",false,()->{
-            if(back){tools=chooseLayout=false;altLetters="";render();}
-            else if(pad)changeMode();
-            else{tools=true;render();}
+        boolean back=tools||chooseLayout||editing||resizing||!altLetters.isEmpty()||mode==3;
+        icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
+            closePanels();
+            tools=!back;
+            render();
         });
-        if(live==null)toolbarButton(bar,"settings","Keyboard settings",false,this::settings);
-        else toolbarButton(bar,"close","Discard dictation",false,()->{abort();});
-        Configuration config=getResources().getConfiguration();
-        boolean separate=config.screenWidthDp<360||config.fontScale>1.25f||live!=null||!layoutWarning.isEmpty()||note.length()>18;
-        hint=new TextView(this);
-        hint.setGravity(Gravity.CENTER);hint.setTextColor(fg());hint.setTextSize(12);
-        hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);
-        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        if(separate)pad(bar,1);else add(bar,hint,1,48,0);
-        updateHint();
-        speechChip(bar);
-        if(!pad)microphone=toolbarButton(bar,live==null?"mic":"stop",micLabel(),true,this::mic);
-        if(separate){
-            surface.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+        int chipWidth=speech==null?0:speech.label().length()>4?66:48;
+        pinCount=Math.max(0,Math.min(4,(width-96-chipWidth)/48));
+        java.util.List<Shortcut> pins=Shortcut.pins(savedPins());
+        if(pinCount==0)pad(bar,1);
+        for(int i=0;i<pinCount;i++){
+            Shortcut s=pins.get(i);
+            Glyph pin=new Glyph(this,s.icon,fg(),21);
+            action(pin,name(s),board(),16,()->runTool(s));
+            if(tools){
+                plate(pin,normal(),12,3,8);
+                dragSource(pin,s);
+                dropTarget(pin,i);
+            }
+            if(s==Shortcut.PASTE&&protectedField())disable(pin);
+            bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        if(speech!=null){
+            boolean multiple=speech.selected.size()>1;
+            String desc="Speech, "+speechName(speech)+(filesReady?"":", download required")+
+                (multiple?", tap for "+speechName(speech.next())+", hold to manage languages":", manage speech languages");
+            TextView chip=new TextView(this);
+            chip.setTextDirection(View.TEXT_DIRECTION_LTR);
+            chip.setTextColor(fg());
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setIncludeFontPadding(false);
+            chip.setMaxLines(1);
+            chip.setText(speech.label());
+            fit(chip,8,chipWidth>48?10:12);
+            action(chip,desc,mod(),12,this::cycleSpeech);
+            plate(chip,mod(),12,chipWidth==48?5:1,12);
+            chip.setPadding(dp(6),0,dp(6),0);
+            chip.setOnLongClickListener(v->{manageSpeech();return true;});
+            bar.addView(chip,new LinearLayout.LayoutParams(dp(chipWidth),dp(48)));
+        }
+        View mic=icon(bar,"mic",micLabel(),normal(),this::mic);
+        if(protectedField()||store==null)disable(mic);
+    }
+    private void disable(View v){v.setEnabled(false);v.setAlpha(.38f);}
+    private void expandedTools(int height){
+        LinearLayout r=null;
+        int index=0;
+        for(Shortcut s:Shortcut.values()){
+            if(index++%4==0)r=row();
+            LinearLayout tile=new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER);
+            action(tile,name(s),board(),12,()->runTool(s));
+            dragSource(tile,s);
+            Glyph icon=new Glyph(this,s.icon,fg(),22);
+            icon.setBackground(shape(normal(),12));
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
+            params.setMargins(dp(5),dp(3),dp(5),0);
+            tile.addView(icon,params);
+            TextView label=new TextView(this);
+            label.setText(s==Shortcut.VOICE&&voiceOnly()?"Typing":s.label);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            label.setTextColor(fg());
+            label.setMaxLines(1);
+            label.setGravity(Gravity.CENTER);
+            label.setIncludeFontPadding(false);
+            fit(label,9,12);
+            tile.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
+            if(s==Shortcut.PASTE&&protectedField())disable(tile);
+            r.addView(tile,new LinearLayout.LayoutParams(0,dp(height),1));
         }
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER);r.setOrientation(0);surface.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
-    private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),dp(2),dp(margin),dp(2));r.addView(v,p);}
+    private void add(LinearLayout r,View v,float weight,int h,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(margin),0,dp(margin),0);r.addView(v,p);}
     private void pad(LinearLayout r,float w){add(r,new View(this),w,1,0);}
     private void action(View v,String desc,int color,int radius,Runnable fn){
         v.setContentDescription(desc);v.setFocusable(true);v.setClickable(true);
@@ -424,114 +525,211 @@ public final class KeyboardService extends InputMethodService {
             }
         });
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),shape(color,radius),null));
-        v.setOnClickListener(x->{if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
+        v.setOnClickListener(x->{if(!x.isAttachedToWindow()||!x.isEnabled()||live!=null)return;if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
     }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
-        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,icon.equals("enter")?22:14,fn);add(r,v,weight,h,2);return v;
+        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,22,fn);plate(v,color,22,2,5);add(r,v,weight,h,0);return v;
     }
     private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
         TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setMaxLines(1);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         fit(v,9,size);
-        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,7,fn);v.setElevation(dp(.8f));add(r,v,w,h,2);return v;
+        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,22,fn);plate(v,color,22,2,5);add(r,v,w,h,0);return v;
     }
     private void tool(LinearLayout row,String name,String description,int height,int color,boolean enabled,Runnable fn){
         TextView cell=new TextView(this);
         cell.setGravity(Gravity.CENTER);
         cell.setText(name);
         cell.setMaxLines(2);
-        cell.setTextColor(fg());
+        cell.setTextColor(color==primary()?0xff163348:fg());
         cell.setIncludeFontPadding(false);
         int size=name.length()==1?22:14;
         fit(cell,10,size);
-        action(cell,description,color,13,fn);
+        action(cell,description,color,13,fn);plate(cell,color,13,1,3);
         cell.setEnabled(enabled);
         cell.setAlpha(enabled?1:.42f);
         add(row,cell,1,height,2);
     }
-    private void expandedTools(int height){
-        int h=Math.min(54,height);
-        boolean idle=live==null;
-        LinearLayout shortcuts=row();
-        tool(shortcuts,"Voice only","Show Voice Only pad",h,mod(),store!=null,this::changeMode);
-        tool(shortcuts,"Layouts","Choose a typing layout",h,mod(),true,this::layoutPicker);
-        tool(shortcuts,"Speech","Manage speech languages",h,mod(),idle,this::manageSpeech);
-        tool(shortcuts,"Emoji","Show emoji keys",h,mod(),true,()->{mode=3;tools=false;render();});
-
+    private void editPanel(int h){
+        boolean restricted=protectedField();
         LinearLayout arrows=row();
-        int[] codes={KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT};
         String[] directions={"left","up","down","right"};
-        for(int i=0;i<codes.length;i++){
+        int[] codes={KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT};
+        for(int i=0;i<4;i++){
             int code=codes[i];
-            tool(arrows,"←↑↓→".substring(i,i+1),"Move cursor "+directions[i],h,normal(),idle,()->cursor(code));
+            glyph(arrows,directions[i],"Move cursor "+directions[i],1,h,normal(),fg(),22,()->cursor(code));
         }
         LinearLayout edits=row();
-        boolean export=idle&&!protectedField();
-        tool(edits,"Select all","Select all",h,normal(),idle,()->editorAction(android.R.id.selectAll));
-        tool(edits,"Cut","Cut selection",h,normal(),export,()->editorAction(android.R.id.cut));
-        tool(edits,"Copy","Copy selection",h,normal(),export,()->editorAction(android.R.id.copy));
-        tool(edits,"Paste","Paste",h,normal(),idle,()->editorAction(android.R.id.paste));
-
+        tool(edits,"Select all","Select all",h,normal(),true,()->editorAction(android.R.id.selectAll));
+        tool(edits,"Cut","Cut selection",h,normal(),!restricted,()->editorAction(android.R.id.cut));
+        tool(edits,"Copy","Copy selection",h,normal(),!restricted,()->editorAction(android.R.id.copy));
+        tool(edits,"Paste","Paste into editor",h,normal(),!restricted,()->editorAction(android.R.id.paste));
         LinearLayout bottom=row();
-        tool(bottom,"Undo","Undo",h,mod(),idle,()->editorAction(android.R.id.undo));
-        tool(bottom,"Redo","Redo",h,mod(),idle,()->editorAction(android.R.id.redo));
-        tool(bottom,"System","Choose system keyboard",h,mod(),idle,this::picker);
-        tool(bottom,"ABC","Return to letters",h,mod(),true,()->{mode=0;tools=false;render();});
+        glyph(bottom,"undo","Undo",1,h,mod(),fg(),22,()->editorAction(android.R.id.undo));
+        glyph(bottom,"redo","Redo",1,h,mod(),fg(),22,()->editorAction(android.R.id.redo));
+        tool(bottom,"ABC","Return to letters",h,mod(),true,this::typingKeyboard);
+        glyph(bottom,"keyboard","Choose system keyboard",1,h,mod(),fg(),22,this::picker);
+    }
+    private void typingKeyboard(){
+        closePanels();
+        if(voiceOnly())store.prefs.edit().putBoolean("voiceOnly",false).apply();
+        render();
+    }
+    private void resizePanel(int h){
+        LinearLayout size=row();
+        tool(size,"−","Decrease key height",48,normal(),h>40,()->height(Math.max(40,h-4)));
+        tool(size,h+" dp","Reset to 48 dp",48,mod(),true,()->height(48));
+        tool(size,"+","Increase key height",48,normal(),h<64,()->height(Math.min(64,h+4)));
+        LinearLayout confirm=row();
+        tool(confirm,"Done","Finish resizing",48,primary(),true,()->{resizing=false;render();});
+    }
+    private void height(int value){
+        store.prefs.edit().putInt("height",value).apply();
+        render();
+        surface.announceForAccessibility(value+" dp");
+    }
+    private void voiceKeys(){
+        LinearLayout edits=row();
+        View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
+        repeat(del);
+        key(edits,"Space","Insert space",1.5f,48,normal(),14,()->text(" "));
+        key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
+        key(edits,".","Full stop",1,48,mod(),20,()->text("."));
+        glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
+        View keyboard=glyph(edits,"keyboard","Show typing keyboard • hold for system keyboards",1,48,mod(),fg(),22,this::typingKeyboard);
+        keyboard.setOnLongClickListener(v->{picker();return true;});
+    }
+    private void spaceGestures(View space){
+        space.setOnLongClickListener(v->{layoutPicker();return true;});
+        space.setOnTouchListener(new View.OnTouchListener(){
+            float anchor;
+            boolean moving;
+            @Override public boolean onTouch(View view,MotionEvent event){
+                switch(event.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        anchor=event.getX();moving=false;return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float delta=event.getX()-anchor;
+                        int steps=(int)(delta/dp(14));
+                        if(steps!=0){
+                            moving=true;
+                            view.cancelLongPress();
+                            view.setPressed(false);
+                            for(int i=0;i<Math.abs(steps);i++)
+                                sendDownUpKeyEvents(steps<0?KeyEvent.KEYCODE_DPAD_LEFT:KeyEvent.KEYCODE_DPAD_RIGHT);
+                            anchor+=steps*dp(14);
+                        }
+                        return moving;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if(moving){view.setPressed(false);return true;}
+                }
+                return false;
+            }
+        });
+    }
+    private void typingRows(int h,boolean numbers){
+        if(mode==0&&numbers){
+            LinearLayout nums=row();
+            String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";
+            for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,board(),17,()->text(""+ch));
+        }
+        String[][] letters=mode==0?TypingLayouts.by(typing).rows:KeyboardLogic.rows(fa,mode);
+        for(int i=0;i<letters.length;i++){
+            LinearLayout r=row();
+            boolean stagger=i==1&&mode==0&&letters[1].length<letters[0].length;
+            if(stagger)pad(r,.5f);
+            if(i==2&&mode==0)
+                glyph(r,caps?"caps":"shift",fa?"Hamza":"Shift",1.5f,h,shift?mod():board(),fg(),23,this::shift);
+            for(String raw:letters[i]){
+                String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;
+                TextView v=key(r,s,s,1,h,board(),mode==0?22:mode==3?24:19,()->text(s));
+                String variants=mode==0?TypingLayouts.accents(raw):"";
+                if(!variants.isEmpty())v.setOnLongClickListener(held->{altLetters=variants;render();return true;});
+            }
+            if(stagger)pad(r,.5f);
+            if(i==2){
+                View del=glyph(r,"back","Delete",1.5f,h,board(),fg(),22,this::erase);
+                repeat(del);
+            }
+        }
+        LinearLayout bot=row();
+        boolean abc=mode!=0;
+        key(bot,abc?"ABC":"?123",abc?"Return to letters":"Numbers and symbols",1.5f,h,mod(),14,()->{
+            if(abc)typingKeyboard();else{mode=1;render();}
+        });
+        if(mode==1||mode==2){
+            key(bot,mode==1?"=\\<":"123","Switch symbol page",1.1f,h,board(),14,()->{mode=mode==1?2:1;render();});
+        }else{
+            TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.9f,h,board(),21,()->text(fa?"،":","));
+            comma.setOnLongClickListener(v->{mode=3;render();return true;});
+        }
+        View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",1,h,board(),fg(),21,this::changeLayout);
+        globe.setOnLongClickListener(v->{picker();return true;});
+        TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],
+            "Space • swipe to move cursor • hold for layouts",4.2f,h,mod(),14,()->text(" "));
+        spaceGestures(space);
+        TextView period=key(bot,".",fa?"Period • hold for Persian half space":"Period • hold for question mark",
+                .9f,h,board(),21,()->text("."));
+        period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
+        glyph(bot,"enter","Enter or editor action",1.5f,h,primary(),0xff163348,22,this::enter);
     }
     private void render(){
-        if(surface==null)return;surface.removeAllViews();hint=null;microphone=null;surface.setPadding(dp(3),dp(3),dp(3),dp(4));surface.setBackgroundColor(board());
+        if(surface==null)return;
+        surface.removeAllViews();
+        int width=surface.getWidth()>0?Math.round(surface.getWidth()/getResources().getDisplayMetrics().density):
+                getResources().getConfiguration().screenWidthDp;
+        int hand=store==null?0:store.prefs.getInt("hand",0);
+        int inset=hand==0?0:Math.max(0,Math.min(width-304,width/7));
+        surface.setPadding(dp(3+(hand==2?inset:0)),0,dp(3+(hand==1?inset:0)),dp(4));
+        surface.setBackgroundColor(board());
         int normalH=store==null?48:store.prefs.getInt("height",48);
-        int h=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE?Math.min(37,normalH):normalH;
-        boolean pad=voiceOnly();
+        boolean landscape=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
+        int h=landscape?Math.min(37,normalH):normalH;
+        boolean numbers=store!=null&&store.prefs.getBoolean("numberRow",false);
+        int panelH=(4*h+(numbers?h-8:0))/3;
         if(live!=null)surface.addView(recording,new LinearLayout.LayoutParams(-1,dp(48)));
-        else toolbar(pad&&!chooseLayout);
+        else toolbar(width-inset-6);
         if(chooseLayout){
-            LinearLayout list=null;int idx=0;for(String code:layouts()){if(idx++%(h<40?4:3)==0)list=row();String label=TypingLayouts.by(code).label;
-                tool(list,label.split(" · ")[0],"Use "+label,Math.min(h,48),code.equals(typing)?normal():mod(),true,()->useLayout(code));}
-            LinearLayout r=row();
-            tool(r,"System","Choose system keyboard",Math.min(h,48),normal(),live==null,this::picker);
-            tool(r,"Back","Close layout selector",Math.min(h,48),normal(),true,()->{chooseLayout=false;render();});
-        }else if(!altLetters.isEmpty()&&!pad){LinearLayout r=row();altLetters.codePoints().forEach(cp->{String a=new String(Character.toChars(cp));key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));});});key(r,"×","Cancel alternates",1,48,mod(),16,()->{altLetters="";render();});
-        }else if(pad){
-            if(live==null){LinearLayout center=row();center.setGravity(Gravity.CENTER);
-            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,micLabel(),primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;}
-            LinearLayout edits=row();View del=glyph(edits,"back","Delete",1,46,mod(),fg(),20,this::erase);repeat(del);key(edits,"Space","Insert space",1.5f,46,normal(),14,()->text(" "));key(edits,fa?"،":",","Comma",1,46,normal(),18,()->text(fa?"،":","));key(edits,".","Full stop",1,46,normal(),18,()->text("."));glyph(edits,"enter","Enter or editor action",1,46,mod(),fg(),20,this::enter);
-            LinearLayout foot=row();key(foot,"←","Move cursor left",.7f,44,board(),16,()->cursor(21));key(foot,"→","Move cursor right",.7f,44,board(),16,()->cursor(22));
-            TextView system=key(foot,"System","Choose system keyboard",1.2f,48,board(),14,this::picker);
-            system.setEnabled(live==null);system.setAlpha(live==null?1:.42f);
-            key(foot,"Layouts","Choose typing layout",1.2f,48,board(),14,this::layoutPicker);
-        } else if(tools){
-            expandedTools(h);
-        } else {
-            if(mode==0&&store!=null&&store.prefs.getBoolean("numberRow",false)){LinearLayout nums=row();String seq=fa?"۱۲۳۴۵۶۷۸۹۰":"1234567890";for(char ch:seq.toCharArray())key(nums,""+ch,""+ch,1,h-8,normal(),17,()->text(""+ch));}
-            String[][] letters=mode==0?TypingLayouts.by(typing).rows:KeyboardLogic.rows(fa,mode);
-            for(int i=0;i<letters.length;i++){
-                LinearLayout r=row();
-                if(i==1&&mode==0)pad(r,.5f);
-                if(i==2&&mode==0)glyph(r,caps?"caps":"shift","Shift",1.5f,h,mod(),fg(),23,this::shift);
-                for(String raw:letters[i]){String s=mode==0?TypingLayouts.key(raw,shift,typing):raw;TextView v=key(r,s,s,1,h,normal(),mode==0?21:18,()->text(s));String variants=mode==0?TypingLayouts.accents(raw):"";if(!variants.isEmpty())v.setOnLongClickListener(held->{altLetters=variants;render();return true;});}
-                if(i==1&&mode==0)pad(r,.5f);
-                if(i==2){View del=glyph(r,"back","Delete",1.5f,h,mod(),fg(),21,this::erase);repeat(del);}
+            LinearLayout list=null;
+            int idx=0;
+            for(String code:layouts()){
+                if(idx++%(h<40?4:3)==0)list=row();
+                String label=TypingLayouts.by(code).label;
+                tool(list,label.split(" · ")[0],"Use "+label,Math.min(h,48),code.equals(typing)?normal():mod(),
+                    true,()->useLayout(code));
             }
-            LinearLayout bot=row();
-            key(bot,mode==0?"?123":mode==1?"=\\<":"ABC","Symbols and letters",1.4f,h,mod(),14,()->{mode=mode==0?1:mode==1?2:0;render();});
-            TextView comma=key(bot,fa?"،":",","Comma • hold for emoji",.83f,h,mod(),20,()->text(fa?"،":","));comma.setOnLongClickListener(v->{mode=3;render();return true;});
-            View globe=glyph(bot,"globe","Switch typing language • hold for system keyboards",.93f,h,mod(),fg(),20,this::changeLayout);globe.setOnLongClickListener(v->{picker();return true;});
-            TextView space=key(bot,TypingLayouts.by(typing).label.split(" · ")[0],"Space • hold to choose typing layout",4.35f,h,normal(),15,()->text(" "));space.setOnLongClickListener(v->{layoutPicker();return true;});
-            TextView period=key(bot,".","Period • hold for Persian half space",.83f,h,mod(),20,()->text("."));period.setOnLongClickListener(v->{text(fa?"\u200c":"?");return true;});
-            glyph(bot,"enter","Enter or editor action",1.45f,h,mod(),fg(),22,this::enter);
-        }
-        if(microphone!=null){
-            boolean available=!protectedField()&&(live==null||!live.state.finishing());
-            microphone.setEnabled(available);
-            microphone.setAlpha(available?1f:.4f);
+            LinearLayout r=row();
+            tool(r,"System","Choose system keyboard",Math.min(h,48),mod(),true,this::picker);
+        }else if(!altLetters.isEmpty()){
+            LinearLayout r=row();
+            altLetters.codePoints().forEach(cp->{
+                String a=new String(Character.toChars(cp));
+                key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
+            });
+        }else if(tools)expandedTools(panelH);
+        else if(editing)editPanel(panelH);
+        else if(resizing)resizePanel(normalH);
+        else if(voiceOnly()&&mode!=3)voiceKeys();
+        else typingRows(h,numbers);
+        if(live!=null)freezeKeys();
+    }
+    private void freezeKeys(){
+        // Don't allow edits or repeat gestures to move the anchor of a pending take.
+        for(int i=1;i<surface.getChildCount();i++){
+            LinearLayout keys=(LinearLayout)surface.getChildAt(i);
+            for(int j=0;j<keys.getChildCount();j++){
+                View key=keys.getChildAt(j);
+                key.cancelLongPress();
+                key.setPressed(false);
+                key.setEnabled(false);
+            }
         }
     }
     private void shift(){if(fa){text("ٔ");return;}long now=SystemClock.elapsedRealtime();if(now-lastShift<360){caps=!caps;shift=caps;}else{caps=false;shift=!shift;}lastShift=now;render();}
     private void editorAction(int action){
-        if(live!=null||protectedField()&&(action==android.R.id.cut||action==android.R.id.copy))return;
+        if(live!=null||protectedField()&&(action==android.R.id.cut||action==android.R.id.copy||action==android.R.id.paste))return;
         InputConnection c=getCurrentInputConnection();
-        note=c!=null&&c.performContextMenuAction(action)?"":"Action unavailable";
-        updateHint();
+        if(c==null||!c.performContextMenuAction(action))message("Action unavailable in this editor");
     }
     private void repeat(View b){
         final Runnable[] r=new Runnable[1];r[0]=()->{if(b.isPressed()&&b.isAttachedToWindow()){erase();main.postDelayed(r[0],65);}};
