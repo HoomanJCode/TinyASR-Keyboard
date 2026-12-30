@@ -1,51 +1,55 @@
 # TinyASR Keyboard
 
-**Offline voice typing for Android.** An independent keyboard with a standard text layout and a voice-only pad. After downloading a language pack, no connection or API key is needed to dictate. Speech recognition uses only TinyASR on your device. This project is not affiliated with Google, Gboard or Telegram.
+**Offline voice typing for Android 10 and later.** Type normally or use a small Voice Only pad. Download your packs once, then dictate on the device without a connection or an API key. This independent keyboard uses TinyASR for speech recognition.
 
-## Start here (Android 10+)
+[![Light English keyboard with four pinned shortcuts](docs/screens/v05/type-360-en-light.png)](docs/VALIDATION-v05.md)
 
-1. Open **TinyASR Keyboard**. Enable it in Android's list of keyboards, then use **Active keyboard** to select it.
-2. Choose **Allow microphone** if prompted; it disappears once granted. Choose one or more **Speech languages**. Review the required files and choose **Download missing files**. Multilingual mode adds a shared language detector; files are verified once and reused.
-3. Tap the test field. Tap the microphone, wait until it says **Listening**, and speak. The active field shows a changing draft. Tap **Stop** to replace the draft with the final transcript. Only one dictation session writes to the editor at a time.
-4. For microphone-only use, turn on **Keyboard → Voice only** or open the keyboard toolbar's tools. The voice pad has a dedicated stop/cancel and a way back to text or to the system keyboard picker.
+## Start here
 
-برای فارسی، **Speech languages → Persian (fa)** را انتخاب و بسته را دانلود کنید. در حالت تک‌زبانه، تغییر چیدمان تایپ زبان گفتار را هم تغییر می‌دهد، به شرطی که آن زبان انتخاب و دانلود شده باشد. در حالت خودکار (Auto) چیدمان تایپ روی تشخیص گفتار اثری ندارد. در کادر آزمایش میکروفون را لمس کنید، بعد از ظاهر شدن **Listening** بگویید «امروز هوا خوب است». متن در همان کادر تغییر می‌کند؛ با دکمهٔ توقف نهایی می‌شود. برای تایپ فقط با صدا، **Voice only** را روشن کنید.
+1. Open **TinyASR Keyboard**, enable it in Android's keyboard list, then select it with **Active keyboard**.
+2. Choose **Allow microphone**. Under **Speech languages**, select one or more languages. Review the files, then choose **Download missing files**. Multilingual mode adds a shared language detector.
+3. Tap the test field, then the rightmost microphone. Speak when the waveform appears. **Ⅱ** stops the microphone and keeps the draft. **▶** resumes the same take. **✓** finishes recognition and inserts the result once. **×** discards the take, including while it is finishing. Send remains a separate action in your app.
+4. Tap the grid at the left for **Voice only**. The small row has delete, space, comma, period, Enter and a keyboard button. Tap the keyboard button to restore letters or hold it for Android's keyboard picker.
 
-## Speech chip · v0.4.0
+The waveform uses microphone samples. A one-line preview shows recent words inside the keyboard. The editor stays untouched until you accept. Keys stay in place during dictation and editing resumes when the take ends. A two-minute audio limit pauses for your decision. Moving the cursor, changing editors, locking the screen or hiding the keyboard discards the pending take.
 
-Tap the pill beside the microphone to cycle **EN → FA → EN+FA Auto** when English and Persian are selected. For other sets the chip cycles through each selected code alphabetically, then Auto. Larger sets and long pairs show **Auto · count**. Hold the chip or choose **Tools → Speech** to manage languages. If only one language is selected, tapping opens that list. Changing the selection starts a new multilingual set in Auto.
+برای فارسی، **Speech languages → Persian (fa)** را انتخاب و بسته را دانلود کنید. برای شروع، میکروفون سمت راست را بزنید و وقتی موج صدا ظاهر شد صحبت کنید. دکمهٔ مکث ضبط را متوقف می‌کند و پیش‌نویس را نگه می‌دارد. برای ادامه دکمهٔ پخش را بزنید. با علامت تیک متن در کادر نوشته می‌شود و با ضربدر پیش‌نویس کنار گذاشته می‌شود. در حالت خودکار تغییر زبان تایپ، زبان‌های تشخیص گفتار را عوض نمی‌کند.
 
-- **Single language** uses just that recognizer and the speech activity file. Changing the typing layout by globe or layout chooser follows a matching selected, installed language. An unavailable match leaves the current voice in place and shows a message. Choosing a missing mode explicitly shows a download prompt. Tap the mic to open Settings.
-- **Auto** keeps all selected speech languages active across layout changes. It uses the original sustained-speech detector and ignores the typing layout. An isolated English word inside Persian speech may still appear in Persian script. See the [word experiment](docs/WORD-PROBE-v04.md).
-- **While dictating**, the status identifies the current take. Chip and layout changes marked **Next** apply at the next microphone start. Stop finishes the original utterance. The × discards the draft. You can change between the typing keyboard and Voice Only while listening.
+## Speech languages
+
+Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. For other sets the chip cycles through the selected codes alphabetically, then Auto. Larger sets and long pairs show **Auto · count**. Hold the chip or choose **Tools → Speech** to manage languages. With one language selected, a tap opens the list. Changing the selected set starts a new multilingual set in Auto.
+
+- **Single language** uses one recognizer and the speech activity file. Changing the typing layout follows an installed, selected voice when there is an unambiguous match. An unavailable match leaves the current voice in place. If you explicitly select a missing voice, tapping the mic opens setup.
+- **Auto** keeps all selected speech languages active across typing layout changes. TinyLID uses 2.4-second windows every 0.4 seconds. Two matching votes switch the single active decoder. An isolated borrowed word may stay in the surrounding script. The [word experiment](docs/WORD-PROBE-v04.md) remains outside the app.
+- Choose your speech mode before starting. While recording, the dictation controls replace the entire shortcuts row. Pause preserves the current language route and pending audio. Ending a take frees the recognizer.
 
 ## Typing and customization
 
-- Eleven bundled typing layouts selected separately from speech languages, including Persian, Arabic, QWERTY, AZERTY and QWERTZ; staggered keys, shift/caps, optional number row, symbols, emoji and repeat delete.
-- Globe switches typing language; hold Space for the in-keyboard layout chooser; hold the globe for Android's system keyboard picker. Voice-only mode includes delete, space, comma, full stop, enter and cursor arrows. Hold comma for emoji or the Persian period key for نیم‌فاصله.
-- Tools: cursor arrows, select all, cut/copy/paste and undo/redo when the current editor supports them. The clipboard is not monitored in the background.
-- System/light/dark appearance, key height and haptic feedback.
-- 38 downloadable packs contain 94 distinct language/script/dialect codes. Several packs support multiple codes. Select one language for the quickest first draft. Select multiple languages to identify and switch on sustained speech, entirely offline. TinyLID uses 2.4-second windows every 0.4 seconds; two matching votes switch the single active decoder. An isolated borrowed word may stay in the surrounding language. Indistinguishable spoken variants must be used one at a time. Never assume every listed code has a distinct detection class. Each file is verified against pinned compressed AND decompressed SHA-256 digests and sizes before use.
+- Choose from eleven [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Use the globe to cycle, hold Space to choose by name, slide on Space to move the cursor, or hold the globe for the system keyboard picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
+- Tap the grid for tools. Hold a tile and drag it over a top shortcut to pin it, or drag one shortcut over another to swap them. Screen readers have pin actions. The left arrow closes the tray. Narrow keyboards fit fewer pins.
+- **Clipboard** asks the editor to paste. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
+- **Theme** cycles system, light and dark. **One-handed** cycles left, right and full width. **Resize** adjusts key height. Tap the height value to reset. Settings also offers a number row and touch feedback.
+- The download manager covers 38 packs and 94 language, script or dialect codes. Several packs support multiple codes. Indistinguishable spoken variants must be used one at a time. Files are verified against pinned compressed and decompressed SHA-256 hashes and sizes.
 
 ## Privacy and troubleshooting
 
 - The manifest requests **microphone** and **internet**. Audio and temporary text remain in memory. There is no server speech provider, analytics, account, update installer or background audio recording. The only network feature is your explicitly requested recognizer, VAD and language detector downloads. No transcription runs on a server. Select **Manage model files** to inspect size, verify/repair or remove a file; shared required files warn before removal.
-- Protected fields disable dictation; changing editors, hiding the keyboard or cancelling stops capture. No microphone audio or transcript is logged. Enable **Advanced → Developer mode** if needed to collect **local signal measurements only**: input source/rate, duration, signal level and event count.
+- Password fields and editors requesting no personalized learning disable dictation and clipboard actions. Only a visible, listening keyboard requests that the screen stay on. Pausing clears that request. No microphone audio or transcript is logged. Enable **Advanced → Developer mode** if needed to collect **local signal measurements only**: input source/rate, duration, signal level and event count.
 - In single-language mode, very quiet audio with no streaming result may get one bounded, locally amplified second pass. True silence and utterances longer than the recovery window are not replayed. Failure messages distinguish missing input, muted input, low level, missing model, unsupported language and an editor refusing insertion.
 - If a downloaded pack gives no words, first verify **Speech languages**, test in the built-in field, check the device's global microphone access, then under **Developer mode** try **Use alternate microphone source** and repeat. Share only the diagnostic summary if needed, not private recordings.
 - This is a development build. Keep Play Protect enabled; do not override a harmful-app block. A source build or matching signature alone does not establish safety.
 
-See the [v0.4 wireframes](docs/design/speech-chip-v04.svg), [build and validation notes](docs/VALIDATION-v04.md), [sustained switching measurements](docs/VALIDATION-v03.md) and [typing layouts](docs/TYPING-LAYOUTS.md).
+See the [v0.5 design review](docs/design/compact-v05.md), [captures, timings and validation](docs/VALIDATION-v05.md), [sustained switching measurements](docs/VALIDATION-v03.md) and [typing layouts](docs/TYPING-LAYOUTS.md).
 
 ## Build and tests
 
 Linux x86_64 prerequisites: Bash, Python 3, Git, curl, unzip, zip, tar and a host C/C++ toolchain. No Android Studio required.
 
 - `scripts/setup-android.sh`: installs verified build tools privately under .deps (JDK17, SDK 34, Build Tools 34.0.0, NDK r29 and Rust 1.101.0).
-- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.4.0.apk` (version code 4). The development key stays outside Git. Updates require the matching signing certificate; do not use a development key for Play publication.
+- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.5.0.apk` (version code 5). The development key stays outside Git. Updates require the matching signing certificate; do not use a development key for Play publication.
 - `scripts/test.sh`: host typing logic, model planner, layout and catalog/manifest tests.
 - `scripts/test-routing.sh`: deterministic router checks using the same router class as the microphone. With public replay fixtures prepared, `scripts/test-routing.sh .deps/smoke` exercises changes during live drafts. `scripts/benchmark-routing.py` compares fixed and automatic recognition on hash-pinned public speech without adding audio or models to Git.
-- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See [validation](docs/VALIDATION-v02.md) for what actually ran.
-- [Design concept](docs/concept/input-v02.svg). Only the functionality described here is implemented: no swipe typing, learned predictions or Gboard feature-parity claim.
+- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See [validation](docs/VALIDATION-v05.md) for the current results.
+- `scripts/test-routing.sh --pause .deps/smoke` compares paused and uninterrupted routes on four public clips. `scripts/test-views.sh` exercises the real IME views and host JNI using Robolectric. See the [validation steps](docs/VALIDATION-v05.md) for prerequisites and limits.
 
 TinyASR [pinned source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) is Apache-2.0; its license is bundled. Downloadable models are not redistributed in the APK. [Model card](https://huggingface.co/TelegramMessenger/TinyASR) · [Silero VAD](https://github.com/snakers4/silero-vad).
