@@ -1699,4 +1699,155 @@ public class ViewsTest {
             verifyRows(language.equals("fa"),0,1280,74);
         }
     }
+
+    // Two thumbs on distinct cells, possibly in different rows. Release in press order.
+    private void overlap(float x0,float y0,float x1,float y1){
+        long start=SystemClock.uptimeMillis();
+        MotionEvent.PointerProperties[] fingers=new MotionEvent.PointerProperties[2];
+        MotionEvent.PointerCoords[] points=new MotionEvent.PointerCoords[2];
+        for(int i=0;i<2;i++){
+            fingers[i]=new MotionEvent.PointerProperties();
+            fingers[i].id=i;fingers[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+            points[i]=new MotionEvent.PointerCoords();
+            points[i].x=i==0?x0:x1;
+            points[i].y=i==0?y0:y1;
+            points[i].pressure=1;points[i].size=1;
+        }
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP}){
+            int count=action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_UP?1:2;
+            if(action==MotionEvent.ACTION_UP){
+                fingers[0]=fingers[1];points[0]=points[1];
+            }
+            MotionEvent event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,count,
+                    fingers,points,0,0,1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0);
+            try{assertTrue(view.dispatchTouchEvent(event));}finally{event.recycle();}
+        }
+    }
+    @Test public void rapidLetterTouches(){
+        letters("en",360,false,0,48);
+        int home=240,lower=336;
+        View a=line(1).getChildAt(0);
+        // Thumb overlap across the A/S divider and across Shift/A.
+        overlap(110,home,114,home);
+        overlap(20,lower,76,home);
+        assertSame(a,line(1).getChildAt(0));
+        assertEquals("a",((TextView)a).getText().toString());
+        for(int i=0;i<6;i++){
+            pressAt(111,home);pressAt(112,home);
+            pressAt(607,home);pressAt(608,home);
+            pressAt(4,home);pressAt(715,home);
+        }
+        // No looper drain between letters, including a double tap on A.
+        pressAt(76,home);
+        assertTrue(rootEvent(MotionEvent.ACTION_DOWN,76,home));
+        idle(10);
+        assertTrue(a.isPressed());
+        assertTrue(rootEvent(MotionEvent.ACTION_UP,76,home));
+        idle(100);
+        String expected="asA"+"asklal".repeat(6)+"aa";
+        assertEquals("existing"+expected,field.toString());
+        assertEquals(expected.length(),commits);
+        assertEquals(0,sends);
+        // Accessibility activation uses the same case and text actions.
+        assertTrue(button("Shift").performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));
+        assertEquals("A",((TextView)a).getText().toString());
+        assertTrue(a.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));
+        assertEquals("existing"+expected+"A",field.toString());
+        assertEquals(expected.length()+1,commits);
+    }
+    @Test public void driftCancelHoldAndDelete()throws Exception{
+        letters("en",360,true,0,48);
+        int home=240,lower=336;
+        // Crossing a divider by less than slop retains the original target.
+        rootEvent(MotionEvent.ACTION_DOWN,111,home);
+        rootEvent(MotionEvent.ACTION_MOVE,113,home+1);
+        rootEvent(MotionEvent.ACTION_UP,113,home+1);
+        rootEvent(MotionEvent.ACTION_DOWN,70,home);
+        rootEvent(MotionEvent.ACTION_MOVE,270,home);
+        rootEvent(MotionEvent.ACTION_UP,270,home);
+        rootEvent(MotionEvent.ACTION_DOWN,70,home);
+        rootEvent(MotionEvent.ACTION_UP,270,home);
+        rootEvent(MotionEvent.ACTION_DOWN,1,home);
+        rootEvent(MotionEvent.ACTION_CANCEL,1,home);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        assertEquals("existinga",field.toString());
+        assertEquals(1,commits);
+        assertNotNull(button("q"));
+
+        rootEvent(MotionEvent.ACTION_DOWN,2,144);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        rootEvent(MotionEvent.ACTION_UP,2,144);
+        assertEquals("existinga1",field.toString());
+        rootEvent(MotionEvent.ACTION_DOWN,2,home);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        rootEvent(MotionEvent.ACTION_UP,2,home);
+        shot("hold-a");
+        tap("á");
+        idle(40);layout();
+        assertEquals("existinga1á",field.toString());
+        assertEquals(3,commits);
+        pressAt(719,lower);
+        assertEquals("existinga1",field.toString());
+        rootEvent(MotionEvent.ACTION_DOWN,719,lower);
+        idle(80);
+        rootEvent(MotionEvent.ACTION_CANCEL,719,lower);
+        idle(500);
+        assertEquals("existinga1",field.toString());
+        rootEvent(MotionEvent.ACTION_DOWN,719,lower);
+        idle(435);
+        assertEquals("existinga",field.toString());
+        idle(70);
+        String afterRepeat=field.toString();
+        assertEquals("existing",afterRepeat);
+        rootEvent(MotionEvent.ACTION_UP,719,lower);
+        idle(300);
+        assertEquals(afterRepeat,field.toString());
+        rootEvent(MotionEvent.ACTION_DOWN,719,lower);
+        ime.onWindowHidden();
+        idle(500);
+        rootEvent(MotionEvent.ACTION_UP,719,lower);
+        assertEquals(afterRepeat,field.toString());
+        assertEquals(0,picker.requests);
+        assertEquals(0,sends);
+    }
+    @Test public void rootSpaceGestures(){
+        letters("en",360,false,0,48);
+        pressAt(340,432);
+        idle(80);
+        assertEquals("existing ",field.toString());
+        rootEvent(MotionEvent.ACTION_DOWN,340,432);
+        rootEvent(MotionEvent.ACTION_MOVE,400,432);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        rootEvent(MotionEvent.ACTION_UP,400,432);
+        assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT,cursor);
+        assertEquals(0,picker.requests);
+        rootEvent(MotionEvent.ACTION_DOWN,340,432);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        rootEvent(MotionEvent.ACTION_UP,340,432);
+        idle(80);
+        assertEquals(1,picker.requests);
+        assertEquals("existing ",field.toString());
+        assertEquals(1,commits);
+    }
+    @Test public void persianDirectAndHeldLetters(){
+        letters("fa",360,true,0,48);
+        assertNull(find(view,"Shift"));
+        pressAt(552,336);pressAt(618,336);
+        assertEquals("existingچژ",field.toString());
+        for(String[] pair:new String[][]{{"ج","چ"},{"ز","ژ"},{"ی","ئ"},{"ا","Hamza above"}}){
+            assertTrue(button(pair[0]).performLongClick());
+            tap(pair[1]);
+        }
+        tap("Comma");
+        assertTrue(button("Period").performLongClick());
+        tap("Period");
+        tap("Numbers and symbols");tap("Switch symbol page");tap("؟");
+        assertEquals("existingچژچژئ\u0654،\u200c.؟",field.toString());
+        assertEquals(10,commits);
+        assertEquals(0,sends);
+        assertEquals(0,picker.requests);
+    }
 }
