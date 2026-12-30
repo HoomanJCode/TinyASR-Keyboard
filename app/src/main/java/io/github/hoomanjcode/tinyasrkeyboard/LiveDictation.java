@@ -60,7 +60,7 @@ final class LiveDictation {
     private void capture(){
         AudioRecord audio=null;short[] raw=null;short[] acc=new short[1600];int used=0;
         try{
-            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+            try{Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);}catch(SecurityException ignored){}
             if(stopped||cancelled)return;
             audio=open();AudioPipeline converter=new AudioPipeline(captureRate);raw=new short[Math.max(1600,captureRate/10)];
             long lastData=SystemClock.elapsedRealtime(),lastMeter=0;
@@ -71,8 +71,7 @@ final class LiveDictation {
                 if(n==0){if(now-lastData>3000)throw new IOException("Microphone opened but delivered no samples.");SystemClock.sleep(10);continue;}
                 lastData=now;meter.add(raw,n);
                 if(now-lastMeter>=250){
-                    AudioRecordingConfiguration config=audio.getActiveRecordingConfiguration();
-                    if(config!=null&&config.isClientSilenced())silenced=true;
+                    try{AudioRecordingConfiguration config=audio.getActiveRecordingConfiguration();if(config!=null&&config.isClientSilenced())silenced=true;}catch(RuntimeException ignored){/* optional diagnostics */}
                     listener.level(captureRate,meter.recentDb);lastMeter=now;
                 }
                 short[] mono=converter.convert(raw,n);
@@ -98,6 +97,7 @@ final class LiveDictation {
     static String message(Throwable t){String s=t.getMessage();return s==null?t.getClass().getSimpleName():s;}
     void run(){
         StreamingText transcript=new StreamingText(language);
+        QuietRetry recovery=new QuietRetry();int recoveryGain=0;
         String error=null,finalText="";short[] batch=new short[1600];int fill=0;Thread reader=null;
         try{
             if(cancelled)return;
@@ -115,6 +115,7 @@ final class LiveDictation {
                     short[] block=queue.poll(45,TimeUnit.MILLISECONDS);
                     if(block==null){if(captureEnded&&queue.isEmpty())break;continue;}
                     try{
+                        recovery.add(block,block.length);
                         for(int i=0;i<block.length;){
                             int n=Math.min(batch.length-fill,block.length-i);
                             System.arraycopy(block,i,batch,fill,n);fill+=n;i+=n;
@@ -126,16 +127,23 @@ final class LiveDictation {
                 if(captureError!=null)throw new IOException(captureError);
                 if(fill>0){apply(transcript,owned.push(batch,fill));deliveredSamples+=fill;}
                 apply(transcript,owned.finish());finalText=transcript.finalText();
+                if(finalText.isEmpty()&&!silenced&&!cancelled&&(recoveryGain=recovery.gain())>0){
+                    owned.close(); // keep at most one loaded model; the fallback is local and rare
+                    short[] retry=recovery.amplified(recoveryGain);
+                    try{synchronized(ModelStore.LOCK){
+                        if(!cancelled)finalText=transcript.fileText(NativeSpeech.decode(models.path(selected).toString(),models.path(models.vad).toString(),language,retry));
+                    }}finally{Arrays.fill(retry,(short)0);}
+                }
                 if(finalText.isEmpty())error=meter.emptyMessage(language,silenced,captureRate);
             }
         }catch(Exception|LinkageError ex){error=message(ex);}
         finally{
-            stopped=true;
+            stopped=true;recovery.close();
             if(reader!=null){try{reader.join(1000);}catch(InterruptedException ex){Thread.currentThread().interrupt();}}
             short[] block;while((block=queue.poll())!=null)Arrays.fill(block,(short)0);Arrays.fill(batch,(short)0);
             String diag=String.format(Locale.ROOT,"%s • %s • %d Hz • %.1fs • RMS %.0f dBFS • peak %d • %d updates%s",
                 language,sourceId==MediaRecorder.AudioSource.VOICE_RECOGNITION?"speech input":"mic",captureRate,
-                deliveredSamples/16000.0,meter.averageDb(),meter.peak,transcript.revision(),silenced?" • Android muted":"");
+                deliveredSamples/16000.0,meter.averageDb(),meter.peak,transcript.revision(),silenced?" • Android muted":recoveryGain>0?" • quiet retry ×"+recoveryGain:"");
             if(!cancelled && error==null && finalText.isEmpty() && deliveredSamples==0)error="Stopped before the microphone was ready. Wait for Listening, then speak.";
             listener.done(finalText,error,diag);
         }

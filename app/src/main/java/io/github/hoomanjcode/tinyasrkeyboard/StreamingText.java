@@ -41,6 +41,7 @@ final class StreamingText {
             }
         }
     }
+    String fileText(byte[] json)throws JSONException{JSONArray pieces=new JSONArray(new String(json,StandardCharsets.UTF_8));String out="";for(int i=0;i<pieces.length();i++)out=words(out,pieces.getJSONArray(i));return out.trim();}
     String preview(){return draft;}
     String finalText(){return stable.trim();}
     int revision(){return revision;}

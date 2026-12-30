@@ -137,9 +137,9 @@ public final class KeyboardService extends InputMethodService {
         if(pad)glyph(bar,"settings","Settings",1.3f,40,board(),fg(),20,this::settings);
         else microphone=glyph(bar,live==null?"mic":"stop",live==null?"Start offline dictation":"Finish dictation",1.3f,40,live==null?mod():primary(),live==null?fg():onPrimary(),21,this::mic);
         if(pad){
-            LinearLayout center=row();pad(center,2);
-            microphone=glyph(center,live==null?"mic":"stop",live==null?"Start offline dictation":"Finish dictation",1.8f,80,primary(),onPrimary(),36,this::mic);
-            pad(center,2);LinearLayout foot=row();
+            LinearLayout center=row();center.setGravity(Gravity.CENTER);
+            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,live==null?"Start offline dictation":"Finish dictation",primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;
+            LinearLayout foot=row();
             key(foot,"🌐","Choose system keyboard",1,38,board(),16,this::picker);
             key(foot,live==null?"Tap to dictate":live.stopping()?"Finishing…":"Tap to finish","Dictation control",3,38,board(),15,this::mic);
             key(foot,"Language","Choose voice language",1.3f,38,board(),12,this::settings);
@@ -154,10 +154,10 @@ public final class KeyboardService extends InputMethodService {
             for(int i=0;i<letters.length;i++){
                 LinearLayout r=row();
                 if(i==1&&mode==0)pad(r,.5f);
-                if(i==2&&mode==0)glyph(r,caps?"caps":"shift","Shift",1.3f,h,mod(),fg(),23,this::shift);
+                if(i==2&&mode==0)glyph(r,caps?"caps":"shift","Shift",1.5f,h,mod(),fg(),23,this::shift);
                 for(String raw:letters[i]){String s=KeyboardLogic.key(raw,shift,fa,mode);key(r,s,s,1,h,normal(),mode==0?21:18,()->text(s));}
                 if(i==1&&mode==0)pad(r,.5f);
-                if(i==2){View del=glyph(r,"back","Delete",1.3f,h,mod(),fg(),21,this::erase);repeat(del);}
+                if(i==2){View del=glyph(r,"back","Delete",1.5f,h,mod(),fg(),21,this::erase);repeat(del);}
             }
             LinearLayout bot=row();
             key(bot,mode==0?"?123":mode==1?"=\\<":"ABC","Symbols and letters",1.4f,h,mod(),14,()->{cancel(false,true);mode=mode==0?1:mode==1?2:0;render();});

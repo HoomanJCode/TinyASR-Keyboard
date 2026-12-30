@@ -6,6 +6,7 @@ import java.io.IOException;
 final class NativeSpeech implements AutoCloseable {
     static { System.loadLibrary("tinyasr_keyboard"); }
     static native int version();
+    static native byte[] decode(String model,String vad,String language,short[] pcm) throws IOException;
     private static native long liveOpen(String model, String vad, String lang) throws IOException;
     private static native byte[] livePush(long handle, short[] samples, int count) throws IOException;
     private static native byte[] liveFinish(long handle) throws IOException;

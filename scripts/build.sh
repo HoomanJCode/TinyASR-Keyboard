@@ -16,12 +16,13 @@ for pair in 'aarch64-linux-android arm64-v8a' 'x86_64-linux-android x86_64'; do
 done
 "$bt/aapt2" compile --dir app/src/main/res -o build/resources.zip
 "$bt/aapt2" link -I "$sdk/platforms/android-34/android.jar" --manifest app/src/main/AndroidManifest.xml --java build -A app/src/main/assets -o build/unsigned.apk build/resources.zip
+find build/classes -type f -name '*.class' -delete
 find app/src/main/java build/io -name '*.java' -print > build/java-sources.txt
 javac --release 11 -cp "$sdk/platforms/android-34/android.jar" -d build/classes @build/java-sources.txt
 jar cf build/classes.jar -C build/classes .
 "$bt/d8" --lib "$sdk/platforms/android-34/android.jar" --min-api 29 --output build/dex build/classes.jar
 cp build/dex/classes.dex build/package/classes.dex
-(cd build/package; zip -q -r ../unsigned.apk classes.dex lib)
+(cd build/package; zip -q ../unsigned.apk classes.dex lib/arm64-v8a/libtinyasr_keyboard.so lib/x86_64/libtinyasr_keyboard.so)
 "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
