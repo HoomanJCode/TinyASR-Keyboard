@@ -21,7 +21,7 @@ public final class KeyboardService extends InputMethodService {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private ModelStore store;
     private LinearLayout surface;
-    private boolean editing,resizing;
+    private boolean editing,resizing,theming;
     private int pinCount;
     private SpeechMode speech;
     private EditorDraft draft;
@@ -400,7 +400,7 @@ public final class KeyboardService extends InputMethodService {
         }
     }
     private void closePanels(){
-        tools=chooseLayout=editing=resizing=false;
+        tools=chooseLayout=editing=resizing=theming=false;
         altLetters="";
         mode=0;
     }
@@ -418,10 +418,7 @@ public final class KeyboardService extends InputMethodService {
             case VOICE:store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();break;
             case LANGUAGE:changeLayout();return;
             case RESIZE:resizing=true;break;
-            case THEME:
-                int theme=(store.prefs.getInt("theme",0)+1)%3;
-                store.prefs.edit().putInt("theme",theme).apply();
-                message(new String[]{"System theme","Light theme","Dark theme"}[theme]);break;
+            case THEME:theming=true;break;
             case HAND:
                 int side=(store.prefs.getInt("hand",0)+1)%3;
                 store.prefs.edit().putInt("hand",side).apply();break;
@@ -434,7 +431,12 @@ public final class KeyboardService extends InputMethodService {
         view.setAutoSizeTextTypeUniformWithConfiguration(min,Math.max(min+1,max),1,android.util.TypedValue.COMPLEX_UNIT_PX);
     }
     private void plate(View v,int color,int radius,int x,int y){
-        Drawable d=new InsetDrawable(shape(color,radius),dp(x),dp(y),dp(x),dp(y));
+        plate(v,color,radius,x,y,false);
+    }
+    private void plate(View v,int color,int radius,int x,int y,boolean outline){
+        GradientDrawable face=shape(outline&&color==board()?normal():color,outline?9:radius);
+        if(outline)face.setStroke(dp(1),dark()?(color==primary()?0xff61748a:0xffa0b4cb):0xff586e84);
+        Drawable d=new InsetDrawable(face,dp(x),dp(y),dp(x),dp(y));
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark()?0x44ffffff:0x23000000),d,null));
     }
     private View icon(LinearLayout bar,String glyph,String label,int color,Runnable fn){
@@ -447,7 +449,7 @@ public final class KeyboardService extends InputMethodService {
     private void toolbar(int width){
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
-        boolean back=tools||chooseLayout||editing||resizing||!altLetters.isEmpty()||mode==3;
+        boolean back=tools||chooseLayout||editing||resizing||theming||!altLetters.isEmpty()||mode==3;
         icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
             closePanels();
             tools=!back;
@@ -535,12 +537,12 @@ public final class KeyboardService extends InputMethodService {
         v.setOnClickListener(x->{if(!x.isAttachedToWindow()||!x.isEnabled()||live!=null)return;if(store==null||store.prefs.getBoolean("haptic",true))x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fn.run();});
     }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
-        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,22,fn);plate(v,color,22,2,5);add(r,v,weight,h,0);return v;
+        Glyph v=new Glyph(this,icon,ink,size);action(v,desc,color,22,fn);plate(v,color,22,2,5,borders());add(r,v,weight,h,0);return v;
     }
     private TextView key(LinearLayout r,String txt,String desc,float w,int h,int color,float size,Runnable fn){
         TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setMaxLines(1);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         fit(v,9,size);
-        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,22,fn);plate(v,color,22,2,5);add(r,v,w,h,0);return v;
+        v.setTextColor(fg());v.setText(txt);v.setIncludeFontPadding(false);action(v,desc,color,22,fn);plate(v,color,22,2,5,borders());add(r,v,w,h,0);return v;
     }
     private void tool(LinearLayout row,String name,String description,int height,int color,boolean enabled,Runnable fn){
         TextView cell=new TextView(this);
@@ -580,6 +582,23 @@ public final class KeyboardService extends InputMethodService {
         closePanels();
         if(voiceOnly())store.prefs.edit().putBoolean("voiceOnly",false).apply();
         render();
+    }
+    private boolean borders(){return store!=null&&store.prefs.getBoolean("keyBorders",false);}
+    private void themePanel(){
+        LinearLayout options=row();
+        String[] names={"System","Light","Dark"};
+        for(int i=0;i<names.length;i++){
+            int value=i;
+            tool(options,names[i],names[i]+" theme",48,store.prefs.getInt("theme",0)==i?primary():normal(),
+                    true,()->{store.prefs.edit().putInt("theme",value).apply();render();});
+        }
+        LinearLayout controls=row();
+        String label="Key borders · "+(borders()?"On":"Off");
+        tool(controls,label,label,48,borders()?primary():normal(),true,()->{
+            store.prefs.edit().putBoolean("keyBorders",!borders()).apply();
+            render();
+        });
+        tool(controls,"Done","Finish theme",48,mod(),true,()->{theming=false;render();});
     }
     private void resizePanel(int h){
         LinearLayout size=row();
@@ -728,6 +747,7 @@ public final class KeyboardService extends InputMethodService {
         }else if(tools)expandedTools(panelH);
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
+        else if(theming)themePanel();
         else if(voiceOnly()&&mode!=3)voiceKeys();
         else typingRows(h,numbers);
         if(live!=null)freezeKeys();

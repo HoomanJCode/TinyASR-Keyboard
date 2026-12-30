@@ -349,7 +349,7 @@ public class ViewsTest {
         tap("Open tools");tap("One-handed");assertTrue(view.getPaddingRight()>view.getPaddingLeft());
         tap("Open tools");tap("One-handed");assertTrue(view.getPaddingRight()<view.getPaddingLeft());
         tap("Open tools");tap("One-handed");assertEquals(view.getPaddingRight(),view.getPaddingLeft());
-        tap("Change keyboard theme");assertEquals(1,store.prefs.getInt("theme",0));
+        tap("Change keyboard theme");tap("Light theme");tap("Finish theme");assertEquals(1,store.prefs.getInt("theme",0));
         tap("Speech,");assertEquals("en",store.speechMode().id);
         tap("Speech,");assertEquals("fa",store.speechMode().id);
         tap("Speech,");assertTrue(store.speechMode().automatic());
@@ -477,6 +477,7 @@ public class ViewsTest {
     }
     @Test public void dictation()throws Exception{
         editor(false);
+        store.prefs.edit().putBoolean("keyBorders",true).apply();
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
         Clip clip=source("jfk.pcm");
@@ -555,6 +556,7 @@ public class ViewsTest {
     @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
     public void rtl()throws Exception{
         width=393;editor(true);
+        store.prefs.edit().putBoolean("keyBorders",true).apply();
         store.prefs.edit().putString("typingActive","fa").putInt("theme",1).apply();
         store.setMode(new SpeechMode(store.speech(),"fa"));
         start();
@@ -724,5 +726,28 @@ public class ViewsTest {
         assertEquals(1,commits);assertEquals(0,sends);
         String value=field.toString();
         assertTrue(value,value.startsWith("existing ")&&value.contains("framework")&&value.matches(".*[آ-ی].*"));
+    }
+    @Test public void keyBorders()throws Exception{
+        Switch borders=setting("Key borders");
+        assertFalse(borders.isChecked());
+        borders.performClick();
+        assertTrue(setting("Key borders").isChecked());
+        for(int theme:new int[]{1,2}){
+            for(String language:new String[]{"en","fa"}){
+                store.prefs.edit().putInt("theme",theme).putString("typingActive",language).apply();
+                start();
+                String suffix=language+(theme==1?"-light":"-dark");
+                shot("borders-"+suffix);
+                assertEquals(488,view.getHeight());
+                tap("Open tools");tap("Voice only");
+                shot("voice-borders-"+suffix);
+                assertEquals(200,view.getHeight());
+                tap("Show typing keyboard");
+            }
+        }
+        tap("Open tools");tap("Change keyboard theme");tap("Key borders · On");
+        tap("Finish theme");
+        assertFalse(setting("Key borders").isChecked());
+        shot("plain-fa-dark");
     }
 }
