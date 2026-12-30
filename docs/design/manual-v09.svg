@@ -1,0 +1,377 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1176" height="866" viewBox="0 0 1176 866">
+<title>TinyASR · manual keyboard and settings · 360 dp placement study</title>
+<rect width="1176" height="866" fill="#d9dfe8"/>
+<g font-family="DejaVu Sans,sans-serif">
+<text x="24" y="31" text-anchor="start" font-size="17" fill="#203041" font-weight="700">TinyASR   /   09     •     Manual typing and preferences</text>
+<text x="24" y="68" text-anchor="start" font-size="13" fill="#203041" font-weight="700">Keyboard   /   360 dp</text>
+<text x="408" y="68" text-anchor="start" font-size="13" fill="#203041" font-weight="700">Settings   /   Home</text>
+<text x="792" y="68" text-anchor="start" font-size="13" fill="#203041" font-weight="700">Theme   /   Key borders</text>
+<g transform="translate(24 82)">
+<rect x="0" y="0" width="360" height="244" rx="0" fill="#232832" stroke="none"/>
+<rect x="10" y="7" width="34" height="34" rx="17" fill="#a8d5ff" stroke="none"/>
+<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" transform="translate(17 14) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 9h.1m6 0h.1M8 14q4 5 8 0" transform="translate(65 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(113 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(161 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" transform="translate(209 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="244" y="12" width="64" height="24" rx="12" fill="#414f65" stroke="none"/>
+<text x="276" y="27" text-anchor="middle" font-size="9" fill="#edf2fa" font-weight="700">EN+FA Auto</text>
+<rect x="316" y="7" width="34" height="34" rx="17" fill="#353d4a" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(323 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="5" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="20.7" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">q</text>
+<text x="32.4" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">1</text>
+<rect x="40.4" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="56.1" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">w</text>
+<text x="67.8" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">2</text>
+<rect x="75.8" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="91.5" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">e</text>
+<text x="103.2" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">3</text>
+<rect x="111.2" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="126.9" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">r</text>
+<text x="138.6" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">4</text>
+<rect x="146.6" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="162.3" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">t</text>
+<text x="174.0" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">5</text>
+<rect x="182.0" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="197.7" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">y</text>
+<text x="209.4" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">6</text>
+<rect x="217.4" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="233.1" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">u</text>
+<text x="244.8" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">7</text>
+<rect x="252.8" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="268.5" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">i</text>
+<text x="280.2" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">8</text>
+<rect x="288.2" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="303.9" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">o</text>
+<text x="315.6" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">9</text>
+<rect x="323.6" y="51" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="339.3" y="82" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">p</text>
+<text x="351.0" y="61" text-anchor="end" font-size="10" fill="#bec9d9" font-weight="400">0</text>
+<rect x="22.7" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="38.4" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">a</text>
+<rect x="58.1" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="73.8" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">s</text>
+<rect x="93.5" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="109.2" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">d</text>
+<rect x="128.9" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="144.6" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">f</text>
+<rect x="164.3" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="180.0" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">g</text>
+<rect x="199.7" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="215.4" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">h</text>
+<rect x="235.1" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="250.8" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">j</text>
+<rect x="270.5" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="286.2" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">k</text>
+<rect x="305.9" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="321.6" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">l</text>
+<rect x="5" y="147" width="53.9" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M2 12l10-9 10 9h-5v8H7v-8z" transform="translate(21.932692307692307 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="62.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="77.9" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">z</text>
+<rect x="96.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="111.9" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">x</text>
+<rect x="130.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="146.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">c</text>
+<rect x="165.0" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="180.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">v</text>
+<rect x="199.0" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="214.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">b</text>
+<rect x="233.1" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="248.1" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">n</text>
+<rect x="267.1" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="282.1" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">m</text>
+<rect x="301.1" y="147" width="53.9" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(318.06730769230774 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="5" y="195" width="49.1" height="42" rx="10" fill="#485364" stroke="none"/>
+<text x="29.549999999999997" y="221" text-anchor="middle" font-size="13" fill="#edf2fa" font-weight="400">?123</text>
+<rect x="58.1" y="195" width="27.9" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="72.03" y="221" text-anchor="middle" font-size="18" fill="#edf2fa" font-weight="400">,</text>
+<rect x="90.0" y="195" width="31.4" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m5 0a4 9 0 1 0 8 0a4 9 0 1 0-8 0M3 12h18" transform="translate(95.66 206) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="125.4" y="195" width="96.5" height="42" rx="21" fill="#485364" stroke="none"/>
+<text x="173.628" y="221" text-anchor="middle" font-size="13" fill="#edf2fa" font-weight="400">English</text>
+<rect x="225.9" y="195" width="44.1" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M4 10v4m4-8v12m4-16v20m4-16v12m4-8v4" transform="translate(237.96799999999996 206) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="274.0" y="195" width="27.9" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="287.96999999999997" y="221" text-anchor="middle" font-size="18" fill="#edf2fa" font-weight="400">.</text>
+<rect x="305.9" y="195" width="49.1" height="42" rx="16" fill="#a8d5ff" stroke="none"/>
+<path d="M20 5v9H5l5-5M5 14l5 5" transform="translate(320.45 206) scale(.8333)" fill="none" stroke="#163348" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(24 350)">
+<rect x="0" y="0" width="360" height="244" rx="0" fill="#e8eef5" stroke="none"/>
+<rect x="10" y="7" width="34" height="34" rx="17" fill="#a8d5ff" stroke="none"/>
+<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" transform="translate(17 14) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 9h.1m6 0h.1M8 14q4 5 8 0" transform="translate(65 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(113 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(161 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" transform="translate(209 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="244" y="12" width="64" height="24" rx="12" fill="#d2dfed" stroke="none"/>
+<text x="276" y="27" text-anchor="middle" font-size="9" fill="#21313e" font-weight="700">EN+FA Auto</text>
+<rect x="316" y="7" width="34" height="34" rx="17" fill="#ffffff" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(323 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="17.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ض</text>
+<text x="26.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۱</text>
+<rect x="34.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="47.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ص</text>
+<text x="56.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۲</text>
+<rect x="64.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="76.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ث</text>
+<text x="85.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۳</text>
+<rect x="93.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="106.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ق</text>
+<text x="115.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۴</text>
+<rect x="123.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="135.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ف</text>
+<text x="144.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۵</text>
+<rect x="152.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="165.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">غ</text>
+<text x="174.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۶</text>
+<rect x="182.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="194.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ع</text>
+<text x="203.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۷</text>
+<rect x="211.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="224.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ه</text>
+<text x="233.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۸</text>
+<rect x="241.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="253.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">خ</text>
+<text x="262.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۹</text>
+<rect x="270.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="283.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ح</text>
+<text x="292.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۰</text>
+<rect x="300.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="312.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ج</text>
+<rect x="329.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="342.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">چ</text>
+<rect x="19.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="32.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ش</text>
+<rect x="49.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="62.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">س</text>
+<rect x="78.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="91.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ی</text>
+<rect x="108.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="121.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ب</text>
+<rect x="137.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="150.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ل</text>
+<rect x="167.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="180.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ا</text>
+<rect x="196.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="209.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ت</text>
+<rect x="226.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="239.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ن</text>
+<rect x="255.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="268.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">م</text>
+<rect x="285.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="298.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ک</text>
+<rect x="314.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="327.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">گ</text>
+<rect x="5" y="147" width="44.5" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<text x="27.3" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">◌ٔ</text>
+<rect x="53.5" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="65.8" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ظ</text>
+<rect x="82.1" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="94.4" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ط</text>
+<rect x="110.6" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="122.9" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ز</text>
+<rect x="139.2" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="151.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ر</text>
+<rect x="167.7" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="180.0" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ذ</text>
+<rect x="196.3" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="208.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">د</text>
+<rect x="224.8" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="237.1" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">پ</text>
+<rect x="253.4" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="265.6" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">و</text>
+<rect x="281.9" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="294.2" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ژ</text>
+<rect x="310.5" y="147" width="44.5" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(322.733870967742 158) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="5" y="195" width="49.1" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<text x="29.549999999999997" y="221" text-anchor="middle" font-size="13" fill="#21313e" font-weight="400">?123</text>
+<rect x="58.1" y="195" width="27.9" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="72.03" y="221" text-anchor="middle" font-size="18" fill="#21313e" font-weight="400">،</text>
+<rect x="90.0" y="195" width="31.4" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m5 0a4 9 0 1 0 8 0a4 9 0 1 0-8 0M3 12h18" transform="translate(95.66 206) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="125.4" y="195" width="96.5" height="42" rx="21" fill="#d2dfed" stroke="#586e84"/>
+<text x="173.628" y="221" text-anchor="middle" font-size="13" fill="#21313e" font-weight="400">فارسی</text>
+<rect x="225.9" y="195" width="44.1" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<path d="M4 10v4m4-8v12m4-16v20m4-16v12m4-8v4" transform="translate(237.96799999999996 206) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="274.0" y="195" width="27.9" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="287.96999999999997" y="221" text-anchor="middle" font-size="18" fill="#21313e" font-weight="400">.</text>
+<rect x="305.9" y="195" width="49.1" height="42" rx="16" fill="#b4d8fa" stroke="#586e84"/>
+<path d="M20 5v9H5l5-5M5 14l5 5" transform="translate(320.45 206) scale(.8333)" fill="none" stroke="#163348" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(24 618)">
+<rect x="0" y="0" width="360" height="224" rx="0" fill="#e8eef5" stroke="none"/>
+<rect x="10" y="7" width="34" height="34" rx="17" fill="#a8d5ff" stroke="none"/>
+<path d="M20 12H4l6-6m-6 6 6 6" transform="translate(17 14) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 9h.1m6 0h.1M8 14q4 5 8 0" transform="translate(65 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(113 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(161 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" transform="translate(209 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="244" y="12" width="64" height="24" rx="12" fill="#d2dfed" stroke="none"/>
+<text x="276" y="27" text-anchor="middle" font-size="9" fill="#21313e" font-weight="700">EN+FA Auto</text>
+<rect x="316" y="7" width="34" height="34" rx="17" fill="#ffffff" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(323 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="6" y="54" width="348" height="65" rx="18" fill="white" stroke="none"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(21 76) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="80" text-anchor="start" font-size="15" fill="#203041" font-weight="700">Paste</text>
+<text x="54" y="100" text-anchor="start" font-size="12" fill="#203041" font-weight="400">Handled by the current app</text>
+<path d="M9 6l6 6-6 6" transform="translate(318 76) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="6" y="129" width="112" height="63" rx="15" fill="white" stroke="none"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(52 140) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="178" text-anchor="middle" font-size="12" fill="#203041" font-weight="400">Copy</text>
+<rect x="122" y="129" width="112" height="63" rx="15" fill="white" stroke="none"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(168 140) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="178" y="178" text-anchor="middle" font-size="12" fill="#203041" font-weight="400">Cut</text>
+<rect x="238" y="129" width="112" height="63" rx="15" fill="white" stroke="none"/>
+<path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" transform="translate(284 140) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="294" y="178" text-anchor="middle" font-size="12" fill="#203041" font-weight="400">Privacy</text>
+<text x="180" y="213" text-anchor="middle" font-size="12" fill="#203041" font-weight="400">No clipboard history</text>
+</g>
+<g transform="translate(408 82)">
+<rect x="0" y="0" width="360" height="760" rx="22" fill="#1b1e24" stroke="none"/>
+<rect x="18" y="23" width="44" height="44" rx="15" fill="#a8d5ff" stroke="none"/>
+<path d="M4 10v4m4-8v12m4-16v20m4-16v12m4-8v4" transform="translate(30 35) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="75" y="41" text-anchor="start" font-size="21" fill="#eff2f8" font-weight="700">TinyASR Keyboard</text>
+<text x="75" y="61" text-anchor="start" font-size="13" fill="#b9c2d0" font-weight="400">Offline voice typing</text>
+<text x="24" y="98" text-anchor="start" font-size="13" fill="#a8d5ff" font-weight="700">Speech</text>
+<rect x="16" y="110" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="143" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(33 132) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="138" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Voice typing</text>
+<text x="68" y="156" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Live typing and Termux</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 132) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="177" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="177" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m5 0a4 9 0 1 0 8 0a4 9 0 1 0-8 0M3 12h18" transform="translate(33 199) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="205" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Languages</text>
+<text x="68" y="223" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Speech, layouts and model files</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 199) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24" y="282" text-anchor="start" font-size="13" fill="#a8d5ff" font-weight="700">Keyboard</text>
+<rect x="16" y="294" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="327" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z" transform="translate(33 316) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="322" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Preferences</text>
+<text x="68" y="340" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Height, numbers and feedback</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 316) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="361" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="361" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<rect x="16" y="394" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 3v18" transform="translate(33 383) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="389" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Theme</text>
+<text x="68" y="407" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Appearance and key borders</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 383) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="428" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="428" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(33 450) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="456" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Clipboard</text>
+<text x="68" y="474" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Paste and selection controls</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 450) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24" y="531" text-anchor="start" font-size="13" fill="#a8d5ff" font-weight="700">Support</text>
+<rect x="16" y="543" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="576" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" transform="translate(33 565) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="571" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Keyboard setup</text>
+<text x="68" y="589" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Enable, select and try</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 565) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="610" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="610" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<rect x="16" y="643" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" transform="translate(33 632) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="638" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">Privacy</text>
+<text x="68" y="656" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Data and permissions</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 632) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="677" width="328" height="65" rx="20" fill="#2b3038" stroke="none"/>
+<rect x="16" y="677" width="328" height="32" rx="5" fill="#2b3038" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7h.1M12 11v6" transform="translate(33 699) scale(.8333)" fill="none" stroke="#a8d5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="68" y="705" text-anchor="start" font-size="16" fill="#f4f6fc" font-weight="400">About</text>
+<text x="68" y="723" text-anchor="start" font-size="12" fill="#bdc5d3" font-weight="400">Version and developer options</text>
+<path d="M9 6l6 6-6 6" transform="translate(310 699) scale(.8333)" fill="none" stroke="#bdc5d3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(792 82)">
+<rect x="0" y="0" width="360" height="464" rx="22" fill="#eef2f7" stroke="none"/>
+<path d="M20 12H4l6-6m-6 6 6 6" transform="translate(19 28) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="46" text-anchor="start" font-size="23" fill="#203041" font-weight="400">Theme</text>
+<rect x="16" y="86" width="328" height="94" rx="20" fill="#dae4ee" stroke="none"/>
+<rect x="30" y="106" width="55" height="54" rx="10" fill="#fff" stroke="#586e84"/>
+<text x="57" y="141" text-anchor="middle" font-size="21" fill="#203041" font-weight="400">A</text>
+<rect x="90" y="106" width="55" height="54" rx="10" fill="#fff" stroke="#586e84"/>
+<text x="117" y="141" text-anchor="middle" font-size="21" fill="#203041" font-weight="400">S</text>
+<rect x="150" y="106" width="55" height="54" rx="10" fill="#fff" stroke="#586e84"/>
+<text x="177" y="141" text-anchor="middle" font-size="21" fill="#203041" font-weight="400">D</text>
+<rect x="210" y="106" width="55" height="54" rx="10" fill="#fff" stroke="#586e84"/>
+<text x="237" y="141" text-anchor="middle" font-size="21" fill="#203041" font-weight="400">F</text>
+<rect x="270" y="106" width="55" height="54" rx="17" fill="#b4d8fa" stroke="#586e84"/>
+<path d="M20 5v9H5l5-5M5 14l5 5" transform="translate(287 123) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24" y="213" text-anchor="start" font-size="13" fill="#335d80" font-weight="700">Appearance</text>
+<rect x="16" y="225" width="106" height="44" rx="22" fill="#fff" stroke="none"/>
+<text x="69" y="252" text-anchor="middle" font-size="14" fill="#203041" font-weight="400">System</text>
+<rect x="126" y="225" width="106" height="44" rx="22" fill="#b4d8fa" stroke="none"/>
+<text x="179" y="252" text-anchor="middle" font-size="14" fill="#203041" font-weight="400">Light</text>
+<rect x="236" y="225" width="106" height="44" rx="22" fill="#fff" stroke="none"/>
+<text x="289" y="252" text-anchor="middle" font-size="14" fill="#203041" font-weight="400">Dark</text>
+<rect x="16" y="286" width="328" height="62" rx="18" fill="white" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 3v18" transform="translate(32 307) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="67" y="322" text-anchor="start" font-size="16" fill="#203041" font-weight="400">Key borders</text>
+<rect x="282" y="305" width="44" height="24" rx="12" fill="#305a7b" stroke="none"/>
+<rect x="304" y="308" width="18" height="18" rx="9" fill="white" stroke="none"/>
+<rect x="16" y="368" width="328" height="74" rx="18" fill="white" stroke="none"/>
+<text x="34" y="398" text-anchor="start" font-size="15" fill="#526477" font-weight="400">Try your keyboard</text>
+</g>
+<g transform="translate(792 570)">
+<text x="0" y="-6" text-anchor="start" font-size="13" fill="#203041" font-weight="700">Tools   /   four columns</text>
+<rect x="0" y="12" width="360" height="244" rx="0" fill="#232832" stroke="none"/>
+<g transform="translate(0 12)">
+<rect x="10" y="7" width="34" height="34" rx="17" fill="#a8d5ff" stroke="none"/>
+<path d="M20 12H4l6-6m-6 6 6 6" transform="translate(17 14) scale(.8333)" fill="none" stroke="#203041" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 9h.1m6 0h.1M8 14q4 5 8 0" transform="translate(65 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(113 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(161 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" transform="translate(209 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="244" y="12" width="64" height="24" rx="12" fill="#414f65" stroke="none"/>
+<text x="276" y="27" text-anchor="middle" font-size="9" fill="#edf2fa" font-weight="700">EN+FA Auto</text>
+<rect x="316" y="7" width="34" height="34" rx="17" fill="#353d4a" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(323 14) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="11" y="52" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 9h.1m6 0h.1M8 14q4 5 8 0" transform="translate(37 61) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="47" y="106" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Emoji</text>
+<rect x="99" y="52" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4" transform="translate(125 61) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="135" y="106" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Clipboard</text>
+<rect x="187" y="52" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M8 4h8M12 4v16M8 20h8M6 9l-3 3 3 3m12-6 3 3-3 3" transform="translate(213 61) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="106" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Text editing</text>
+<rect x="275" y="52" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" transform="translate(301 61) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="311" y="106" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Settings</text>
+<rect x="11" y="116" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0 M12 3v18" transform="translate(37 125) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="47" y="170" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Theme</text>
+<rect x="99" y="116" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z" transform="translate(125 125) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="135" y="170" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">One-handed</text>
+<rect x="187" y="116" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" transform="translate(213 125) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="170" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Resize</text>
+<rect x="275" y="116" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m5 0a4 9 0 1 0 8 0a4 9 0 1 0-8 0M3 12h18" transform="translate(301 125) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="311" y="170" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Language</text>
+<rect x="11" y="180" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M4 10v4m4-8v12m4-16v20m4-16v12m4-8v4" transform="translate(37 189) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="47" y="234" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Voice pad</text>
+<rect x="99" y="180" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" transform="translate(125 189) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="135" y="234" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Layouts</text>
+<rect x="187" y="180" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(213 189) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="223" y="234" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">Speech</text>
+<rect x="275" y="180" width="72" height="38" rx="19" fill="#393f49" stroke="none"/>
+<path d="M9 6l6 6-6 6" transform="translate(301 189) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="311" y="234" text-anchor="middle" font-size="11" fill="#edf2fa" font-weight="400">System</text>
+</g>
+</g>
+</g></svg>
