@@ -16,7 +16,7 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
   ns="{http://schemas.android.com/apk/res/android}"
   self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
-  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.6.0","6"))
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.7.0","7"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot();ns='{http://schemas.android.com/apk/res/android}';self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},{'android.permission.INTERNET','android.permission.RECORD_AUDIO'});self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false');self.assertEqual(r.find('application/service').get(ns+'permission'),'android.permission.BIND_INPUT_METHOD')
