@@ -27,48 +27,135 @@ public final class KeyboardService extends InputMethodService {
     private SpeechMode speech, currentTake;
     private boolean filesReady;
     private String layoutWarning="";
-    private boolean showing, fa, shift, caps, tools, working;
+    private boolean showing, fa, shift, caps, tools;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
     private long lastShift;
     private String note="";
     private LiveDictation live;
-    private VoiceComposition composition;
+    private RecordingBar recording;
     private InputConnection owner;
     private EditorInfo editorAtStart;
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private boolean dark(){int t=store==null?0:store.prefs.getInt("theme",0);return t==2||(t==0&&(getResources().getConfiguration().uiMode&48)==32);}
     private int board(){return dark()?0xff272931:0xffdce3eb;}private int normal(){return dark()?0xff42454f:0xffffffff;}
     private int mod(){return dark()?0xff454e61:0xffc7d7e8;}private int fg(){return dark()?0xfff0f2f7:0xff26303b;}
-    private int primary(){return dark()?0xffb0c9e8:0xff285f7a;}private int onPrimary(){return dark()?0xff163348:0xffffffff;}
+    private int primary(){return dark()?0xffb0c9e8:0xffb4d8fa;}private int onPrimary(){return 0xff163348;}
     private boolean voiceOnly(){return store!=null&&store.prefs.getBoolean("voiceOnly",false);}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    @Override public void onCreate(){super.onCreate();try{store=new ModelStore(this);}catch(Exception e){note="Catalog unavailable";}}
-    @Override public View onCreateInputView(){surface=new LinearLayout(this);surface.setOrientation(1);surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);render();return surface;}
+    private final BroadcastReceiver screenOff=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){abort();}
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
+                key.equals("voiceLanguage")||key.equals("recognitionMic")||key.equals("voiceOnly")))abort();
+    };
+    @Override public void onCreate(){
+        super.onCreate();
+        try{store=new ModelStore(this);store.prefs.registerOnSharedPreferenceChangeListener(changed);}
+        catch(Exception e){note="Catalog unavailable";}
+        IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenOff,filter);
+    }
+    @Override public View onCreateInputView(){
+        clearTake();
+        surface=new LinearLayout(this){
+            @Override protected void onDetachedFromWindow(){
+                if(surface==this)clearTake();
+                super.onDetachedFromWindow();
+            }
+            @Override public void onVisibilityAggregated(boolean visible){
+                super.onVisibilityAggregated(visible);
+                if(!visible&&surface==this)abort();
+            }
+        };
+        surface.setOrientation(LinearLayout.VERTICAL);
+        surface.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        render();
+        return surface;
+    }
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public void onStartInput(EditorInfo e,boolean restart){
+        clearTake();
         super.onStartInput(e,restart);
-        boolean same=restart&&live!=null&&owner==getCurrentInputConnection()&&editorAtStart!=null&&e!=null&&
-            TextUtils.equals(editorAtStart.packageName,e.packageName)&&editorAtStart.fieldId==e.fieldId&&!KeyboardLogic.password(e.inputType);
-        if(!same){cancel(false,false);shift=false;caps=false;mode=0;tools=chooseLayout=false;altLetters="";}
+        shift=caps=false;
+        mode=0;tools=chooseLayout=false;altLetters="";
+        if(showing)render();
     }
-    @Override public void onStartInputView(EditorInfo e,boolean restart){super.onStartInputView(e,restart);showing=true;if(live==null){note=layoutWarning="";refreshSpeech();syncLayout();}render();}
-    @Override public void onFinishInputView(boolean finishing){cancel(false,true);showing=false;super.onFinishInputView(finishing);}
-    @Override public void onWindowHidden(){cancel(false,true);showing=false;super.onWindowHidden();}
-    @Override public void onFinishInput(){cancel(false,false);super.onFinishInput();}
-    @Override public void onDestroy(){cancel(false,false);worker.shutdownNow();super.onDestroy();}
+    @Override public void onStartInputView(EditorInfo e,boolean restart){
+        clearTake();
+        super.onStartInputView(e,restart);
+        showing=true;
+        note=layoutWarning="";
+        refreshSpeech();
+        syncLayout();
+        render();
+    }
+    private void hidden(){showing=false;clearTake();}
+    @Override public void onFinishInputView(boolean finishing){hidden();super.onFinishInputView(finishing);}
+    @Override public void onWindowHidden(){hidden();super.onWindowHidden();}
+    @Override public void onFinishInput(){hidden();super.onFinishInput();}
+    @Override public void onUnbindInput(){hidden();super.onUnbindInput();}
+    @Override public void onConfigurationChanged(Configuration config){hidden();super.onConfigurationChanged(config);}
+    @Override public void onLowMemory(){abort();super.onLowMemory();}
+    @Override public void onTrimMemory(int level){
+        if(level>=TRIM_MEMORY_RUNNING_LOW)abort();
+        super.onTrimMemory(level);
+    }
+    @Override public void onDestroy(){
+        hidden();
+        unregisterReceiver(screenOff);
+        if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
+        worker.shutdownNow();
+        super.onDestroy();
+    }
     @Override public void onUpdateSelection(int os,int oe,int ns,int ne,int start,int end){
         super.onUpdateSelection(os,oe,ns,ne,start,end);
-        if(live!=null&&composition!=null&&composition.ownsSpan()&&start>=0&&end>=0&&(ns!=end||ne!=end)){
-            cancel(false,true);note="Dictation stopped: cursor moved";render();
-        }
+        // Drafts live in this IME only, so any cursor movement during a take is external.
+        if(live!=null&&(os!=ns||oe!=ne||ns!=ne))abort();
     }
-    private boolean protectedField(){EditorInfo e=getCurrentInputEditorInfo();return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0;}
-    private boolean owns(int id){return live!=null&&VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),showing,protectedField());}
-    private void cancel(boolean discard,boolean touchEditor){
+    private boolean protectedField(){
+        EditorInfo e=getCurrentInputEditorInfo();
+        return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0||
+                (e.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;
+    }
+    private boolean visible(){
+        return showing&&surface!=null&&surface.isAttachedToWindow()&&surface.isShown()&&
+                surface.getWindowVisibility()==View.VISIBLE&&getSystemService(PowerManager.class).isInteractive()&&
+                !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+    }
+    private boolean owns(int id){
+        EditorInfo e=getCurrentInputEditorInfo();
+        return live!=null&&e!=null&&e==editorAtStart&&!needsPermission()&&
+                VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),visible(),protectedField());
+    }
+    private final Runnable guard=new Runnable(){
+        @Override public void run(){
+            if(live==null)return;
+            if(!owns(generation)){abort();return;}
+            main.postDelayed(this,200);
+        }
+    };
+    private void clearTake(){
         generation++;
+        main.removeCallbacks(guard);
+        if(surface!=null)surface.setKeepScreenOn(false);
         if(live!=null)live.cancel();
-        if(composition!=null&&touchEditor&&owner!=null&&owner==getCurrentInputConnection())composition.cancel(discard);
-        live=null;currentTake=null;composition=null;owner=null;editorAtStart=null;note="";
+        if(recording!=null)recording.preview("");
+        live=null;recording=null;currentTake=null;owner=null;editorAtStart=null;
+    }
+    private void abort(){
+        if(live==null)return;
+        clearTake();
+        if(showing)render();
+    }
+    private void message(String text){
+        Toast.makeText(this,text,Toast.LENGTH_SHORT).show();
+    }
+    private boolean editingAllowed(){
+        if(live==null)return true;
+        message("Accept or cancel dictation first");
+        return false;
     }
     private void settings(){openSettings(false);}
     private void manageSpeech(){openSettings(true);}
@@ -127,51 +214,112 @@ public final class KeyboardService extends InputMethodService {
     }
     private void changeLayout(){java.util.List<String> l=layouts();if(l.size()==1){layoutPicker();return;}useLayout(l.get((l.indexOf(typing)+1)%l.size()));}
     private void layoutPicker(){chooseLayout=true;altLetters="";render();}
-    private void cursor(int key){cancel(false,true);sendDownUpKeyEvents(key);render();}
+    private void cursor(int key){if(!editingAllowed())return;sendDownUpKeyEvents(key);render();}
     private void changeMode(){tools=chooseLayout=false;altLetters="";if(store!=null)store.prefs.edit().putBoolean("voiceOnly",!voiceOnly()).apply();render();}
-    private void text(String s){if(live!=null)cancel(false,true);InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note=layoutWarning="";render();}
+    private void text(String s){if(!editingAllowed())return;InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);if(shift&&!caps)shift=false;note=layoutWarning="";render();}
     private void erase(){
-        if(live!=null){cancel(false,true);render();}
+        if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();if(c==null)return;
         if(protectedField()){sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);return;}
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
     }
     private void enter(){
-        if(live!=null){cancel(false,true);render();}InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;
+        if(!editingAllowed())return;InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;
         if(!sendDefaultEditorAction(true))c.commitText("\n",1);
     }
+    private long lastVoiceTap=-1000;
     private void mic(){
-        if(live!=null){if(!live.stopping()){live.stop();note="Finishing · "+currentTake.label();render();}return;}
-        if(working){note="Finishing previous session…";updateHint();return;}
-        if(!showing||protectedField())return;
-        if(store==null||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){settings();return;}
+        if(live!=null||!visible()||protectedField()||SystemClock.elapsedRealtime()-lastVoiceTap<250)return;
+        if(store==null){message("Model catalog unavailable");return;}
+        if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");settings();return;}
         SpeechMode active=store.speechMode();
         ModelStore.Plan plan=store.plan(active.routes());
-        if(!store.ready(plan)){settings();return;}
-        InputConnection c=getCurrentInputConnection();if(c==null)return;
-        CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";render();return;}
-        currentTake=active;layoutWarning="";
-        final int id=++generation;owner=c;editorAtStart=getCurrentInputEditorInfo();
-        CharSequence left=c.getTextBeforeCursor(1,0);boolean space=left!=null&&left.length()>0&&!Character.isWhitespace(left.charAt(left.length()-1));
-        String language=active.routes().get(0);String listening=active.label();if(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"))space=false;
-        composition=new VoiceComposition(new VoiceComposition.Editor(){
-            public boolean compose(String s){return c.setComposingText(s,1);}
-            public boolean commit(String s){return c.commitText(s,1);}
-            public boolean finish(){return c.finishComposingText();}
-        },space);
+        if(!store.ready(plan)){message("Download the selected speech files first");settings();return;}
+        InputConnection c=getCurrentInputConnection();
+        if(c==null)return;
+        if(!TextUtils.isEmpty(c.getSelectedText(0))){message("Place the cursor before dictating");return;}
+        currentTake=active;
+        final int id=++generation;
+        owner=c;editorAtStart=getCurrentInputEditorInfo();
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
-            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;note="Listening · "+listening+(db < -62?" · low signal":"");updateHint();});}
-            public void partial(String s){main.post(()->{if(!owns(id))return;boolean supported=composition.preview(s);if(!supported&&!live.stopping())note="Preview: "+s;updateHint();});}
-            public void done(String s,String error,String diagnostics){main.post(()->{
-                working=false;
-                if(!owns(id)){if(generation==id)cancel(false,false);if(showing)render();return;}
-                boolean inserted=composition.finish(s);if(store.prefs.getBoolean("developerMode",false))store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
-                note=error!=null?error:!inserted?"Editor did not accept dictation. Try the test field in Settings.":"";
-                live=null;currentTake=null;owner=null;composition=null;editorAtStart=null;render();
-                if(error!=null)Toast.makeText(KeyboardService.this,error,Toast.LENGTH_LONG).show();
-            });}
+            public void level(int ticket,double db){
+                main.post(()->{
+                    if(id==generation&&live!=null&&live.state.recording(ticket)){
+                        if(owns(id))recording.sample(db);else abort();
+                    }
+                });
+            }
+            public void partial(String s){
+                main.post(()->{if(owns(id)&&!live.state.finishing())recording.preview(s);});
+            }
+            public void limit(){
+                main.post(()->{
+                    if(owns(id)&&!live.state.finishing()){
+                        showPhase(false);
+                        message("Two-minute limit reached. Accept or cancel this take.");
+                    }
+                });
+            }
+            public void done(String s,String error,String diagnostics){
+                main.post(()->result(id,s,error,diagnostics));
+            }
         });
-        LiveDictation run=live;working=true;note="Preparing microphone…";render();worker.execute(run::run);
+        live.state.start();
+        lastVoiceTap=SystemClock.elapsedRealtime();
+        recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
+            ()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
+            ()->transition(id,"accept"));
+        render();
+        showPhase(true);
+        main.post(guard);
+        worker.execute(live::run);
+    }
+    private void transition(int id,String action){
+        if(id!=generation)return;
+        if(!owns(id)){abort();return;}
+        DictationState state=live.state;
+        if(action.equals("accept")){
+            // The mic and check occupy the same physical slot. Ignore a double tap.
+            if(SystemClock.elapsedRealtime()-lastVoiceTap<250||!state.accept())return;
+            lastVoiceTap=SystemClock.elapsedRealtime();
+        }else if(action.equals("pause")){
+            if(!state.pause())return;
+        }else if(!state.resume()){
+            message("Accept or cancel this take");
+            return;
+        }
+        showPhase(action.equals("resume"));
+    }
+    private void showPhase(boolean opening){
+        surface.setKeepScreenOn(live.state.keepAwake(visible()));
+        recording.show(live.state.phase(),opening);
+    }
+    private void result(int id,String words,String error,String diagnostics){
+        if(generation!=id||live==null)return;
+        if(!owns(id)){abort();return;}
+        if(store.prefs.getBoolean("developerMode",false))
+            store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
+        if(error==null&&live.state.finishing()&&!words.isEmpty()){
+            InputConnection c=owner;
+            String language=currentTake.routes().get(0);
+            if(!TextUtils.isEmpty(c.getSelectedText(0))){
+                error="Selection changed. Dictation discarded.";
+            }else{
+                CharSequence before=c.getTextBeforeCursor(1,0);
+                String value=language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue")
+                        ?words:KeyboardLogic.prefix(before,words);
+                // Claim the final once, before crossing into editor code. Never issue an editor action.
+                if(owns(id)&&live.state.complete()){
+                    c.finishComposingText();
+                    if(owns(id)&&!c.commitText(value,1))error="Editor did not accept dictation";
+                }
+            }
+        }
+        if(id==generation){
+            clearTake();
+            render();
+            if(error!=null)message(error);
+        }
     }
     private boolean needsPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;}
     private String info(){
@@ -195,7 +343,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private String micLabel(){
         if(protectedField())return "Microphone disabled in private fields";
-        if(live!=null)return (live.stopping()?"Finishing, ":"Finish dictation, ")+speechName(currentTake);
+        if(live!=null)return (live.state.finishing()?"Finishing, ":"Finish dictation, ")+speechName(currentTake);
         if(speech==null||!filesReady)return "Open speech downloads in settings";
         if(needsPermission())return "Open settings to allow microphone";
         return "Start dictation, "+speechName(speech);
@@ -249,7 +397,7 @@ public final class KeyboardService extends InputMethodService {
             else{tools=true;render();}
         });
         if(live==null)toolbarButton(bar,"settings","Keyboard settings",false,this::settings);
-        else toolbarButton(bar,"close","Discard dictation",false,()->{cancel(true,true);render();});
+        else toolbarButton(bar,"close","Discard dictation",false,()->{abort();});
         Configuration config=getResources().getConfiguration();
         boolean separate=config.screenWidthDp<360||config.fontScale>1.25f||live!=null||!layoutWarning.isEmpty()||note.length()>18;
         hint=new TextView(this);
@@ -334,7 +482,8 @@ public final class KeyboardService extends InputMethodService {
         int normalH=store==null?48:store.prefs.getInt("height",48);
         int h=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE?Math.min(37,normalH):normalH;
         boolean pad=voiceOnly();
-        toolbar(pad&&!chooseLayout);
+        if(live!=null)surface.addView(recording,new LinearLayout.LayoutParams(-1,dp(48)));
+        else toolbar(pad&&!chooseLayout);
         if(chooseLayout){
             LinearLayout list=null;int idx=0;for(String code:layouts()){if(idx++%(h<40?4:3)==0)list=row();String label=TypingLayouts.by(code).label;
                 tool(list,label.split(" · ")[0],"Use "+label,Math.min(h,48),code.equals(typing)?normal():mod(),true,()->useLayout(code));}
@@ -343,8 +492,8 @@ public final class KeyboardService extends InputMethodService {
             tool(r,"Back","Close layout selector",Math.min(h,48),normal(),true,()->{chooseLayout=false;render();});
         }else if(!altLetters.isEmpty()&&!pad){LinearLayout r=row();altLetters.codePoints().forEach(cp->{String a=new String(Character.toChars(cp));key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));});});key(r,"×","Cancel alternates",1,48,mod(),16,()->{altLetters="";render();});
         }else if(pad){
-            LinearLayout center=row();center.setGravity(Gravity.CENTER);
-            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,micLabel(),primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;
+            if(live==null){LinearLayout center=row();center.setGravity(Gravity.CENTER);
+            Glyph voiceButton=new Glyph(this,live==null?"mic":"stop",onPrimary(),37);action(voiceButton,micLabel(),primary(),40,this::mic);center.addView(voiceButton,new LinearLayout.LayoutParams(dp(80),dp(80)));microphone=voiceButton;}
             LinearLayout edits=row();View del=glyph(edits,"back","Delete",1,46,mod(),fg(),20,this::erase);repeat(del);key(edits,"Space","Insert space",1.5f,46,normal(),14,()->text(" "));key(edits,fa?"،":",","Comma",1,46,normal(),18,()->text(fa?"،":","));key(edits,".","Full stop",1,46,normal(),18,()->text("."));glyph(edits,"enter","Enter or editor action",1,46,mod(),fg(),20,this::enter);
             LinearLayout foot=row();key(foot,"←","Move cursor left",.7f,44,board(),16,()->cursor(21));key(foot,"→","Move cursor right",.7f,44,board(),16,()->cursor(22));
             TextView system=key(foot,"System","Choose system keyboard",1.2f,48,board(),14,this::picker);
@@ -372,7 +521,7 @@ public final class KeyboardService extends InputMethodService {
             glyph(bot,"enter","Enter or editor action",1.45f,h,mod(),fg(),22,this::enter);
         }
         if(microphone!=null){
-            boolean available=!protectedField()&&(live==null||!live.stopping());
+            boolean available=!protectedField()&&(live==null||!live.state.finishing());
             microphone.setEnabled(available);
             microphone.setAlpha(available?1f:.4f);
         }
