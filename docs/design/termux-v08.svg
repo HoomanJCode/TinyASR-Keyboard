@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="492" viewBox="0 0 360 246">
+<title>Termux review placement study at 360 dp</title>
+<rect width="360" height="246" fill="#e8eef5"/>
+<g font-family="sans-serif" font-size="14" fill="#21313e">
+ <rect x="8" y="6" width="344" height="66" rx="10" fill="#fff"/>
+ <text x="18" y="26">Termux voice typing</text>
+ <rect x="295" y="13" width="43" height="19" rx="10" fill="#d2dfed"/>
+ <circle cx="305" cy="22.5" r="8" fill="#fff"/>
+ <text x="18" y="46" font-size="11">Avoid passwords and interactive prompts.</text>
+ <text x="18" y="60" font-size="11">Even one character may trigger an action.</text>
+ <path d="M0 80H360" stroke="#586e84" stroke-dasharray="2 3"/>
+ <rect x="6" y="87" width="348" height="58" rx="10" fill="#fff"/>
+ <text x="16" y="109" font-size="16">Here is the final text for review.</text>
+ <text x="16" y="131" font-size="16">It will be inserted as one line.</text>
+ <circle cx="27" cy="170" r="17" fill="#d2dfed"/>
+ <path d="M21 164l12 12m0-12l-12 12" stroke="#21313e" stroke-width="2"/>
+ <rect x="55" y="151" width="110" height="38" rx="19" fill="#b4d8fa"/>
+ <text x="110" y="175" text-anchor="middle" font-weight="bold">Insert</text>
+ <text x="260" y="175" text-anchor="middle">Termux · No Enter</text>
+ <rect x="6" y="199" width="348" height="40" rx="18" fill="#d2dfed"/>
+ <text x="180" y="224" text-anchor="middle" font-size="12">Existing voice pad or typing rows</text>
+</g></svg>
