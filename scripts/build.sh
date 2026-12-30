@@ -26,7 +26,7 @@ cp build/dex/classes.dex build/package/classes.dex
 "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
-"$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/TinyASR-Keyboard-v0.2.0.apk build/aligned.apk
-"$bt/apksigner" verify --verbose --print-certs build/TinyASR-Keyboard-v0.2.0.apk
-"$bt/aapt" dump badging build/TinyASR-Keyboard-v0.2.0.apk | head -40
-sha256sum build/TinyASR-Keyboard-v0.2.0.apk
+"$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/TinyASR-Keyboard-v0.3.0.apk build/aligned.apk
+"$bt/apksigner" verify --verbose --print-certs build/TinyASR-Keyboard-v0.3.0.apk
+"$bt/aapt" dump badging build/TinyASR-Keyboard-v0.3.0.apk | head -40
+sha256sum build/TinyASR-Keyboard-v0.3.0.apk

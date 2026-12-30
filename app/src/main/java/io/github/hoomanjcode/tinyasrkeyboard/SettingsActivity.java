@@ -7,8 +7,8 @@ import android.view.inputmethod.InputMethodManager;import android.widget.*;
 import java.util.*;
 
 public final class SettingsActivity extends Activity {
-    private ModelStore store;private LinearLayout body;private boolean dark,busy;private TextView downloadStatus,langValue,packValue;
-    private Button get,remove;private String selectedCode;private ModelStore.Pack selectedPack;
+    private ModelStore store;private LinearLayout body;private boolean dark,busy;private TextView downloadStatus,langValue,typingValue,enableValue,activeValue,packSummary;private Button get,cancel,permission;private Thread operation;private String lastError="";
+    private void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private int ink(){return dark?0xffe6edf2:0xff22303b;}private int quiet(){return dark?0xffb7c4ce:0xff516471;}
     private int card(){return dark?0xff303740:0xffffffff;}private int bg(){return dark?0xff20252d:0xfff0f4f8;}private int accent(){return dark?0xffa6d6e8:0xff285f7a;}
@@ -33,49 +33,84 @@ public final class SettingsActivity extends Activity {
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(1);pad(titles,12,0);TextView title=text("TinyASR Keyboard",24,ink());title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         titles.addView(title);titles.addView(text("Offline voice typing",14,quiet()));header.addView(titles);body.addView(header);
         try{store=new ModelStore(this);}catch(Exception e){body.addView(text("Model catalog unavailable",16,ink()));return;}
-        LinearLayout setup=group("Setup");line(setup,"Enable keyboard","Android settings",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));line(setup,"Active keyboard","Choose",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
-        button(setup,"Microphone permission",()->{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)Toast.makeText(this,"Microphone allowed",Toast.LENGTH_SHORT).show();else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10);});
-        LinearLayout voice=group("Voice · on this device");
-        selectedCode=store.language();selectedPack=store.selected(selectedCode);
-        langValue=line(voice,"Voice language","",this::languagePicker);packValue=line(voice,"Model pack","",this::packPicker);
-        downloadStatus=text("",14,quiet());pad(downloadStatus,0,6);voice.addView(downloadStatus);
-        get=button(voice,"Download",this::download);remove=button(voice,"Remove model",this::remove);refresh();
+        LinearLayout setup=group("Setup");enableValue=line(setup,"Enable keyboard","",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));activeValue=line(setup,"Active keyboard","",()->((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
+        permission=button(setup,"Allow microphone",()->requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10));
+        LinearLayout voice=group("Speech · on this device");
+        langValue=line(voice,"Speech languages","",()->selectMany(true));
+        voice.addView(text("Choose one language for immediate dictation, or several for automatic switching during speech.",14,quiet()));
+        packSummary=text("",14,ink());pad(packSummary,0,8);voice.addView(packSummary);
+        downloadStatus=text("",14,quiet());voice.addView(downloadStatus);
+        get=button(voice,"Download missing files",this::download);cancel=button(voice,"Cancel download",this::stopDownload);
+        line(voice,"Manage model files","Inspect / repair",this::manage);
         LinearLayout keys=group("Keyboard");
         toggle(keys,"Voice only · hide letter keys","voiceOnly",false);toggle(keys,"Number row","numberRow",false);toggle(keys,"Key touch feedback","haptic",true);
-        line(keys,"Typing layout",store.prefs.getBoolean("persianText",false)?"فارسی":"English",()->choose("Typing layout",new String[]{"English (QWERTY)","فارسی (Persian)"},store.prefs.getBoolean("persianText",false)?1:0,i->{store.prefs.edit().putBoolean("persianText",i==1).apply();recreate();}));
+        typingValue=line(keys,"Typing layouts","",()->selectMany(false));
         String[] themes={"System","Light","Dark"};line(keys,"Theme",themes[theme],()->choose("Theme",themes,theme,i->{store.prefs.edit().putInt("theme",i).apply();recreate();}));
         TextView heightLabel=text("Key height   "+store.prefs.getInt("height",48)+" dp",15,ink());pad(heightLabel,0,7);keys.addView(heightLabel);SeekBar h=new SeekBar(this);h.setMax(24);h.setProgress(store.prefs.getInt("height",48)-40);keys.addView(h);h.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean user){if(user){store.prefs.edit().putInt("height",40+n).apply();heightLabel.setText("Key height   "+(40+n)+" dp");}}});
         LinearLayout test=group("Test and troubleshoot");test.addView(text("Tap here, then tap the toolbar microphone. Wait for Listening, say a phrase and tap Stop.",14,quiet()));EditText input=new EditText(this);input.setHint("Try your keyboard");input.setMinLines(2);input.setGravity(Gravity.TOP|Gravity.START);test.addView(input);
-        toggle(test,"Use alternate microphone source","recognitionMic",false);
-        button(test,"Show last capture diagnostics",()->new AlertDialog.Builder(this).setTitle("Local diagnostics").setMessage(store.prefs.getString("lastCaptureSummary","No completed capture yet.")+"\n\nOnly signal measurements are saved. No recording or transcript is logged.").setPositiveButton("OK",null).show());
+        LinearLayout advanced=group("Advanced");Switch developer=new Switch(this);developer.setText("Developer mode");developer.setTextColor(ink());developer.setMinHeight(dp(52));developer.setChecked(store.prefs.getBoolean("developerMode",false));advanced.addView(developer);
+        LinearLayout dev=new LinearLayout(this);dev.setOrientation(1);advanced.addView(dev);dev.setVisibility(developer.isChecked()?View.VISIBLE:View.GONE);
+        toggle(dev,"Use alternate microphone source","recognitionMic",false);
+        button(dev,"Show last capture diagnostics",()->new AlertDialog.Builder(this).setTitle("Local diagnostics").setMessage(store.prefs.getString("lastCaptureSummary","No completed capture in Developer mode.")+"\n\nSignal measurements only; no recording or transcript.").setPositiveButton("OK",null).show());
+        developer.setOnCheckedChangeListener((v,on)->{android.content.SharedPreferences.Editor edit=store.prefs.edit().putBoolean("developerMode",on);if(!on)edit.remove("lastCaptureSummary");edit.apply();dev.setVisibility(on?View.VISIBLE:View.GONE);});
         TextView privacy=text("Speech stays on your device. Network access is only for model files you choose to download. Password fields disable the microphone.",13,quiet());pad(privacy,6,16);body.addView(privacy);
-        if("voice-language".equals(getIntent().getStringExtra("page"))&&saved==null)body.post(this::languagePicker);
+        if("voice-language".equals(getIntent().getStringExtra("page"))&&saved==null)body.post(()->selectMany(true));
     }
+    @Override public void onResume(){super.onResume();refresh();}
+    @Override public void onRequestPermissionsResult(int code,String[] perms,int[] results){super.onRequestPermissionsResult(code,perms,results);refresh();}
+    @Override public void onDestroy(){if(operation!=null)operation.interrupt();super.onDestroy();}
+    private List<String> typing(){return TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa"));}
+    private String mib(long bytes){return String.format(Locale.ROOT,"%.1f MiB",bytes/1048576.);}
     private void refresh(){
-        langValue.setText(ModelStore.display(selectedCode)+"  ›");packValue.setText(selectedPack==null?"—":selectedPack.label()+"  ›");
-        boolean ok=selectedPack!=null&&store.present(selectedPack)&&store.present(store.vad);
-        downloadStatus.setText(ok?"✓ Downloaded · ready offline":"Download once to dictate offline.");
-        get.setText(ok?"Verify / repair files":"Download language pack");get.setEnabled(!busy&&selectedPack!=null);remove.setEnabled(!busy&&store.present(selectedPack));
+        if(store==null||get==null)return;InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        boolean enabled=false;for(android.view.inputmethod.InputMethodInfo info:imm.getEnabledInputMethodList())if(getPackageName().equals(info.getPackageName()))enabled=true;
+        enableValue.setText(enabled?"Enabled  ✓":"Enable  ›");String active=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        activeValue.setText(active!=null&&active.startsWith(getPackageName()+"/")?"Selected  ✓":"Choose  ›");
+        permission.setVisibility(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED?View.GONE:View.VISIBLE);
+        langValue.setText(String.join(", ",store.speech())+"  ›");typingValue.setText(String.join(", ",typing())+"  ›");
+        ModelStore.Plan plan=store.plan();StringBuilder s=new StringBuilder("Required files");int missing=0;long bytes=0;
+        for(ModelStore.Pack p:plan.files){boolean installed=store.present(p);s.append("\n").append(installed?"✓  ":"↓  ").append(store.shortFile(p)).append("  ·  ").append(mib(p.compressedSize)).append(installed?"  ·  Installed":"  ·  Missing");if(!installed){bytes+=p.compressedSize;missing++;}}
+        packSummary.setText(s.toString());if(!busy)downloadStatus.setText(!lastError.isEmpty()?lastError:missing==0?"Ready offline.":"Downloads stay on this device.");
+        get.setText((!lastError.isEmpty()?"Retry":"Download missing files")+"  ·  "+mib(bytes));get.setVisibility(missing>0&&!busy?View.VISIBLE:View.GONE);cancel.setVisibility(busy?View.VISIBLE:View.GONE);
     }
-    private void languagePicker(){
-        if(busy)return;List<String> all=store.languages();all.sort(Comparator.comparing(ModelStore::display));List<String> visible=new ArrayList<>(all);
-        LinearLayout box=new LinearLayout(this);box.setOrientation(1);pad(box,16,2);EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Search name or language code");box.addView(search);
-        ListView list=new ListView(this);box.addView(list,new LinearLayout.LayoutParams(-1,dp(300)));
-        Runnable show=()->{String q=search.getText().toString().toLowerCase(Locale.ROOT);visible.clear();List<String> names=new ArrayList<>();for(String c:all){
-            String name=ModelStore.display(c);Locale l=Locale.forLanguageTag(c.replace('_','-'));String nativeName=l.getDisplayName(l);
-            if((name+" "+nativeName).toLowerCase(Locale.ROOT).contains(q)){visible.add(c);names.add((store.ready(c)?"✓   ":"")+name);}}
-            list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,names));
-        };show.run();
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Voice language").setView(box).setNegativeButton("Cancel",null).create();
-        list.setOnItemClickListener((a,b,pos,id)->{selectedCode=visible.get(pos);selectedPack=store.selected(selectedCode);store.choose(selectedCode,selectedPack);refresh();dialog.dismiss();});
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){show.run();}public void afterTextChanged(Editable s){}});
-        dialog.show();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    private void selectMany(boolean speech){
+        if(busy){msg("Finish or cancel the current download first");return;}
+        List<String> all=speech?store.languages():new ArrayList<>(TypingLayouts.all.keySet());if(speech)all.sort(Comparator.comparing(ModelStore::display));
+        LinkedHashSet<String> selected=new LinkedHashSet<>(speech?store.speech():typing());List<String> visible=new ArrayList<>();
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);pad(box,14,2);EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Search name or language code");box.addView(search);
+        ListView list=new ListView(this);list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);box.addView(list,new LinearLayout.LayoutParams(-1,dp(300)));
+        Runnable filter=()->{String q=search.getText().toString().toLowerCase(Locale.ROOT);visible.clear();List<String> names=new ArrayList<>();for(String c:all){
+            String name=speech?ModelStore.display(c):TypingLayouts.by(c).label;Locale l=Locale.forLanguageTag(c);
+            if((c+" "+name+" "+l.getDisplayName(l)).toLowerCase(Locale.ROOT).contains(q)){visible.add(c);names.add(name);}}
+            list.clearChoices();list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_multiple_choice,names));for(int i=0;i<visible.size();i++)list.setItemChecked(i,selected.contains(visible.get(i)));
+        };filter.run();
+        list.setOnItemClickListener((v,b,pos,id)->{String c=visible.get(pos);if(list.isItemChecked(pos))selected.add(c);else selected.remove(c);});
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int a,int c,int f){}public void afterTextChanged(Editable e){}public void onTextChanged(CharSequence t,int a,int b,int c){filter.run();}});
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(speech?"Speech languages":"Typing layouts").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();d.setOnShowListener(ignore->d.getButton(-1).setOnClickListener(v->{
+            if(selected.isEmpty()){msg("Choose at least one");return;}
+            List<String> codes=new ArrayList<>(selected);
+            if(speech){try{if(codes.size()>1)NativeLid.validate(codes,store.lidClasses);store.selectSpeech(codes);}catch(Exception|LinkageError bad){msg(bad.getMessage());return;}}
+            else{store.prefs.edit().putString("typingLayouts",String.join(",",codes)).apply();}
+            lastError="";d.dismiss();refresh();
+        }));d.show();d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
-    private void packPicker(){List<ModelStore.Pack> opts=store.choices(selectedCode);choose("Speech model for "+selectedCode,opts.stream().map(ModelStore.Pack::label).toArray(String[]::new),opts.indexOf(selectedPack),i->{selectedPack=opts.get(i);store.choose(selectedCode,selectedPack);refresh();});}
-    private void download(){if(busy||selectedPack==null)return;busy=true;get.setEnabled(false);remove.setEnabled(false);downloadStatus.setText("Verifying…");ModelStore.Pack p=selectedPack;
-        new Thread(()->{String message=null;try{store.download(p,s->runOnUiThread(()->{if(!isDestroyed())downloadStatus.setText(s);}));}catch(Exception e){message=e.getMessage();}
-            final String result=message;runOnUiThread(()->{if(isDestroyed())return;busy=false;refresh();if(result!=null)downloadStatus.setText("Download failed: "+result);});},"model-download").start();}
-    private void remove(){if(busy||selectedPack==null)return;ModelStore.Pack p=selectedPack;new AlertDialog.Builder(this).setTitle("Remove downloaded model?").setMessage("All languages in this pack share its files. You can download it again.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{
-        busy=true;get.setEnabled(false);remove.setEnabled(false);new Thread(()->{store.delete(p);runOnUiThread(()->{if(!isDestroyed()){busy=false;refresh();}});},"model-delete").start();
-    }).show();}
+    private void download(){if(busy)return;List<ModelStore.Pack> missing=new ArrayList<>();for(ModelStore.Pack p:store.plan().files)if(!store.present(p))missing.add(p);if(!missing.isEmpty())transfer(missing);}
+    private void stopDownload(){if(operation!=null){operation.interrupt();downloadStatus.setText("Cancelling…");}}
+    private void transfer(List<ModelStore.Pack> want){
+        if(busy||want.isEmpty())return;busy=true;lastError="";refresh();downloadStatus.setText("Preparing…");
+        operation=new Thread(()->{String outcome="";try{store.fetchAll(want,s->runOnUiThread(()->{if(!isDestroyed())downloadStatus.setText(s);}));}catch(Exception e){outcome=Thread.currentThread().isInterrupted()?"Download cancelled. Completed files were kept.":"Could not finish: "+e.getMessage();}
+            final String result=outcome;runOnUiThread(()->{if(isDestroyed())return;busy=false;operation=null;lastError=result;refresh();});
+        },"model-download");operation.start();
+    }
+    private void manage(){
+        if(busy){msg("Finish or cancel the current download first");return;}
+        List<ModelStore.Pack> files=new ArrayList<>(store.plan().files);List<ModelStore.Pack> extra=new ArrayList<>(store.packs);extra.add(store.lid);extra.add(store.vad);for(ModelStore.Pack p:extra)if(store.present(p)&&!files.contains(p))files.add(p);
+        String[] items=new String[files.size()];for(int i=0;i<items.length;i++){ModelStore.Pack p=files.get(i);items[i]=store.shortFile(p)+"  ·  "+(store.present(p)?"Installed":"Missing")+"  ·  "+mib(p.size);}
+        new AlertDialog.Builder(this).setTitle("Model files").setItems(items,(d,i)->inspect(files.get(i))).setNegativeButton("Close",null).show();
+    }
+    private void inspect(ModelStore.Pack p){
+        boolean required=store.plan().files.contains(p);String info=(required?"Required by your current speech selection.":"Not needed by your current selection.")+"\n\n"+p.local()+"\nOn device: "+mib(p.size)+"\nDownload: "+mib(p.compressedSize)+"\nSupported: "+(p.codes.isEmpty()?"shared component":String.join(", ",p.codes));
+        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle(store.shortFile(p)).setMessage(info).setNegativeButton("Back",(x,y)->manage()).setPositiveButton(store.present(p)?"Verify / repair":"Download",(x,y)->transfer(Collections.singletonList(p)));
+        if(store.present(p))d.setNeutralButton("Remove",(x,y)->new AlertDialog.Builder(this).setTitle(required?"Remove a required file?":"Remove model file?").setMessage(required?"This file is shared. Your selected speech languages will not work until you download it again.":"You can download this file again later.").setNegativeButton("Keep",null).setPositiveButton("Remove",(m,n)->{store.delete(p);lastError="";refresh();}).show());d.show();
+    }
 }

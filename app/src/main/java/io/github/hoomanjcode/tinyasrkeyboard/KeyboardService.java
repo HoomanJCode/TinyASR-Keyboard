@@ -94,14 +94,14 @@ public final class KeyboardService extends InputMethodService {
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0){note="Place the cursor before dictating";updateHint();return;}
         final int id=++generation;owner=c;editorAtStart=getCurrentInputEditorInfo();
         CharSequence left=c.getTextBeforeCursor(1,0);boolean space=left!=null&&left.length()>0&&!Character.isWhitespace(left.charAt(left.length()-1));
-        String language=store.language();if(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"))space=false;
+        String language=store.language();String listening=store.speech().size()>1?"auto · "+String.join(" / ",store.speech()):language;if(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"))space=false;
         composition=new VoiceComposition(new VoiceComposition.Editor(){
             public boolean compose(String s){return c.setComposingText(s,1);}
             public boolean commit(String s){return c.commitText(s,1);}
             public boolean finish(){return c.finishComposingText();}
         },space);
-        live=new LiveDictation(store,language,store.selected(language),new LiveDictation.Listener(){
-            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;recording=true;note=db < -62?"Listening · low signal":"Listening · "+language;updateHint();});}
+        live=new LiveDictation(store,language,new LiveDictation.Listener(){
+            public void level(int rate,double db){main.post(()->{if(!owns(id)||live.stopping())return;recording=true;note=db < -62?"Listening · low signal":"Listening · "+listening;updateHint();});}
             public void partial(String s){main.post(()->{if(!owns(id))return;lastPreview=s;boolean supported=composition.preview(s);if(!supported)note="Preview: "+s;updateHint();});}
             public void done(String s,String error,String diagnostics){main.post(()->{
                 working=false;
