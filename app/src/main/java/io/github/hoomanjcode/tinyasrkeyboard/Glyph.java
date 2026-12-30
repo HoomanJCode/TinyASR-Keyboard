@@ -16,6 +16,32 @@ final class Glyph extends View {
         case "play":p.setStyle(Paint.Style.FILL);points(c,7,4,20,12,7,20,7,4);break;
         case "check":points(c,4,12,10,18,20,6);break;
         case "return":points(c,20,12,4,12,11,5);points(c,4,12,11,19);break;
+        case "forward":points(c,9,6,15,12,9,18);break;
+        case "sliders":
+            points(c,3,7,8,7);points(c,12,7,21,7);points(c,3,17,13,17);points(c,17,17,21,17);
+            c.drawCircle(10,7,2,p);c.drawCircle(15,17,2,p);break;
+        case "lock":
+            c.drawRoundRect(5,10,19,21,2.5f,2.5f,p);c.drawArc(8,3,16,11,180,180,false,p);
+            points(c,8,7,8,10);points(c,16,7,16,10);points(c,12,14,12,17);break;
+        case "info":
+            c.drawCircle(12,12,9,p);c.drawPoint(12,8,p);points(c,12,12,12,17);break;
+        case "files":
+            points(c,3,6,10,6,12,8,21,8,21,19,3,19,3,6);points(c,3,11,21,11);break;
+        case "download":
+            points(c,12,3,12,14);points(c,7,9,12,14,17,9);points(c,4,15,4,20,20,20,20,15);break;
+        case "borders":
+            for(int x:new int[]{3,13})c.drawRoundRect(x,6,x+8,18,2,2,p);break;
+        case "copy":
+            c.drawRoundRect(8,8,20,21,2,2,p);points(c,5,16,4,16,4,3,16,3,16,5);break;
+        case "cut":
+            c.drawCircle(6,6,3,p);c.drawCircle(6,18,3,p);
+            points(c,8,8,20,20);points(c,8,16,20,4);break;
+        case "feedback":
+            c.drawRoundRect(8,4,16,20,2,2,p);points(c,4,8,4,16);points(c,20,8,20,16);break;
+        case "code":
+            points(c,7,7,2,12,7,17);points(c,17,7,22,12,17,17);points(c,14,4,10,20);break;
+        case "numbers":
+            points(c,10,4,7,20);points(c,17,4,14,20);points(c,4,9,21,9);points(c,3,15,20,15);break;
         case "clipboard":
             c.drawRoundRect(5,5,19,21,2,2,p);c.drawRoundRect(9,3,15,7,1,1,p);
             c.drawLine(9,12,15,12,p);c.drawLine(9,16,13,16,p);break;

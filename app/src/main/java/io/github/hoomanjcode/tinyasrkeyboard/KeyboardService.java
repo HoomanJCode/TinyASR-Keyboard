@@ -24,7 +24,7 @@ public final class KeyboardService extends InputMethodService {
     // A page belongs to the visible editor. It is independent of speech mode and capture.
     private enum Page { VOICE, TYPING }
     private Page page=Page.VOICE;
-    private boolean editing,resizing,theming;
+    private boolean editing,resizing,theming,clipboard;
     private int pinCount;
     private TextView speechChip;
     private View microphone;
@@ -60,7 +60,7 @@ public final class KeyboardService extends InputMethodService {
             if(terminal!=null)abort();
             else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
         }
-        if("keyBorders".equals(key)&&live==null&&showing&&surface!=null)render();
+        if(("keyBorders".equals(key)||"clipboardActions".equals(key))&&live==null&&showing&&surface!=null)render();
         if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
                 key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")))abort();
     };
@@ -225,12 +225,12 @@ public final class KeyboardService extends InputMethodService {
         message("Finish dictation first");
         return false;
     }
-    private void settings(){openSettings(false);}
-    private void manageSpeech(){openSettings(true);}
-    private void openSettings(boolean languages){
+    private void settings(){openSettings(null);}
+    private void manageSpeech(){openSettings("voice-language");}
+    private void openSettings(String destination){
         if(live!=null){Toast.makeText(this,"Finish dictation before opening settings",Toast.LENGTH_SHORT).show();return;}
         Intent i=new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if(languages)i.putExtra("page","voice-language");
+        if(destination!=null)i.putExtra("page",destination);
         try{startActivity(i);}catch(RuntimeException e){message("Open TinyASR Keyboard from your apps");}}
     private void picker(){
         if(live!=null){Toast.makeText(this,"Finish dictation before switching keyboards",Toast.LENGTH_SHORT).show();return;}
@@ -507,7 +507,7 @@ public final class KeyboardService extends InputMethodService {
     private String name(Shortcut s){
         switch(s){
             case VOICE:return page==Page.VOICE?"Typing keyboard":"Voice pad";
-            case PASTE:return "Paste from clipboard";
+            case PASTE:return "Clipboard";
             case SYSTEM:return "Choose system keyboard";
             case SETTINGS:return "Keyboard settings";
             case SPEECH:return "Manage speech languages";
@@ -518,10 +518,10 @@ public final class KeyboardService extends InputMethodService {
         }
     }
     private boolean panelOpen(){
-        return tools||chooseLayout||editing||resizing||theming||!altLetters.isEmpty();
+        return tools||chooseLayout||editing||resizing||theming||clipboard||!altLetters.isEmpty();
     }
     private void closePanels(){
-        tools=chooseLayout=editing=resizing=theming=false;
+        tools=chooseLayout=editing=resizing=theming=clipboard=false;
         altLetters="";
         mode=0;
     }
@@ -533,7 +533,7 @@ public final class KeyboardService extends InputMethodService {
             case SETTINGS:settings();break;
             case SYSTEM:picker();break;
             case SPEECH:manageSpeech();break;
-            case PASTE:editorAction(android.R.id.paste);break;
+            case PASTE:clipboard=!clipboardBlocked();break;
             case EDIT:editing=true;break;
             case LAYOUTS:chooseLayout=true;break;
             case VOICE:page=page==Page.VOICE?Page.TYPING:Page.VOICE;break;
@@ -597,7 +597,7 @@ public final class KeyboardService extends InputMethodService {
                 dropTarget(pin,i);
             }
             else plate(pin,board(),16,3,6);
-            if(s==Shortcut.PASTE&&protectedField())disable(pin);
+            if(s==Shortcut.PASTE&&clipboardBlocked())disable(pin);
             bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
         }
         if(speech!=null){
@@ -655,7 +655,7 @@ public final class KeyboardService extends InputMethodService {
             label.setIncludeFontPadding(false);
             fit(label,9,12);
             tile.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
-            if(s==Shortcut.PASTE&&protectedField())disable(tile);
+            if(s==Shortcut.PASTE&&clipboardBlocked())disable(tile);
             r.addView(tile,new LinearLayout.LayoutParams(0,dp(height),1));
         }
     }
@@ -733,8 +733,74 @@ public final class KeyboardService extends InputMethodService {
         cell.setAlpha(enabled?1:.42f);
         add(row,cell,1,height,2);
     }
+    private boolean clipboardBlocked(){
+        return protectedField()||store==null||!store.prefs.getBoolean("clipboardActions",true);
+    }
+    private void clipboardPanel(int height){
+        boolean restricted=clipboardBlocked();
+        LinearLayout top=row();
+        LinearLayout paste=new LinearLayout(this);
+        paste.setGravity(Gravity.CENTER_VERTICAL);
+        paste.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
+        Glyph icon=new Glyph(this,"clipboard",fg(),23);
+        paste.addView(icon,dp(32),-1);
+        LinearLayout copy=new LinearLayout(this);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        TextView title=new TextView(this);
+        title.setText("Paste");
+        title.setTextColor(fg());
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(15);
+        copy.addView(title);
+        if(height>=58){
+            TextView detail=new TextView(this);
+            detail.setText("Handled by the current app");
+            detail.setTextColor(dark()?0xffc4cfdf:0xff526477);
+            detail.setMaxLines(1);
+            fit(detail,10,13);
+            copy.addView(detail,new LinearLayout.LayoutParams(-1,dp(20)));
+        }
+        paste.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        Glyph arrow=new Glyph(this,"forward",fg(),18);
+        if(paste.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL)arrow.setScaleX(-1);
+        paste.addView(arrow,dp(24),-1);
+        action(paste,"Paste from clipboard",()->editorAction(android.R.id.paste));
+        plate(paste,normal(),18,3,3);
+        paste.setPaddingRelative(dp(12),0,dp(12),0);
+        if(restricted)disable(paste);
+        add(top,paste,1,height+8,0);
+
+        LinearLayout actions=row();
+        clipboardCard(actions,"copy","Copy","Copy selection",height,restricted,()->editorAction(android.R.id.copy));
+        clipboardCard(actions,"cut","Cut","Cut selection",height,restricted,()->editorAction(android.R.id.cut));
+        clipboardCard(actions,"lock","Privacy","Clipboard privacy settings",height,false,()->openSettings("clipboard"));
+        TextView note=new TextView(this);
+        note.setText("No clipboard history");
+        note.setTextColor(fg());
+        note.setGravity(Gravity.CENTER);
+        fit(note,10,13);
+        row().addView(note,new LinearLayout.LayoutParams(-1,dp(height-8)));
+    }
+    private void clipboardCard(LinearLayout row,String symbol,String label,String description,int height,
+                               boolean restricted,Runnable click){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.addView(new Glyph(this,symbol,fg(),21),dp(32),dp(26));
+        TextView name=new TextView(this);
+        name.setText(label);
+        name.setGravity(Gravity.CENTER);
+        name.setTextColor(fg());
+        fit(name,10,13);
+        card.addView(name,new LinearLayout.LayoutParams(-1,dp(18)));
+        action(card,description,click);
+        plate(card,normal(),15,3,3);
+        if(restricted)disable(card);
+        add(row,card,1,height,0);
+    }
     private void editPanel(int h){
-        boolean restricted=protectedField();
+        boolean restricted=clipboardBlocked();
         LinearLayout arrows=row();
         String[] directions={"left","up","down","right"};
         int[] codes={KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT};
@@ -962,8 +1028,9 @@ public final class KeyboardService extends InputMethodService {
                 String a=new String(Character.toChars(cp));
                 key(r,a,a,1,48,normal(),21,()->{altLetters="";text(TypingLayouts.key(a,shift,typing));render();});
             });
-        }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+page+":"+protectedField(),
+        }else if(tools)cachedRows(grid,panelH+":"+dark()+":"+page+":"+clipboardBlocked(),
                 ()->expandedTools(panelH));
+        else if(clipboard)clipboardPanel(panelH);
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();
@@ -987,7 +1054,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private void shift(){if(fa){text("ٔ");return;}long now=SystemClock.elapsedRealtime();if(now-lastShift<360){caps=!caps;shift=caps;}else{caps=false;shift=!shift;}lastShift=now;render();}
     private void editorAction(int action){
-        if(live!=null||protectedField()&&(action==android.R.id.cut||action==android.R.id.copy||action==android.R.id.paste))return;
+        if(live!=null||clipboardBlocked()&&(action==android.R.id.cut||action==android.R.id.copy||action==android.R.id.paste))return;
         InputConnection c=getCurrentInputConnection();
         if(c==null||!c.performContextMenuAction(action))message("Action unavailable in this editor");
     }
