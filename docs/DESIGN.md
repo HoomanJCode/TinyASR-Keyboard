@@ -1,6 +1,6 @@
 # Keyboard architecture and privacy
 
-See the [voice-first placement study](design/voice-first-v07.md), [live composition design](design/live-v06.md), [setup guide](../README.md) and [current captures and tests](VALIDATION-v08.md). Android renders the keyboard with native Views and locally drawn glyphs. The app runs on API 29 and later.
+See the [voice-first placement study](design/voice-first-v07.md), [live composition design](design/live-v06.md), [setup guide](../README.md), [manual keyboard study](design/manual-v09.md) and [view checks](../tests/views/README.md). Android renders the keyboard with native Views and locally drawn glyphs. The app runs on API 29 and later.
 
 ## The visible keyboard
 
@@ -15,6 +15,10 @@ See the [voice-first placement study](design/voice-first-v07.md), [live composit
 A new input, a fresh view or a return after hiding starts with the voice pad. Repeated layout, width changes, panel closures and a restart in a still-visible editor preserve the page. An input restart still invalidates the old recording for safety. The old `voiceOnly` preference is ignored. The navigation keys never invoke the microphone or the system picker. Holding Space requests the Android input-method picker on either page when idle.
 
 Page changes replace the lower rows. The recording bar stays attached with the same PCM history. Two sets of key rows and one tool grid can be reused in the same editor. Centered rows skip baseline measurement. The view cache contains static keys, excludes editor text and drops disabled rows at the end of dictation. A saved pin for the old mode action now offers the other view. Theme and key outlines are persistent. Both Settings and the keyboard observe the borders preference so changing it inside the test field keeps the switch in sync.
+
+Manual keys and the Theme sample share `KeyFace`. The inset key surface, optional outline and number hint are drawn within one clickable cell. The voice pad keeps its own key treatment. The toolbar and four-column tray use the saved shortcut IDs. The Clipboard shortcut opens a local action panel. Paste, Copy and Cut check the field and the Clipboard actions preference again at dispatch.
+
+`SettingsActivity` uses native, scrollable groups from `SettingsUi`. Back returns from Model files to Languages and from each top-level page to home. The launcher and IME gear use the same home. The speech chip opens the language picker, and missing microphone permission or missing model files lead to the page where the user can resolve them. No permission is requested by page navigation.
 
 ## Recording and recognition
 

@@ -1,20 +1,16 @@
-# TinyASR Keyboard · 0.8.0
+# TinyASR Keyboard · 0.9.0
 
 **Offline voice typing for Android 10 and later.** Tap a text field to open the voice pad. Only a tap on the microphone starts recording. Switch to letters and back without leaving the editor.
 
-| Voice pad on opening | Typing after tapping the keyboard key |
-| --- | --- |
-| ![Compact pad with keyboard key at bottom right](docs/screens/v07/voice-360-en-light.png) | ![Letters with the wave key beside Space](docs/screens/v07/type-360-en-light.png) |
-
-These 360 dp Android views match v0.7. See [Termux voice typing](#termux-voice-typing) and [captures and validation](docs/VALIDATION-v08.md).
+See the [manual keyboard and settings study](docs/design/manual-v09.md) for layout targets and the [Android view checklist](tests/views/README.md) for verification. The [0.8.0 report](docs/VALIDATION-v08.md) covers the previous version.
 
 ## Install or update
 
-Open the signed **TinyASR-Keyboard-v0.8.0.apk** on an ARM64 or x86_64 device. Check the [file size and SHA-256](docs/VALIDATION-v08.md) against your copy. This development APK uses version code 8. A local build writes the APK under `build/`. Model files are separate.
+The 0.9.0 build targets ARM64 and x86_64 devices and uses version code 9. After verifying the signature and build, open **TinyASR-Keyboard-v0.9.0.apk** on Android. Local builds go under `build/`. Speech models are separate.
 
-- **Updating from v0.5, v0.6 or v0.7** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
-- **First install** — open **TinyASR Keyboard**, tap **Enable keyboard**, enable TinyASR in Android’s list, then return and choose it under **Active keyboard**. Tap **Allow microphone** if prompted.
-- **Prepare speech** — open **Speech languages**, search for a name or code, select one or more and tap **Save**. Check **Required files** and tap **Download missing files**. When the app says **Ready offline**, try the **Try your keyboard** field. Already installed the files? You can do this test offline.
+- **Updating from v0.5 through v0.8** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
+- **First install** — open **TinyASR Keyboard → Keyboard setup**, tap **Enable keyboard**, enable TinyASR in Android’s list, then return and choose it under **Active keyboard**. Tap **Allow microphone** if prompted.
+- **Prepare speech** — open **Languages → Speech languages**, search for a name or code, select one or more and tap **Save**. Check the download size under **Languages** and tap **Download missing files**. When the app says **Ready offline**, open **Voice typing** and tap **Try your keyboard**. Already installed the files? You can do this test offline.
 
 ## Quick start
 
@@ -23,59 +19,56 @@ These steps apply to ordinary text fields. The Termux terminal always requires a
 1. **Speak.** Place the cursor without selecting text. Tap the far-right microphone on either view. Start speaking when the waveform appears. The focused app shows and corrects words as you speak.
 2. **Pause or finish.** Tap **Ⅱ** to release the mic and **▶** to resume the same take. Tap **✓** once to finish. Sending a message is a separate action in your app. At two minutes of recorded audio, the take pauses and must be finished.
 3. **Switch views.** Tap the bottom-right **keyboard** for letters. Tap the **wave immediately right of Space** to return. A new field or reopening starts on the pad, regardless of the former Voice Only preference. There is no permanent mode switch. During a take you can change views and continue or resume speaking. Finish before using editing keys or switching input methods. Outside dictation, Enter can run the app’s action, including Send.
-4. **Show key outlines.** Tap the grid at the left, then **Theme → Key borders · Off → Done**. Tap **Key borders · On** to turn them off again. Or open TinyASR Keyboard and scroll below **Keyboard** to **Theme → Key borders**. The switch applies to both views in light and dark themes and starts off. Version 0.5 did not include it.
+4. **Show key outlines.** Tap the grid at the left, then **Theme → Key borders · Off → Done**. Tap **Key borders · On** to turn them off again. Or open **TinyASR Keyboard → Theme → Key borders** to preview the change. The switch applies to both views in light and dark themes and starts off. Version 0.5 did not include it.
 
-**Prefer to review first?** Turn off **Settings → Speech · on this device → Live typing**. Only the keyboard shows the draft until **✓** inserts the result. **×** discards it. In the default live mode the app may already have saved intermediate text. Hiding the keyboard, switching fields or locking the screen interrupts dictation and any text already visible can remain. If the app changes the draft, moves the cursor or cannot confirm ownership, dictation stops. For limited composing support, try review mode.
+**Prefer to review first?** Turn off **Settings → Voice typing → Live typing**. Only the keyboard shows the draft until **✓** inserts the result. **×** discards it. In the default live mode the app may already have saved intermediate text. Hiding the keyboard, switching fields or locking the screen interrupts dictation and any text already visible can remain. If the app changes the draft, moves the cursor or cannot confirm ownership, dictation stops. For limited composing support, try review mode.
 
 ## Termux voice typing
 
 **Off by default.** Use this only at a normal, visible line prompt you understand. The keyboard cannot tell when a shell is asking for a password or has switched to an interactive program. Even one printable character can trigger an action. Avoid passwords, secrets, raw input, interactive confirmations and programs that act on keystrokes. Release Ctrl, Alt and other modifiers first.
 
-1. In **TinyASR Keyboard → Speech · on this device**, turn on **Termux voice typing**. Return to the official Termux app (`com.termux`). No Termux setting changes are needed.
+1. In **TinyASR Keyboard → Voice typing**, turn on **Termux voice typing**. Return to the official Termux app (`com.termux`). No Termux setting changes are needed.
 2. Check the active terminal session and prompt. Tap the microphone and speak. The corrected preview stays in the keyboard regardless of **Live typing**. Pause, resume and switch views as usual.
 3. Tap **✓** to stop and review. The final words may differ from the preview. Scroll to check the entire line, including punctuation and shell syntax. **×** discards the draft.
 4. Confirm that the same prompt is still active. Tap **Insert** once to send the displayed text as one line. TinyASR sends no Enter. At a normal shell prompt, check the resulting line before manually pressing Enter. If delivery is uncertain, inspect the terminal before doing anything else.
 
-| Keyboard preview | Final review before insertion |
-| --- | --- |
-| ![Listening with a rolling keyboard preview](docs/screens/v08/termux-listening.png) | ![Final one-line review with separate Insert button](docs/screens/v08/termux-review.png) |
-
-[Settings switch](docs/screens/v08/termux-setting.png) · [Persian review](docs/screens/v08/termux-review-fa.png) · [Supported input types, safety limits and host simulation](docs/VALIDATION-v08.md). These are actual Android keyboard views with a simulated terminal connection. The terminal can change sessions or prompt state without notifying Android.
+The terminal can change sessions or prompt state without notifying Android. See [supported input types and limits of the host simulation](docs/VALIDATION-v08.md#supported-input).
 
 ## راهنمای سریع
 
-برای فارسی، در **Speech languages** گزینهٔ **Persian (fa)** را انتخاب کنید، **Save** را بزنید و فایل‌های لازم را با **Download missing files** بگیرید. با باز کردن صفحه‌کلید، اول پنل صوتی را می‌بینید. ضبط فقط با زدن میکروفون سمت راست شروع می‌شود. متن هم‌زمان در برنامه نوشته و اصلاح می‌شود. برای مکث و ادامه از دکمه‌های **Ⅱ** و **▶** استفاده کنید. تیک متن را نهایی می‌کند و پیام را نمی‌فرستد.
+برای فارسی، در **Languages → Speech languages** گزینهٔ **Persian (fa)** را انتخاب کنید، **Save** را بزنید و فایل‌های لازم را با **Download missing files** بگیرید. با باز کردن صفحه‌کلید، اول پنل صوتی را می‌بینید. ضبط فقط با زدن میکروفون سمت راست شروع می‌شود. متن هم‌زمان در برنامه نوشته و اصلاح می‌شود. برای مکث و ادامه از دکمه‌های **Ⅱ** و **▶** استفاده کنید. تیک متن را نهایی می‌کند و پیام را نمی‌فرستد.
 
-برای تایپ، دکمهٔ صفحه‌کلید پایین سمت راست را بزنید. با دکمهٔ موج کنار فاصله به پنل صوتی برگردید. جابه‌جایی ضبط یا مکث را تغییر نمی‌دهد. برای ویرایش دستی اول تیک را بزنید. نگه داشتن فاصله فهرست صفحه‌کلیدهای اندروید را باز می‌کند. اگر می‌خواهید متن تا زمان تأیید فقط در پنل بماند، **Live typing** را خاموش کنید. در این حالت ضربدر پیش‌نویس را کنار می‌گذارد.
+برای تایپ، دکمهٔ صفحه‌کلید پایین سمت راست را بزنید. با دکمهٔ موج کنار فاصله به پنل صوتی برگردید. جابه‌جایی ضبط یا مکث را تغییر نمی‌دهد. برای ویرایش دستی اول تیک را بزنید. نگه داشتن فاصله فهرست صفحه‌کلیدهای اندروید را باز می‌کند. اگر می‌خواهید متن تا زمان تأیید فقط در پنل بماند، **Voice typing → Live typing** را خاموش کنید. در این حالت ضربدر پیش‌نویس را کنار می‌گذارد.
 
-برای کادر دور کلیدها، در برنامه به بخش **Theme** زیر **Keyboard** بروید و **Key borders** را روشن کنید. از منوی چهارخانهٔ صفحه‌کلید هم به **Theme** دسترسی دارید. نسخهٔ ۰٫۵ این گزینه را نداشت.
+برای کادر دور کلیدها، در برنامه به بخش **Theme** بروید و **Key borders** را روشن کنید. از منوی چهارخانهٔ صفحه‌کلید هم به **Theme** دسترسی دارید. نسخهٔ ۰٫۵ این گزینه را نداشت.
 
-**ترموکس** — گزینهٔ **Termux voice typing** در بخش **Speech · on this device** به‌طور پیش‌فرض خاموش است. پس از روشن کردن آن، میکروفون را بزنید. متن فقط در صفحه‌کلید نمایش داده می‌شود. تیک را برای بازبینی متن نهایی بزنید. بعد از بررسی متن و اطمینان از اینکه هنوز در همان خط فرمان هستید، **Insert** را بزنید. متن در یک خط وارد می‌شود و صفحه‌کلید Enter نمی‌زند. ضربدر پیش‌نویس را حذف می‌کند. صفحه‌کلید نمی‌تواند درخواست رمز مخفی را تشخیص دهد. برای رمز، اطلاعات حساس یا برنامه‌های تعاملی استفاده نکنید. حتی یک حرف ممکن است عملی را اجرا کند.
+**ترموکس** — گزینهٔ **Termux voice typing** در بخش **Voice typing** به‌طور پیش‌فرض خاموش است. پس از روشن کردن آن، میکروفون را بزنید. متن فقط در صفحه‌کلید نمایش داده می‌شود. تیک را برای بازبینی متن نهایی بزنید. بعد از بررسی متن و اطمینان از اینکه هنوز در همان خط فرمان هستید، **Insert** را بزنید. متن در یک خط وارد می‌شود و صفحه‌کلید Enter نمی‌زند. ضربدر پیش‌نویس را حذف می‌کند. صفحه‌کلید نمی‌تواند درخواست رمز مخفی را تشخیص دهد. برای رمز، اطلاعات حساس یا برنامه‌های تعاملی استفاده نکنید. حتی یک حرف ممکن است عملی را اجرا کند.
 
 ## Speech languages and model files
 
 Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. For other sets the chip cycles through the selected codes alphabetically, then Auto. Larger sets and long pairs show **Auto · count**. Hold the chip or choose **Tools → Speech** to manage languages. With one language selected, a tap opens the list. Saving a changed multilingual selection resets speech to Auto.
 
-- **Single language** uses one recognizer and a shared voice activity detection file. Selecting several languages also requires a shared language detector for Auto. Changing the typing layout follows an installed, selected voice when there is an unambiguous match. An unavailable match leaves the current voice in place. If you explicitly select a missing voice, tapping the mic opens setup.
+- **Single language** uses one recognizer and a shared voice activity detection file. Selecting several languages also requires a shared language detector for Auto. Changing the typing layout follows an installed, selected voice when there is an unambiguous match. An unavailable match leaves the current voice in place. If you explicitly select a missing voice, tapping the mic opens **Languages** once microphone permission is granted.
 - **Auto** keeps all selected speech languages active across typing layout changes. TinyLID uses 2.4-second windows every 0.4 seconds. Two matching votes switch the single active decoder. An isolated borrowed word may stay in the surrounding script. The [word experiment](docs/WORD-PROBE-v04.md) remains outside the app.
 - Choose your speech mode before starting. While recording, the dictation controls replace the entire shortcuts row. Pause preserves the current language route and pending audio. Ending a take frees the recognizer.
 
-**Manage model files** lists installed and missing files. Select a file to see its languages and sizes. Use **Verify / repair** to check an installed file or **Download** for a missing one. **Remove** asks for confirmation, including a warning for a required file. Removing a shared pack affects every language using it. Cancelling a download keeps completed files. The catalog covers 38 packs and 94 language, script or dialect codes. Some spoken variants can only be selected separately. Each download is checked against pinned sizes and SHA-256 values before and after decompression.
+**Languages → Manage model files** lists installed and missing files. Select a file to see its languages and sizes. Use **Verify / repair** to check an installed file or **Download** for a missing one. **Remove** asks for confirmation, including a warning for a required file. Removing a shared pack affects every language using it. Cancelling a download keeps completed files. The catalog covers 38 packs and 94 language, script or dialect codes. Some spoken variants can only be selected separately. Each download is checked against pinned sizes and SHA-256 values before and after decompression.
 
 ## Typing and customization
 
 - Tap **Space** to insert one space. Slide left or right on the typing keyboard’s spacebar to move the cursor. Hold **Space** to open Android’s keyboard picker directly. Finish first, or discard a review draft. **Tools → System** also opens Android’s picker.
-- Tap the globe to cycle TinyASR [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Choose **Tools → Layouts** to select one by name. Holding the globe also opens Android’s picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
-- Tap the grid for tools. Hold a tile and drag it over a top shortcut to pin it, or drag one shortcut over another to swap them. Screen readers have pin actions. The left arrow closes the tray. Narrow keyboards fit fewer pins.
-- **Clipboard** asks the editor to paste. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
-- **Tools → Theme** offers System, Light and Dark. Turn on **Key borders** there or under **Settings → Theme** for individual outlines on typing and voice pad keys. Borders are off by default. **One-handed** cycles left, right and full width. **Resize** adjusts key height. Tap the height value to reset. Settings also offers a number row and touch feedback.
+- Choose **Languages → Typing layouts** to set the list. Tap the globe to cycle TinyASR [typing layouts](docs/TYPING-LAYOUTS.md), including Persian and Arabic. Choose **Tools → Layouts** to select one by name. Holding the globe also opens Android’s picker. Hold comma for emoji and Persian period for نیم‌فاصله. Use **?123** for numbers and symbols, then **ABC** to return.
+- In English and Persian, hold a letter with a small number to type that digit. When a letter also has variants, choose the digit or variant from the alternate row. **Preferences → Number row** replaces the hints with a separate row.
+- Tap the grid for tools. Hold a tile and drag it over a top shortcut to pin it, or drag one shortcut over another to swap them. Screen readers have pin actions. The Back arrow closes the tray. Narrow keyboards fit fewer pins.
+- **Clipboard** opens action cards. Tap **Paste** to ask the editor to paste, or use **Copy** or **Cut** on a selection. Turn off **Settings → Clipboard → Clipboard actions** to disable all three across the keyboard. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
+- **Tools → Theme** offers System, Light and Dark. Turn on **Key borders** there or under **Settings → Theme** for individual outlines on typing and voice pad keys. Borders are off by default. **One-handed** cycles left, right and full width. **Resize** adjusts key height. Tap the height value to reset. **Preferences** also offers key height and touch feedback.
 
 ## Privacy and troubleshooting
 
 - The manifest requests **microphone** and **internet**. The keyboard processes audio and drafts in memory. With Live typing on, the focused app receives revisions. There is no server speech provider, analytics, account, update installer or background audio recording. The only network feature is your explicitly requested recognizer, VAD and language detector downloads. No transcription runs on a server. The app hosting the editor controls how it handles text it receives.
-- Android password fields and editors requesting no personalized learning disable dictation and clipboard actions. Clipboard actions stay blocked in the Termux terminal even with voice enabled. Only a visible, listening keyboard requests that the screen stay on. Pausing clears that request. TinyASR logs no microphone audio or transcript. A terminal or its programs may keep their own input history. Enable **Advanced → Developer mode** if needed to collect **local signal measurements** covering input source, rate, duration, levels and event counts.
+- Android password fields and editors requesting no personalized learning disable dictation and clipboard actions. Clipboard actions stay blocked in the Termux terminal even with voice enabled. Only a visible, listening keyboard requests that the screen stay on. Pausing clears that request. TinyASR logs no microphone audio or transcript. A terminal or its programs may keep their own input history. Enable **About → Developer mode** if needed to collect **local signal measurements** covering input source, rate, duration, levels and event counts.
 - In single-language mode, very quiet audio with no streaming result may get one bounded, locally amplified second pass. True silence and utterances longer than the recovery window are not replayed. Failure messages distinguish missing input, muted input, low level, missing model, unsupported language and an editor refusing insertion.
-- If a downloaded pack gives no words, first verify **Speech languages**, test in the built-in field, check the device's global microphone access, then under **Developer mode** try **Use alternate microphone source** and repeat. Share only the diagnostic summary if needed, not private recordings.
+- If a downloaded pack gives no words, first verify **Languages → Speech languages**, test in the built-in field, check the device's global microphone access, then under **Developer mode** try **Use alternate microphone source** and repeat. Share only the diagnostic summary if needed, not private recordings.
 - Recognition can vary on repeated audio, including after a pause. Very quiet speech and short language switches can be wrong. Check the final text before sending.
 
 See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study](docs/design/voice-first-v07.md), [v0.8 validation](docs/VALIDATION-v08.md), [sustained switching measurements](docs/VALIDATION-v03.md) and [typing layouts](docs/TYPING-LAYOUTS.md).
@@ -85,10 +78,10 @@ See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study]
 Linux x86_64 builds use Bash, Python 3, Git, curl, unzip, zip, tar and a host C/C++ toolchain. Audio and view tests also use ffmpeg and Maven. No Android Studio required.
 
 - `scripts/setup-android.sh`: installs verified build tools privately under .deps (JDK17, SDK 34, Build Tools 34.0.0, NDK r29 and Rust 1.101.0).
-- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.8.0.apk` (version code 8). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
+- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.9.0.apk` (version code 9). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
 - `scripts/test.sh`: host typing logic, model planner, layout and catalog/manifest tests.
 - `scripts/test-routing.sh`: deterministic router checks using the same router class as the microphone. With public replay fixtures prepared, `scripts/test-routing.sh .deps/smoke` exercises changes during live drafts. `scripts/benchmark-routing.py` compares fixed and automatic recognition on hash-pinned public speech without adding audio or models to Git.
-- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See [validation](docs/VALIDATION-v08.md) for the current results.
-- `scripts/test-routing.sh --pause .deps/smoke` compares paused and uninterrupted routes on four public clips. `scripts/test-views.sh` exercises the real IME views and host JNI using Robolectric. See the [validation steps](docs/VALIDATION-v08.md) for prerequisites and limits.
+- `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See the [0.8.0 report](docs/VALIDATION-v08.md) for previous results.
+- `scripts/test-routing.sh --pause .deps/smoke` compares paused and uninterrupted routes on four public clips. `scripts/test-views.sh` exercises the real IME views and host JNI using Robolectric. See the [view checklist](tests/views/README.md) for the memory-only fixture reader and checks.
 
 TinyASR [pinned source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) is Apache-2.0. Its license is bundled. Downloadable models are not redistributed in the APK. [Model card](https://huggingface.co/TelegramMessenger/TinyASR) · [Silero VAD](https://github.com/snakers4/silero-vad).
