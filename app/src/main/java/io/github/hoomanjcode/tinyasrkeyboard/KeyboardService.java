@@ -568,6 +568,8 @@ public final class KeyboardService extends InputMethodService {
     }
     private View icon(LinearLayout bar,String glyph,String label,int color,Runnable fn){
         Glyph v=new Glyph(this,glyph,color==primary()?0xff163348:fg(),21);
+        if(glyph.equals("return")&&getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL)
+            v.setScaleX(-1);
         action(v,label,fn);
         plate(v,color,18,7,7);
         bar.addView(v,new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -738,10 +740,11 @@ public final class KeyboardService extends InputMethodService {
     }
     private void clipboardPanel(int height){
         boolean restricted=clipboardBlocked();
+        int direction=getResources().getConfiguration().getLayoutDirection();
         LinearLayout top=row();
         LinearLayout paste=new LinearLayout(this);
         paste.setGravity(Gravity.CENTER_VERTICAL);
-        paste.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
+        paste.setLayoutDirection(direction);
         Glyph icon=new Glyph(this,"clipboard",fg(),23);
         paste.addView(icon,dp(32),-1);
         LinearLayout copy=new LinearLayout(this);
@@ -763,7 +766,7 @@ public final class KeyboardService extends InputMethodService {
         }
         paste.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         Glyph arrow=new Glyph(this,"forward",fg(),18);
-        if(paste.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL)arrow.setScaleX(-1);
+        if(direction==View.LAYOUT_DIRECTION_RTL)arrow.setScaleX(-1);
         paste.addView(arrow,dp(24),-1);
         action(paste,"Paste from clipboard",()->editorAction(android.R.id.paste));
         plate(paste,normal(),18,3,3);
@@ -772,6 +775,7 @@ public final class KeyboardService extends InputMethodService {
         add(top,paste,1,height+8,0);
 
         LinearLayout actions=row();
+        actions.setLayoutDirection(direction);
         clipboardCard(actions,"copy","Copy","Copy selection",height,restricted,()->editorAction(android.R.id.copy));
         clipboardCard(actions,"cut","Cut","Cut selection",height,restricted,()->editorAction(android.R.id.cut));
         clipboardCard(actions,"lock","Privacy","Clipboard privacy settings",height,false,()->openSettings("clipboard"));

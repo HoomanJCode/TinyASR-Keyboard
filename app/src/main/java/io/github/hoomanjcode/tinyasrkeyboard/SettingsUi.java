@@ -181,6 +181,10 @@ final class SettingsUi {
         }
         Switch toggle(String symbol,String title,String detail,String key,boolean fallback){
             LinearLayout row=item(symbol,title);
+            // Keep the glyph beside the switch even when its warning spans several lines.
+            LinearLayout.LayoutParams leading=(LinearLayout.LayoutParams)row.getChildAt(0).getLayoutParams();
+            leading.gravity=Gravity.TOP;
+            leading.topMargin=dp(10);
             LinearLayout labels=labels(row);
             Switch control=new Switch(host);
             control.setText(title);

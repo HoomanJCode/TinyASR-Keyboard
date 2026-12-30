@@ -1566,6 +1566,12 @@ public class ViewsTest {
 
     @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
     public void settingsRtl()throws Exception{
+        width=393;
+        tap("Clipboard");
+        assertEquals(-1f,button("Close panel").getScaleX(),0f);
+        shot("clipboard-rtl");
+        tap("Close panel");
+        assertEquals(0,lastAction);
         SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
         settingsTap(page,"Theme");
         View back=find(page.getWindow().getDecorView(),"Back");

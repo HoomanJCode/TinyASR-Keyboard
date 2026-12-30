@@ -56,6 +56,8 @@ public final class SettingsActivity extends Activity {
                 ==Configuration.UI_MODE_NIGHT_YES);
         setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(saved);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                |WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         try{store=new ModelStore(this);}
         catch(Exception unavailable){
             TextView error=new TextView(this);
