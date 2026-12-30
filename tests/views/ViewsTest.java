@@ -357,8 +357,12 @@ public class ViewsTest {
         }
         tap("Return to letters");
         lastAction=0;
+        tap("Clipboard");
+        assertEquals(0,lastAction);
+        shot("clipboard");
         tap("Paste from clipboard");
         assertEquals(android.R.id.paste,lastAction);
+        tap("Close panel");
         tap("Numbers and symbols");tap("Switch symbol page");
         tap("Return to letters");
         tap("Open tools");tap("Emoji");
@@ -389,10 +393,10 @@ public class ViewsTest {
         info.inputType=0x81;
         start();
         assertFalse(button("Microphone disabled").isEnabled());
-        assertFalse(button("Paste from clipboard").isEnabled());
+        assertFalse(button("Clipboard").isEnabled());
         for(int i=0;i<2;i++){
             tap("Open tools");
-            assertFalse(find(view.getChildAt(1),"Paste from clipboard").isEnabled());
+            assertFalse(find(view.getChildAt(1),"Clipboard").isEnabled());
             tap("Close panel");
         }
         tap("Text editing");
@@ -403,7 +407,7 @@ public class ViewsTest {
         info.inputType=1;info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
         start();
         assertFalse(button("Microphone disabled").isEnabled());
-        assertFalse(button("Paste from clipboard").isEnabled());
+        assertFalse(button("Clipboard").isEnabled());
     }
 
     @Test public void interruptions()throws Exception{
@@ -753,8 +757,15 @@ public class ViewsTest {
         }
         return null;
     }
+    private void settingsTap(SettingsActivity page,String title){
+        View row=page.getWindow().getDecorView().findViewWithTag(title);
+        assertNotNull(title,row);
+        assertTrue(title,row.isShown()&&row.performClick());
+        idle(32);
+    }
     private Switch setting(String label){
         SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,label.equals("Key borders")?"Theme":"Voice typing");
         Switch control=option(page.getWindow().getDecorView(),label);
         assertNotNull(label,control);
         return control;
@@ -764,6 +775,7 @@ public class ViewsTest {
         Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
         assertEquals(SettingsActivity.class.getName(),intent.getComponent().getClassName());
         SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        settingsTap(settings,"Voice typing");
         Switch live=option(settings.getWindow().getDecorView(),"Live typing");
         assertTrue(live.isChecked());
         live.performClick();
@@ -921,6 +933,7 @@ public class ViewsTest {
         tap("Keyboard settings");
         Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
         SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        settingsTap(settings,"Theme");
         View root=settings.getWindow().getDecorView();
         Switch toggle=option(root,"Key borders");
         EditText input=testField(root);
@@ -965,6 +978,8 @@ public class ViewsTest {
     @Test public void voiceFirstLifecycle()throws Exception{
         Clip clip=source("jfk.pcm");
         SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Voice typing");
+        assertNotNull(option(page.getWindow().getDecorView(),"Live typing"));
         assertNull(option(page.getWindow().getDecorView(),"Voice only · hide letter keys"));
         for(boolean old:new boolean[]{true,false}){
             store.prefs.edit().putBoolean("voiceOnly",old).putInt("theme",2).apply();
@@ -1140,11 +1155,12 @@ public class ViewsTest {
         timed("Keyboard settings","Open tools");
         Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
         SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        settingsTap(page,"Voice typing");
         Switch toggle=option(page.getWindow().getDecorView(),"Termux voice typing");
         assertFalse(toggle.isChecked());
         if(captureSettings){
             idle(50);
-            capture((View)toggle.getParent(),"termux-setting");
+            capture(page.findViewById(android.R.id.content),"termux-setting");
         }
         toggle.performClick();
         assertTrue(setting("Termux voice typing").isChecked());
@@ -1157,7 +1173,7 @@ public class ViewsTest {
         button("Microphone disabled").performClick();
         optIn(true);
         assertTrue(button("Start dictation").isEnabled());
-        assertFalse(button("Paste from clipboard").isEnabled());
+        assertFalse(button("Clipboard").isEnabled());
         tap("Text editing");
         assertFalse(button("Copy").isEnabled());
         assertFalse(button("Cut").isEnabled());
@@ -1408,5 +1424,132 @@ public class ViewsTest {
         tap("Discard Termux preview");
         assertNotNull(button("Show typing keyboard"));
         pty.check();
+    }
+
+    @Test public void manualNumberHints()throws Exception{
+        tap("Show typing keyboard");
+        layout();
+        assertTrue(button("Shift").getWidth()>=96);
+        assertTrue(button("Delete").getWidth()>=96);
+        assertTrue(button("q") instanceof KeyFace.Numbered);
+        tap("q");
+        assertTrue(button("q").performLongClick());
+        assertEquals("existingq1",field.toString());
+        // The digit and the original letter variants must remain accessible.
+        assertTrue(button("e").performLongClick());
+        tap("3");
+        assertTrue(button("e").performLongClick());
+        tap("é");
+        assertEquals("existingq13é",field.toString());
+        tap("Switch typing language");
+        layout();
+        assertTrue(button("Hamza").getWidth()>=96);
+        assertTrue(button("Delete").getWidth()>=96);
+        assertTrue(button("ض").performLongClick());
+        assertTrue(button("ه").performLongClick());
+        tap("۸");
+        assertEquals("existingq13é۱۸",field.toString());
+        store.prefs.edit().putBoolean("numberRow",true).apply();
+        start();
+        tap("Show typing keyboard");
+        assertFalse(button("ض") instanceof KeyFace.Numbered);
+        tap("۱");
+        assertEquals("existingq13é۱۸۱",field.toString());
+        shot("numbers-fa");
+        store.prefs.edit().putBoolean("numberRow",false).putInt("height",40).putInt("hand",2).apply();
+        start();
+        tap("Show typing keyboard");
+        shot("compact-fa");
+        assertEquals(0,sends);
+        assertEquals(0,picker.requests);
+    }
+
+    @Test public void clipboardActions()throws Exception{
+        Clip clip=source("jfk.pcm");
+        store.prefs.edit().putInt("theme",2).apply();
+        start();
+        timed("Clipboard","Paste from clipboard");
+        assertEquals(0,lastAction);
+        shot("clipboard-dark");
+        tap("Copy selection");assertEquals(android.R.id.copy,lastAction);
+        tap("Cut selection");assertEquals(android.R.id.cut,lastAction);
+        lastAction=0;
+        View oldPaste=button("Paste from clipboard");
+        tap("Clipboard privacy settings");
+        Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        assertEquals("clipboard",intent.getStringExtra("page"));
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class,intent).setup().get();
+        Switch access=option(page.getWindow().getDecorView(),"Clipboard actions");
+        assertTrue(access.isChecked());
+        access.performClick();
+        oldPaste.performClick();
+        assertEquals(0,lastAction);
+        start();
+        assertFalse(button("Clipboard").isEnabled());
+        tap("Text editing");
+        assertFalse(button("Copy").isEnabled());
+        assertFalse(button("Cut").isEnabled());
+        assertFalse(button("Paste into editor").isEnabled());
+        assertTrue(button("Move cursor right").isEnabled());
+        access.performClick();
+        start();
+        tap("Open tools");
+        assertTrue(find(view.getChildAt(1),"Clipboard").performClick());
+        assertEquals(0,lastAction);
+        tap("Paste from clipboard");
+        assertEquals(android.R.id.paste,lastAction);
+        assertEquals(0,commits);
+        assertNull(clip.device);
+    }
+
+    private void settingsFrame(SettingsActivity page,String name)throws Exception{
+        idle(50);
+        View content=page.findViewById(android.R.id.content);
+        assertTrue(content.getWidth()>0&&content.getHeight()>0);
+        capture(content,name);
+    }
+    @Test public void settingsSections()throws Exception{
+        Clip clip=source("jfk.pcm");
+        for(int theme:new int[]{1,2}){
+            String suffix=theme==1?"-light":"-dark";
+            store.prefs.edit().putInt("theme",theme).putBoolean("developerMode",false).apply();
+            SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+            View decor=page.getWindow().getDecorView();
+            settingsFrame(page,"settings-home"+suffix);
+            for(String section:new String[]{"Voice typing","Languages","Preferences","Theme",
+                    "Clipboard","Keyboard setup","Privacy","About"}){
+                settingsTap(page,section);
+                assertEquals(section,page.getTitle().toString());
+                settingsFrame(page,"settings-"+section.toLowerCase(Locale.ROOT).replace(' ','-')+suffix);
+                if(section.equals("Languages")){
+                    settingsTap(page,"Manage model files");
+                    assertEquals("Model files",page.getTitle().toString());
+                    settingsFrame(page,"settings-models"+suffix);
+                    page.onBackPressed();
+                    assertEquals("Languages",page.getTitle().toString());
+                }else if(section.equals("About")){
+                    View diagnostics=decor.findViewWithTag("Show last capture diagnostics");
+                    assertFalse(diagnostics.isShown());
+                    Switch developer=option(decor,"Developer mode");
+                    developer.performClick();
+                    assertTrue(diagnostics.isShown());
+                    developer.performClick();
+                    assertFalse(diagnostics.isShown());
+                }
+                assertTrue(find(decor,"Back").performClick());
+                assertEquals("TinyASR Keyboard",page.getTitle().toString());
+            }
+        }
+        assertEquals(0,commits);
+        assertNull(clip.device);
+    }
+
+    @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
+    public void settingsRtl()throws Exception{
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Theme");
+        View back=find(page.getWindow().getDecorView(),"Back");
+        assertEquals(-1f,back.getScaleX(),0f);
+        settingsFrame(page,"settings-theme-rtl");
     }
 }
