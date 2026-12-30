@@ -66,24 +66,24 @@
 <text x="286.2" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">k</text>
 <rect x="305.9" y="99" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
 <text x="321.6" y="127" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">l</text>
-<rect x="5" y="147" width="53.9" height="42" rx="10" fill="#485364" stroke="none"/>
-<path d="M2 12l10-9 10 9h-5v8H7v-8z" transform="translate(21.932692307692307 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="62.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="77.9" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">z</text>
-<rect x="96.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="111.9" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">x</text>
-<rect x="130.9" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="146.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">c</text>
-<rect x="165.0" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
+<rect x="5" y="147" width="49.1" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M2 12l10-9 10 9h-5v8H7v-8z" transform="translate(19.549999999999997 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="58.1" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="73.8" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">z</text>
+<rect x="93.5" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="109.2" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">x</text>
+<rect x="128.9" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="144.6" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">c</text>
+<rect x="164.3" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
 <text x="180.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">v</text>
-<rect x="199.0" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="214.0" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">b</text>
-<rect x="233.1" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="248.1" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">n</text>
-<rect x="267.1" y="147" width="30.0" height="42" rx="10" fill="#393f49" stroke="none"/>
-<text x="282.1" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">m</text>
-<rect x="301.1" y="147" width="53.9" height="42" rx="10" fill="#485364" stroke="none"/>
-<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(318.06730769230774 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="199.7" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="215.4" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">b</text>
+<rect x="235.1" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="250.8" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">n</text>
+<rect x="270.5" y="147" width="31.4" height="42" rx="10" fill="#393f49" stroke="none"/>
+<text x="286.2" y="175" text-anchor="middle" font-size="20" fill="#edf2fa" font-weight="400">m</text>
+<rect x="305.9" y="147" width="49.1" height="42" rx="10" fill="#485364" stroke="none"/>
+<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(320.45 158) scale(.8333)" fill="none" stroke="#edf2fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="5" y="195" width="49.1" height="42" rx="10" fill="#485364" stroke="none"/>
 <text x="29.549999999999997" y="221" text-anchor="middle" font-size="13" fill="#edf2fa" font-weight="400">?123</text>
 <rect x="58.1" y="195" width="27.9" height="42" rx="10" fill="#393f49" stroke="none"/>
@@ -111,84 +111,82 @@
 <text x="276" y="27" text-anchor="middle" font-size="9" fill="#21313e" font-weight="700">EN+FA Auto</text>
 <rect x="316" y="7" width="34" height="34" rx="17" fill="#ffffff" stroke="none"/>
 <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" transform="translate(323 14) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="17.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ض</text>
-<text x="26.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۱</text>
-<rect x="34.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="47.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ص</text>
-<text x="56.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۲</text>
-<rect x="64.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="76.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ث</text>
-<text x="85.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۳</text>
-<rect x="93.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="106.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ق</text>
-<text x="115.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۴</text>
-<rect x="123.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="135.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ف</text>
-<text x="144.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۵</text>
-<rect x="152.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="165.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">غ</text>
-<text x="174.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۶</text>
-<rect x="182.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="194.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ع</text>
-<text x="203.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۷</text>
-<rect x="211.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="224.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ه</text>
-<text x="233.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۸</text>
-<rect x="241.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="253.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">خ</text>
-<text x="262.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۹</text>
-<rect x="270.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="283.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ح</text>
-<text x="292.0" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۰</text>
-<rect x="300.0" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="312.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ج</text>
-<rect x="329.5" y="51" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="342.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">چ</text>
-<rect x="19.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="32.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ش</text>
-<rect x="49.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="62.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">س</text>
-<rect x="78.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="91.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ی</text>
-<rect x="108.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="121.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ب</text>
-<rect x="137.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="150.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ل</text>
-<rect x="167.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<rect x="5" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="19.1" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ض</text>
+<text x="29.2" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۱</text>
+<rect x="37.2" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="51.3" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ص</text>
+<text x="61.4" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۲</text>
+<rect x="69.4" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="83.5" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ث</text>
+<text x="93.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۳</text>
+<rect x="101.5" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="115.6" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ق</text>
+<text x="125.7" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۴</text>
+<rect x="133.7" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="147.8" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ف</text>
+<text x="157.9" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۵</text>
+<rect x="165.9" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="180.0" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">غ</text>
+<text x="190.1" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۶</text>
+<rect x="198.1" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="212.2" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ع</text>
+<text x="222.3" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۷</text>
+<rect x="230.3" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="244.4" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ه</text>
+<text x="254.5" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۸</text>
+<rect x="262.5" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="276.5" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">خ</text>
+<text x="286.6" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۹</text>
+<rect x="294.6" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="308.7" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ح</text>
+<text x="318.8" y="61" text-anchor="end" font-size="10" fill="#526477" font-weight="400">۰</text>
+<rect x="326.8" y="51" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="340.9" y="82" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ج</text>
+<rect x="5" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="19.1" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ش</text>
+<rect x="37.2" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="51.3" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">س</text>
+<rect x="69.4" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="83.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ی</text>
+<rect x="101.5" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="115.6" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ب</text>
+<rect x="133.7" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="147.8" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ل</text>
+<rect x="165.9" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
 <text x="180.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ا</text>
-<rect x="196.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="209.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ت</text>
-<rect x="226.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="239.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ن</text>
-<rect x="255.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="268.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">م</text>
-<rect x="285.2" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="298.0" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ک</text>
-<rect x="314.8" y="99" width="25.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="327.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">گ</text>
-<rect x="5" y="147" width="44.5" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
-<text x="27.3" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">◌ٔ</text>
-<rect x="53.5" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="65.8" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ظ</text>
-<rect x="82.1" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="94.4" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ط</text>
-<rect x="110.6" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="122.9" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ز</text>
-<rect x="139.2" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="151.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ر</text>
-<rect x="167.7" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="180.0" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ذ</text>
-<rect x="196.3" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="208.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">د</text>
-<rect x="224.8" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="237.1" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">پ</text>
-<rect x="253.4" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="265.6" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">و</text>
-<rect x="281.9" y="147" width="24.5" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
-<text x="294.2" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ژ</text>
-<rect x="310.5" y="147" width="44.5" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
-<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(322.733870967742 158) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="198.1" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="212.2" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ت</text>
+<rect x="230.3" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="244.4" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ن</text>
+<rect x="262.5" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="276.5" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">م</text>
+<rect x="294.6" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="308.7" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ک</text>
+<rect x="326.8" y="99" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="340.9" y="127" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">گ</text>
+<rect x="5" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="19.1" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ظ</text>
+<rect x="37.2" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="51.3" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ط</text>
+<rect x="69.4" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="83.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ز</text>
+<rect x="101.5" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="115.6" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ر</text>
+<rect x="133.7" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="147.8" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ذ</text>
+<rect x="165.9" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="180.0" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">د</text>
+<rect x="198.1" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="212.2" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">پ</text>
+<rect x="230.3" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="244.4" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">و</text>
+<rect x="262.5" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="276.5" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">چ</text>
+<rect x="294.6" y="147" width="28.2" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
+<text x="308.7" y="175" text-anchor="middle" font-size="20" fill="#21313e" font-weight="400">ژ</text>
+<rect x="326.8" y="147" width="28.2" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
+<path d="M2 12l6-7h13v14H8z M11 9l6 6m-6 0 6-6" transform="translate(330.9090909090909 158) scale(.8333)" fill="none" stroke="#21313e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="5" y="195" width="49.1" height="42" rx="10" fill="#d2dfed" stroke="#586e84"/>
 <text x="29.549999999999997" y="221" text-anchor="middle" font-size="13" fill="#21313e" font-weight="400">?123</text>
 <rect x="58.1" y="195" width="27.9" height="42" rx="10" fill="#ffffff" stroke="#586e84"/>
