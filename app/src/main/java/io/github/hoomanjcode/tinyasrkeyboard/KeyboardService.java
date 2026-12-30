@@ -35,6 +35,8 @@ public final class KeyboardService extends InputMethodService {
     private void clearCaches(){rows.evictAll();grid.evictAll();plans.evictAll();}
     private SpeechMode speech;
     private EditorDraft draft;
+    private TermuxInput terminal;
+    private TermuxReview review;
     private boolean inline;
     private boolean filesReady;
     private boolean showing, fa, shift, caps, tools;
@@ -54,6 +56,10 @@ public final class KeyboardService extends InputMethodService {
         @Override public void onReceive(Context context,Intent intent){abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(TermuxInput.PREFERENCE.equals(key)){
+            if(terminal!=null)abort();
+            else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
+        }
         if("keyBorders".equals(key)&&live==null&&showing&&surface!=null)render();
         if(live!=null&&(key==null||key.startsWith("pack:")||key.startsWith("speech")||
                 key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic")))abort();
@@ -118,9 +124,24 @@ public final class KeyboardService extends InputMethodService {
         render();
     }
     private void hidden(){showing=false;page=Page.VOICE;closePanels();clearTake();clearCaches();}
-    @Override public void onFinishInputView(boolean finishing){hidden();super.onFinishInputView(finishing);}
+    // InputMethodService defaults can call finishComposingText. Termux flushes that to the PTY.
+    private boolean terminalConnection(){
+        return terminal!=null||TermuxInput.terminal(getCurrentInputEditorInfo());
+    }
+    @Override public void onFinishInputView(boolean finishing){
+        boolean skipFlush=terminalConnection();
+        hidden();
+        if(!skipFlush)super.onFinishInputView(finishing);
+    }
+    @Override public void onFinishCandidatesView(boolean finishing){
+        if(!terminalConnection())super.onFinishCandidatesView(finishing);
+    }
     @Override public void onWindowHidden(){hidden();super.onWindowHidden();}
-    @Override public void onFinishInput(){hidden();super.onFinishInput();}
+    @Override public void onFinishInput(){
+        boolean skipFlush=terminalConnection();
+        hidden();
+        if(!skipFlush)super.onFinishInput();
+    }
     @Override public void onUnbindInput(){hidden();super.onUnbindInput();}
     @Override public void onConfigurationChanged(Configuration config){hidden();super.onConfigurationChanged(config);}
     @Override public void onLowMemory(){abort();clearCaches();super.onLowMemory();}
@@ -137,12 +158,20 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public void onUpdateSelection(int os,int oe,int ns,int ne,int start,int end){
         super.onUpdateSelection(os,oe,ns,ne,start,end);
-        if(draft!=null&&!draft.selection(ns,ne,start,end))abort();
+        if(terminal!=null&&(ns!=os||ne!=oe||start>=0||end>=0))abort();
+        else if(draft!=null&&!draft.selection(ns,ne,start,end))abort();
     }
     private boolean protectedField(){
         EditorInfo e=getCurrentInputEditorInfo();
         return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0||
                 (e.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;
+    }
+    // This exception is for dictation only. Clipboard, editing and password checks stay intact.
+    private boolean termuxEnabled(){
+        return store!=null&&store.prefs.getBoolean(TermuxInput.PREFERENCE,false);
+    }
+    private boolean voiceBlocked(){
+        return protectedField()&&!(termuxEnabled()&&TermuxInput.eligible(getCurrentInputEditorInfo()));
     }
     private boolean visible(){
         return showing&&surface!=null&&surface.isAttachedToWindow()&&surface.isShown()&&
@@ -151,8 +180,9 @@ public final class KeyboardService extends InputMethodService {
     }
     private boolean owns(int id){
         EditorInfo e=getCurrentInputEditorInfo();
-        return live!=null&&e!=null&&e==editorAtStart&&!needsPermission()&&
-                VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),visible(),protectedField());
+        if(live==null||e==null||e!=editorAtStart||needsPermission())return false;
+        boolean blocked=terminal==null?protectedField():!termuxEnabled()||!terminal.matches(e);
+        return VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),visible(),blocked);
     }
     private final Runnable guard=new Runnable(){
         @Override public void run(){
@@ -176,6 +206,9 @@ public final class KeyboardService extends InputMethodService {
             grid.evictAll();
         }
         if(recording!=null)recording.preview("");
+        if(review!=null)review.clear();
+        review=null;
+        terminal=null;
         live=null;recording=null;owner=null;editorAtStart=null;
         if(same&&previous!=null)previous.release();
     }
@@ -276,7 +309,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private long lastVoiceTap=-1000;
     private void mic(){
-        if(live!=null||!visible()||protectedField()||SystemClock.elapsedRealtime()-lastVoiceTap<250)return;
+        if(live!=null||!visible()||voiceBlocked()||SystemClock.elapsedRealtime()-lastVoiceTap<250)return;
         if(store==null){message("Model catalog unavailable");return;}
         if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");settings();return;}
         SpeechMode active=store.speechMode();
@@ -286,12 +319,19 @@ public final class KeyboardService extends InputMethodService {
         if(c==null)return;
         final int id=++generation;
         EditorInfo target=getCurrentInputEditorInfo();
-        EditorDraft initial=EditorDraft.begin(c,active.routes().get(0),()->owns(id));
-        if(initial==null){message("Place the cursor in a text field that supports dictation");return;}
+        TermuxInput raw=TermuxInput.eligible(target)&&termuxEnabled()?new TermuxInput(target):null;
+        EditorDraft initial=null;
+        if(raw==null){
+            if(protectedField())return;
+            initial=EditorDraft.begin(c,active.routes().get(0),()->owns(id));
+            if(initial==null){message("Place the cursor in a text field that supports dictation");return;}
+        }
         if(id!=generation||target!=getCurrentInputEditorInfo()||c!=getCurrentInputConnection()
-                ||!visible()||protectedField())return;
+                ||!visible()||needsPermission()||
+                (raw==null?protectedField():!termuxEnabled()||!raw.matches(target)))return;
         owner=c;editorAtStart=target;
-        inline=store.prefs.getBoolean("liveTyping",true);
+        terminal=raw;
+        inline=raw==null&&store.prefs.getBoolean("liveTyping",true);
         draft=initial;
         live=new LiveDictation(store,plan,new LiveDictation.Listener(){
             // Only the most recent complete utterance is useful if the UI is busy.
@@ -308,9 +348,9 @@ public final class KeyboardService extends InputMethodService {
                 if(latest.getAndSet(words)!=null)return;
                 main.post(()->{
                     String s=latest.getAndSet(null);
-                    if(id!=generation||live==null||live.state.finishing()||live.state.idle())return;
+                    if(id!=generation||live==null||review!=null||live.state.finishing()||live.state.idle())return;
                     if(!owns(id)){abort();return;}
-                    if(!inline)recording.preview(s);
+                    if(!inline)recording.preview(terminal==null?s:TermuxInput.oneLine(s));
                     else if(!draft.update(s,false)&&id==generation){
                         abort();
                         message("Editor changed or cannot revise text. Try turning off Live typing.");
@@ -319,7 +359,7 @@ public final class KeyboardService extends InputMethodService {
             }
             public void limit(){
                 main.post(()->{
-                    if(owns(id)&&!live.state.finishing()){
+                    if(owns(id)&&review==null&&!live.state.finishing()){
                         showPhase(false);
                         message("Two-minute limit reached. Finish this take.");
                     }
@@ -334,6 +374,7 @@ public final class KeyboardService extends InputMethodService {
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
             inline?null:()->{if(id==generation)abort();},()->transition(id,"pause"),()->transition(id,"resume"),
             ()->transition(id,"accept"));
+        if(raw!=null)recording.forTermux();
         if(panelOpen()){
             // A tools panel would otherwise freeze without a way to navigate.
             closePanels();
@@ -368,19 +409,42 @@ public final class KeyboardService extends InputMethodService {
         recording.show(live.state.phase(),opening);
     }
     private void result(int id,String words,String error,String diagnostics){
-        if(generation!=id||live==null)return;
+        if(generation!=id||live==null||review!=null)return;
         if(!owns(id)){abort();return;}
         if(store.prefs.getBoolean("developerMode",false))
             store.prefs.edit().putString("lastCaptureSummary",diagnostics).apply();
         if(error==null&&live.state.finishing()&&!words.isEmpty()){
-            // Claim before entering the app. commitText replaces the verified draft once.
-            if(live.state.complete()&&!draft.update(words,true))
+            if(terminal!=null){
+                String line=TermuxInput.oneLine(words);
+                if(!line.isEmpty()&&live.state.review()){
+                    recording.preview("");
+                    review=new TermuxReview(this,line,fg(),normal(),mod(),primary(),
+                            ()->{if(id==generation)abort();},()->insertTermux(id));
+                    render();
+                    return;
+                }
+                error="No printable text to insert";
+            }else if(live.state.complete()&&!draft.update(words,true))
                 error="Editor changed or could not accept dictation";
         }
         if(id==generation){
             clearTake();
             render();
             if(error!=null)message(error);
+        }
+    }
+    private void insertTermux(int id){
+        if(id!=generation||terminal==null||review==null)return;
+        if(!owns(id)){abort();return;}
+        // Claim before crossing the app boundary. An error cannot tell us how much was written.
+        if(!live.state.insert())return;
+        boolean accepted=false;
+        try{
+            accepted=owner.commitText(review.line(),1);
+        }catch(RuntimeException ignored){ /* Connection lost or delivery uncertain. Never retry. */ }
+        if(id==generation){
+            abort();
+            if(!accepted)message("Insertion uncertain. Check Termux before trying again.");
         }
     }
     private boolean needsPermission(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;}
@@ -391,10 +455,13 @@ public final class KeyboardService extends InputMethodService {
         return label.toString();
     }
     private String micLabel(){
-        if(protectedField())return "Microphone disabled in private fields";
+        if(TermuxInput.eligible(getCurrentInputEditorInfo())&&!termuxEnabled())
+            return "Microphone disabled. Enable Termux voice typing in Settings";
+        if(voiceBlocked())return "Microphone disabled in private fields";
         if(speech==null||!filesReady)return "Open speech downloads in settings";
         if(needsPermission())return "Open settings to allow microphone";
-        return "Start dictation, "+speechName(speech);
+        return "Start dictation, "+speechName(speech)+
+                (TermuxInput.eligible(getCurrentInputEditorInfo())?", review before inserting into Termux":"");
     }
     private String savedPins(){return store==null?"":store.prefs.getString("pins","");}
     private void pin(int index,Shortcut shortcut){
@@ -549,7 +616,7 @@ public final class KeyboardService extends InputMethodService {
         }
         View mic=icon(bar,"mic",micLabel(),normal(),this::mic);
         microphone=mic;
-        if(protectedField()||store==null)disable(mic);
+        if(voiceBlocked()||store==null)disable(mic);
     }
     private void updateSpeechChip(){
         boolean multiple=speech.selected.size()>1;
@@ -822,7 +889,8 @@ public final class KeyboardService extends InputMethodService {
     private void render(boolean keepToolbar){
         if(surface==null)return;
         // Keep the same attached recording bar, including its live PCM history and controls.
-        boolean keep=live==null?keepToolbar:surface.getChildAt(0)==recording;
+        View header=review==null?recording:review;
+        boolean keep=live==null?keepToolbar:surface.getChildAt(0)==header;
         if(keep)surface.removeViews(1,surface.getChildCount()-1);
         else surface.removeAllViews();
         int width=surface.getWidth()>0?Math.round(surface.getWidth()/getResources().getDisplayMetrics().density):
@@ -837,7 +905,7 @@ public final class KeyboardService extends InputMethodService {
         boolean numbers=store!=null&&store.prefs.getBoolean("numberRow",false);
         int panelH=(4*h+(numbers?h-8:0))/3;
         if(!keep){
-            if(live!=null)surface.addView(recording,new LinearLayout.LayoutParams(-1,dp(48)));
+            if(live!=null)surface.addView(header,new LinearLayout.LayoutParams(-1,review==null?dp(48):-2));
             else toolbar(width-inset-6);
         }
         if(chooseLayout){

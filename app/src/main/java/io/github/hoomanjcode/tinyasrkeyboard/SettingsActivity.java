@@ -54,6 +54,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout voice=group("Speech · on this device");
         toggle(voice,"Live typing","liveTyping",true);
         voice.addView(text("Show and correct words in the app as you speak. Turn off to keep a private preview until you tap ✓.",14,quiet()));
+        toggle(voice,"Termux voice typing",TermuxInput.PREFERENCE,false);
+        voice.addView(text("Termux can’t identify hidden password prompts. Avoid passwords, secrets and interactive or raw prompts. Even one character can trigger an action. Tap ✓ to review, then Insert for one line without Enter.",14,quiet()));
         langValue=line(voice,"Speech languages","",()->selectMany(true));
         voice.addView(text("Tap the keyboard speech chip to cycle through your languages and Auto. A single language follows the typing layout when its files are ready. Auto listens for sustained changes in speech.",14,quiet()));
         packSummary=text("",14,ink());pad(packSummary,0,8);voice.addView(packSummary);
@@ -75,7 +77,7 @@ public final class SettingsActivity extends Activity {
         toggle(dev,"Use alternate microphone source","recognitionMic",false);
         button(dev,"Show last capture diagnostics",()->new AlertDialog.Builder(this).setTitle("Local diagnostics").setMessage(store.prefs.getString("lastCaptureSummary","No completed capture in Developer mode.")+"\n\nSignal measurements only; no recording or transcript.").setPositiveButton("OK",null).show());
         developer.setOnCheckedChangeListener((v,on)->{android.content.SharedPreferences.Editor edit=store.prefs.edit().putBoolean("developerMode",on);if(!on)edit.remove("lastCaptureSummary");edit.apply();dev.setVisibility(on?View.VISIBLE:View.GONE);});
-        TextView privacy=text("Speech stays on your device. Network access is only for model files you choose to download. Password and private fields disable the microphone.",13,quiet());pad(privacy,6,16);body.addView(privacy);
+        TextView privacy=text("Speech stays on your device. Network access is only for model files you choose to download. Android password and private input flags disable the microphone.",13,quiet());pad(privacy,6,16);body.addView(privacy);
         if("voice-language".equals(getIntent().getStringExtra("page"))&&saved==null)body.post(()->selectMany(true));
     }
     @Override protected void onNewIntent(Intent intent){

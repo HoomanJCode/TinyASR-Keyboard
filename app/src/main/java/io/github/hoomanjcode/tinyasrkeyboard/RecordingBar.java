@@ -68,6 +68,9 @@ final class RecordingBar extends LinearLayout {
         parent.addView(target,dp(48),dp(48));
         return target;
     }
+    void forTermux(){
+        done.setContentDescription("Finish and review Termux text");
+    }
     void preview(String text) {
         draft.setText(text);
         draft.setVisibility(text.isEmpty()?GONE:VISIBLE);
