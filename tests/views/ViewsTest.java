@@ -1635,11 +1635,13 @@ public class ViewsTest {
             // Check the actual painted face as well as its wider Android hit rectangle.
             android.graphics.drawable.InsetDrawable bg=(android.graphics.drawable.InsetDrawable)key.getBackground();
             android.graphics.Rect face=bg.getDrawable().getBounds();
-            double center=modifier?(i==0?.75:9.25):i+(offset?1:.5);
+            // Only English Shift and Delete span 1.5 units. Persian Delete fills column 11.
+            boolean wideModifier=modifier&&units==10;
+            double center=wideModifier?(i==0?.75:9.25):i+(offset?1:.5);
             double x=start+6+center*pitch;
             assertEquals(label,x,left+face.exactCenterX(),1.0);
             assertEquals(label,x,left+(key.getWidth()+key.getPaddingLeft()-key.getPaddingRight())/2.0,1.0);
-            assertEquals(label,pitch*(modifier?1.5:1)-8,face.width(),1.1);
+            assertEquals(label,pitch*(wideModifier?1.5:1)-8,face.width(),1.1);
             if(!modifier){
                 float y=row.getTop()+height/2f;
                 pressAt(left,y);           // includes A and L's former spacers
