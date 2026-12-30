@@ -1,0 +1,15 @@
+package io.github.hoomanjcode.tinyasrkeyboard;
+public class LogicTest {
+ public static void main(String[] args){
+  int count=0;
+  for(int type:new int[]{0x81,0x91,0xe1,0x12}){if(!KeyboardLogic.password(type))throw new AssertionError("Password "+type);count++;}
+  for(int type:new int[]{1,0x21,0x31,2,0x11}){if(KeyboardLogic.password(type))throw new AssertionError("Nonpassword "+type);count++;}
+  if(!KeyboardLogic.key("q",true,false,0).equals("Q"))throw new AssertionError();count++;
+  if(!KeyboardLogic.key("ش",true,true,0).equals("ش"))throw new AssertionError();count++;
+  if(!KeyboardLogic.prefix("a","hello").equals(" hello"))throw new AssertionError();count++;
+  if(!KeyboardLogic.prefix(" ","hello").equals("hello"))throw new AssertionError();count++;
+  if(!KeyboardLogic.prefix(null,"hello").equals("hello"))throw new AssertionError();count++;
+  for(int m=0;m<4;m++)for(boolean fa:new boolean[]{false,true}){if(KeyboardLogic.rows(fa,m).length!=3)throw new AssertionError();count++;}
+  System.out.println("Keyboard logic: "+count+" checks passed");
+ }
+}
