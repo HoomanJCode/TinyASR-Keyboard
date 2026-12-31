@@ -1,0 +1,20 @@
+Typing word frequencies · Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Derived from Robyn Speer and contributors, wordfreq 3.1.1, small_<language>.msgpack.gz.
+https://pypi.org/project/wordfreq/3.1.1/
+https://github.com/rspeer/wordfreq
+Robyn Speer (2022), wordfreq, https://doi.org/10.5281/zenodo.7199437
+
+TinyASR Keyboard filters by script and token length, normalizes spelling in Persian,
+retains a small frequency-ranked subset, and re-encodes it as a sorted gzip table.
+The resulting assets in typing/ are distributed under CC BY-SA 4.0. No endorsement
+is implied. scripts/typing-lexicon.py reproduces these changes from the pinned wheel.
+
+wordfreq sources include Google Books Ngram Viewer (https://books.google.com/ngrams),
+the Leeds Internet Corpus (https://corpus.leeds.ac.uk/list.html), Wikipedia
+(https://www.wikipedia.org), ParaCrawl (https://paracrawl.eu), and OPUS OpenSubtitles
+2018 (https://opus.nlpl.eu/OpenSubtitles.php), sourced from OpenSubtitles
+(https://www.opensubtitles.org). SUBTLEX data is freely available from Marc Brysbaert
+and collaborators (https://crr.ugent.be/programs-data/subtitle-frequencies).
+See the wordfreq 3.1.1 license section and citations for the source details.
