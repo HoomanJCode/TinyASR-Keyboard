@@ -73,9 +73,24 @@ Tap the small pill beside the microphone to cycle **EN → FA → EN+FA Auto**. 
 - **Clipboard** opens action cards. Tap **Paste** to ask the editor to paste, or use **Copy** or **Cut** on a selection. Turn off **Settings → Clipboard → Clipboard actions** to disable all three across the keyboard. **Text editing** offers arrows, select all, cut, copy, paste, undo and redo. Editors decide which actions they support. The keyboard keeps no clipboard history.
 - **Tools → Theme** offers System, Light and Dark. Turn on **Key borders** there or under **Settings → Theme** for individual outlines on typing and voice pad keys. Borders are off by default. **One-handed** cycles left, right and full width. **Resize** adjusts key height. Tap the height value to reset. **Preferences** also offers key height and touch feedback.
 
+## Optional on-device AI · experimental work branch
+
+Open **Settings → On-device AI**. Writing, next-word suggestions and keeping weights in memory all start off. Pick one model, review its terms, tap **Download** and confirm. Choosing a model or enabling a feature never triggers a transfer. The app shows progress, cancellation, verification, repair and removal. A successful installation replaces the other AI model. Leave enough temporary storage for both files when switching.
+
+| Instruction model | GGUF download | Terms |
+| --- | ---: | --- |
+| [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) · [Unsloth Q4_K_M](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) | 396,705,472 bytes | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [Gemma 3 270M IT](https://huggingface.co/google/gemma-3-270m-it) · [ggml-org Q8_0](https://huggingface.co/ggml-org/gemma-3-270m-it-GGUF) | 291,545,600 bytes | [Gemma Terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited_use_policy/) |
+
+- Turn on **Next-word suggestions** to see up to three suggestions in place of pins after a space on the letter keyboard. Tap a word to insert it. No result or a slow model leaves normal typing available. Recent paste prompts take priority.
+- Turn on **Writing tools** and choose **Tools → Writing**. Select up to 192 UTF-16 units, or use the current line before the cursor within the same limit. Check the source, then choose Continue, Correct, Concise, Formal or translation into English or Spanish. Check names, numbers, times and meaning. **Insert** appends a continuation. **Replace** changes the displayed passage. **Cancel** leaves the editor alone. Use **Undo** immediately while the editor still matches. Neither action sends text. Some editors cannot provide a reliable snapshot or support undo.
+- Both models can produce errors or return nothing. Persian prediction and editing were weak in [cloud tests](docs/LOCAL-WRITING.md). Translation into Persian is omitted after failed tests. For these small fixtures Gemma scored better on next words and used less memory. Results on a phone will vary.
+- Inference stays on the device. AI reads eligible editor text only. It never uses SMS, clipboard APIs, logs, saved histories or remote inference. Passwords, PINs, numeric fields, private-learning opt-outs and the Termux terminal are excluded. The app receiving a confirmed edit may store it.
+- **Keep model in memory** retains weights after use while the keyboard stays visible. It can cost hundreds of MiB. Low-memory devices may be unable to run either model. Turning it off trades slower starts for earlier release. Voice capture cancels AI. A new field, dismissal, model change or memory pressure releases the cache.
+
 ## Privacy and troubleshooting
 
-- The manifest requests **microphone** and **internet**. The keyboard processes audio and drafts in memory. With Live typing on, the focused app receives revisions. There is no server speech provider, analytics, account, update installer or background audio recording. The only network feature is your explicitly requested recognizer, VAD and language detector downloads. No transcription runs on a server. The app hosting the editor controls how it handles text it receives.
+- The manifest requests **microphone** and **internet**. The keyboard processes audio and drafts in memory. With Live typing on, the focused app receives revisions. There is no server speech provider, analytics, account, update installer or background audio recording. The app downloads only requested speech, detector and optional AI files. Explicit model card and terms links open a browser. No transcription runs on a server. The app hosting the editor controls how it handles text it receives.
 - Android password fields and editors requesting no personalized learning disable dictation and clipboard actions. Clipboard actions stay blocked in the Termux terminal even with voice enabled. Only a visible, listening keyboard requests that the screen stay on. Stopping clears that request. TinyASR logs no microphone audio or transcript. A terminal or its programs may keep their own input history. Enable **About → Developer mode** if needed to collect **local signal measurements** covering input source, rate, duration, levels and event counts.
 - In single-language mode, very quiet audio with no streaming result may get one bounded, locally amplified second pass. True silence and utterances longer than the recovery window are not replayed. Failure messages distinguish missing input, muted input, low level, missing model, unsupported language and an editor refusing insertion.
 - If a downloaded pack gives no words, first verify **Languages → Speech languages**, test in the built-in field, check the device's global microphone access, then under **Developer mode** try **Use alternate microphone source** and repeat. Share only the diagnostic summary if needed, not private recordings.
@@ -85,9 +100,10 @@ See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study]
 
 ## Build and tests
 
-Linux x86_64 builds use Bash, Python 3, Git, curl, unzip, zip, tar and a host C/C++ toolchain. Audio and view tests also use ffmpeg and Maven. No Android Studio required.
+Linux x86_64 builds use Bash, Python 3, Git, curl, unzip, zip, tar, a host C/C++ toolchain, CMake and Ninja. Audio and view tests also use ffmpeg and Maven. No Android Studio required.
 
 - `scripts/setup-android.sh`: installs verified build tools privately under .deps (JDK17, SDK 34, Build Tools 34.0.0, NDK r29 and Rust 1.101.0).
+- `scripts/build-language.sh` compiles the MIT-licensed llama.cpp CPU runtime from a checksum-pinned b7300 archive with no model downloads. The [local writing report](docs/LOCAL-WRITING.md) explains the separate AI tests.
 - `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.9.2.apk` (version code 11). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
 - `scripts/test.sh`: host typing logic, model planner, layout and catalog/manifest tests.
 - `scripts/test-routing.sh`: deterministic router checks using the same router class as the microphone. With public replay fixtures prepared, `scripts/test-routing.sh .deps/smoke` exercises changes during live drafts. `scripts/benchmark-routing.py` compares fixed and automatic recognition on hash-pinned public speech without adding audio or models to Git.

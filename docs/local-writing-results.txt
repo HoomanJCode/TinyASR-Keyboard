@@ -1,0 +1,96 @@
+QWEN
+how are | you | [the, you, we] | 1657
+see you | later | [can, to, are] | 597
+thank you so | much | [much, many, so] | 1355
+let me | know | [think, try, see] | 476
+have a good | day | [day, time, night] | 144
+what time is | it | [it, the, now] | 261
+English casual 4/6
+please find | attached | [a, the, me] | 1322
+thank you for your | consideration | [time, help, consideration] | 802
+we look forward to | hearing | [the, your, a] | 123
+to whom it may | concern | [be, refer, apply] | 433
+as soon as | possible | [possible, the, you] | 278
+kind | regards | [] | 62
+English formal 2/6
+حالت | چطوره | [في, نجم, جنوب] | 1085
+خیلی ممنون از | شما | [دانست, این, تحقیق] | 948
+صبح | بخیر | [] | 42
+کجا | می‌ری | [سے, आपका, کیا] | 660
+دلم برات تنگ | شده | [باره, ده, ماه] | 304
+به من زنگ | بزن | [دانه, میخوام, سازی] | 960
+Persian casual 0/6
+با سلام و | احترام | [خالص, سلام, شكر] | 811
+با تشکر از | شما | [این, نامه, مهندس] | 268
+به اطلاع | می‌رساند | [از, دادار, میخوام] | 319
+لطفاً توجه | فرمایید | [ماهو, نظر, از] | 199
+خواهشمند | است | [كهديت, امروزه, دانه] | 621
+با | احترام | [] | 41
+Persian formal 0/6
+لطفا فایل | PDF | [را, دهیم, مربوط] | 289
+امروز meeting | داریم | [with, is, in] | 112
+please send the | فایل | [user, following, code] | 108
+مرسی see | you | [the, this, my] | 112
+سلام how are | you | [you, the, we] | 137
+میشه لینک رو send | کنی | [to, me, به] | 125
+Mixed 1/6
+Cold ms 1657
+Warm ms [41, 42, 62, 108, 112, 112, 123, 125, 137, 144, 199, 261, 268, 278, 289, 304, 319, 433, 476, 597, 621, 660, 802, 811, 948, 960, 1085, 1322, 1355]
+CORRECT | She go to schol every day. | She goes to school every day. | 303
+CORRECT | من دیروز به مدرسه رفتمم. |  | 492
+CONTINUE | See you tomorrow at | the park. | 158
+CONTINUE | فردا صبح برای | القاهرة. | 291
+ENGLISH | جلسه ساعت سه شروع می‌شود. | The meeting begins at 3 p.m. | 375
+SPANISH | The train leaves at noon. | La tren sale a las 12. | 289
+ENGLISH | El tren sale al mediodía. | The train departs at noon. | 316
+CONCISE | I am writing to let you know that we have completed the work. | Completed the work. | 249
+FORMAL | hey can you send the file today? | Please send the file today. | 1090
+VmHWM:	  747092 kB
+GEMMA
+how are | you | [you, the, we] | 838
+see you | later | [later, soon, in] | 93
+thank you so | much | [much, very, so] | 89
+let me | know | [] | 180
+have a good | day | [day, night's, evening] | 136
+what time is | it | [it, the, when] | 180
+English casual 5/6
+please find | attached | [the, a, me] | 539
+thank you for your | consideration | [kind, help, support] | 638
+we look forward to | hearing | [seeing, hearing, the] | 575
+to whom it may | concern | [concern, be, affect] | 373
+as soon as | possible | [the, I, we] | 326
+kind | regards | [regards, to, of] | 390
+English formal 3/6
+حالت | چطوره | [المريض, الجسم, الإدارة] | 403
+خیلی ممنون از | شما | [شما, اینکه, این] | 102
+صبح | بخیر | [جديد, الخير, الصباح] | 572
+کجا | می‌ری | [در, می‌بیند] | 982
+دلم برات تنگ | شده | [و, شده, کرده‌اید] | 610
+به من زنگ | بزن | [موهای, می‌روید, بریدگی] | 197
+Persian casual 2/6
+با سلام و | احترام | [خوب, از, در] | 94
+با تشکر از | شما | [شما, اینکه, ارائه] | 108
+به اطلاع | می‌رساند | [آرزنم, دادم, رسانی] | 491
+لطفاً توجه | فرمایید | [إلى, لي, على] | 109
+خواهشمند | است | [] | 242
+با | احترام | [توجه, در, سلام] | 740
+Persian formal 1/6
+لطفا فایل | PDF | [CSV] | 406
+امروز meeting | داریم | [with, today, me] | 382
+please send the | فایل | [code, information, correct] | 126
+مرسی see | you | [you, aku, me] | 452
+سلام how are | you | [you, u, your] | 479
+میشه لینک رو send | کنی | [کنید, لي, کنم] | 191
+Mixed 2/6
+Cold ms 838
+Warm ms [89, 93, 94, 102, 108, 109, 126, 136, 180, 180, 191, 197, 242, 326, 373, 382, 390, 403, 406, 452, 479, 491, 539, 572, 575, 610, 638, 740, 982]
+CORRECT | She go to schol every day. | She goes to school every day. | 780
+CORRECT | من دیروز به مدرسه رفتمم. |  | 970
+CONTINUE | See you tomorrow at | whispering trees. | 146
+CONTINUE | فردا صبح برای |  | 57
+ENGLISH | جلسه ساعت سه شروع می‌شود. | The meeting starts at 3 PM. | 852
+SPANISH | The train leaves at noon. | El tren va a las 12:00. | 1298
+ENGLISH | El tren sale al mediodía. | The train leaves at noon. | 2776
+CONCISE | I am writing to let you know that we have completed the work. | We have completed the work. | 309
+FORMAL | hey can you send the file today? | Please send the file today. | 444
+VmHWM:	  384128 kB
