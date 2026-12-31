@@ -5,6 +5,7 @@ import java.net.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Independent of editor state. Only the settings confirmation handler may request a transfer. */
@@ -13,7 +14,7 @@ final class LanguageFiles {
     LanguageFiles(File root){this.root=root;}
     File path(LanguageModel m){return new File(root,m.file);}
     private File partial(LanguageModel m){return new File(root,m.file+".part");}
-    boolean present(LanguageModel m){return path(m).length()==m.bytes;}
+    boolean present(LanguageModel m){File file=path(m);return file.isFile()&&file.length()==m.bytes;}
     boolean any(LanguageModel m){return path(m).exists()||partial(m).exists();}
 
     private static void check() throws InterruptedIOException {
@@ -49,12 +50,17 @@ final class LanguageFiles {
         throw new IOException("Too many redirects");
     }
     static boolean copy(InputStream in,OutputStream out,LanguageModel m,Consumer<String> progress)throws Exception{
+        return copy(in,out,m,progress,()->false);
+    }
+    private static boolean copy(InputStream in,OutputStream out,LanguageModel m,Consumer<String> progress,
+                                BooleanSupplier cancelled)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
         long count=0;
         int n,last=-1;
         byte[] buffer=new byte[128*1024];
         while((n=in.read(buffer))!=-1){
             check();
+            if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");
             count+=n;
             if(count>m.bytes)return false;
             digest.update(buffer,0,n);
@@ -68,15 +74,20 @@ final class LanguageFiles {
         check();
         return count==m.bytes&&new java.math.BigInteger(1,digest.digest()).equals(new java.math.BigInteger(m.sha,16));
     }
+    boolean verify(LanguageModel model,Consumer<String> progress,BooleanSupplier cancelled)throws Exception{
+        if(!present(model))return false;
+        try(InputStream in=new FileInputStream(path(model))){
+            return copy(in,null,model,progress,cancelled);
+        }
+    }
     void install(LanguageModel model,Consumer<String> progress)throws Exception{
+        install(model,progress,false);
+    }
+    void install(LanguageModel model,Consumer<String> progress,boolean repair)throws Exception{
         synchronized(LanguageFiles.class){
             File tmp=partial(model);
             Files.deleteIfExists(tmp.toPath());
-            if(present(model)){
-                try(InputStream in=new FileInputStream(path(model))){
-                    if(copy(in,null,model,progress))return;
-                }
-            }
+            if(!repair&&verify(model,progress,()->false))return;
             if(root.getUsableSpace()<model.bytes+32*1024*1024L)throw new IOException("Low storage");
             HttpsURLConnection c=connect(model);
             try{
@@ -85,6 +96,7 @@ final class LanguageFiles {
                     out.getFD().sync();
                 }
                 check();
+                progress.accept("Verifying · checksum complete");
                 Files.move(tmp.toPath(),path(model).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             }finally{
                 c.disconnect();

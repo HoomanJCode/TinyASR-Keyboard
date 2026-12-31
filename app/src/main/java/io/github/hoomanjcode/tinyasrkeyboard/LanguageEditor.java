@@ -57,14 +57,58 @@ final class LanguageEditor {
     boolean matches(EditorInfo e,InputConnection c){
         if(!sameField(e,c))return false;
         LanguageEditor now=read(e,c);
-        return now!=null&&now.start==start&&now.end==end&&before.equals(now.before)
+        return equivalent(now);
+    }
+    boolean equivalent(LanguageEditor now){
+        return now!=null&&sameField(now.editor,now.connection)&&now.start==start&&now.end==end&&before.equals(now.before)
             &&selected.equals(now.selected)&&after.equals(now.after);
+    }
+    String currentWord(){
+        if(start!=end||(!after.isEmpty()&&wordCharacter(after.codePointAt(0))))return "";
+        int index=before.length();
+        while(index>0){
+            int cp=before.codePointBefore(index);
+            if(!wordCharacter(cp))break;
+            index-=Character.charCount(cp);
+        }
+        if(index==0&&start!=before.length())return "";
+        String word=before.substring(index);
+        if(word.isEmpty()||!Character.isLetter(word.codePointAt(0)))return "";
+        return word.length()<=30?word:"";
+    }
+    private static boolean wordCharacter(int cp){
+        return Character.isLetterOrDigit(cp)||Character.getType(cp)==Character.NON_SPACING_MARK||
+            Character.getType(cp)==Character.COMBINING_SPACING_MARK||cp==0x200c||cp=='\''||cp=='’';
+    }
+    boolean endsInsideWord(){return !after.isEmpty()&&wordCharacter(after.codePointAt(0));}
+    String prefixPrompt(){
+        if(currentWord().isEmpty())return "";
+        return predictionTail();
+    }
+    boolean followsEdit(LanguageEditor original,String removed,String added){
+        if(!original.sameField(editor,connection)||start!=end||
+                start!=original.start-removed.length()+added.length()||!after.equals(original.after))return false;
+        if(!original.before.endsWith(removed))return false;
+        String expected=original.before.substring(0,original.before.length()-removed.length())+added;
+        String suffix=expected.substring(Math.max(0,expected.length()-LIMIT));
+        return original.before.length()<LIMIT?before.equals(suffix):before.endsWith(suffix);
     }
     String prediction(){
         if(start!=end||!before.endsWith(" ")||(!after.isEmpty()&&Character.isLetterOrDigit(after.charAt(0))))return "";
-        String str=before.substring(Math.max(0,before.length()-96)).trim();
+        String str=predictionTail();
         if(str.isEmpty()||!str.matches("(?s).*\\p{L}.*"))return "";
         return str;
+    }
+    private String predictionTail(){
+        int index=Math.max(0,before.length()-96);
+        if(index>0&&wordCharacter(before.codePointBefore(index))){
+            // Avoid beginning inside a truncated word or a UTF-16 surrogate pair.
+            if(Character.isLowSurrogate(before.charAt(index)))index++;
+            while(index<before.length()&&wordCharacter(before.codePointAt(index)))
+                index+=Character.charCount(before.codePointAt(index));
+        }
+        if(index<before.length()&&Character.isLowSurrogate(before.charAt(index)))index++;
+        return before.substring(index).trim();
     }
     String passage(){
         if(start!=end)return selected;

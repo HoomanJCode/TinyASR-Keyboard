@@ -28,7 +28,11 @@ final class ModelStore {
  Pack selected(String code){List<Pack> a=choices(code);String preferred=prefs.getString("pack:"+code,"");for(Pack p:a)if(p.file.equals(preferred))return p;for(Pack p:a)if(present(p))return p;return a.isEmpty()?null:a.get(0);}
  void choose(String code,Pack p){if(p!=null&&p.codes.contains(code))prefs.edit().putString("voiceLanguage",code).putString("pack:"+code,p.file).apply();}
  File path(Pack p){return new File(root,p.local());}
- boolean present(Pack p){return p!=null&&path(p).isFile()&&path(p).length()==p.size;}
+ boolean hasFile(Pack p){return p!=null&&path(p).isFile();}
+ boolean damaged(Pack p){return hasFile(p)&&(path(p).length()!=p.size||
+     prefs.getLong("badSpeech."+p.hash,-1)==path(p).lastModified());}
+ boolean present(Pack p){return hasFile(p)&&!damaged(p);}
+ boolean checked(Pack p){return present(p)&&prefs.getLong("checkedSpeech."+p.hash,-1)==path(p).lastModified();}
  boolean ready(String lang){return present(vad)&&present(selected(lang));}
  List<String> speech(){List<String>a=new ArrayList<>();for(String c:prefs.getString("speechLanguages",language()).split(","))if(languages().contains(c)&&!a.contains(c))a.add(c);return a.isEmpty()?Collections.singletonList(language()):a;}
  void selectSpeech(List<String> codes){if(codes.isEmpty()||!languages().containsAll(codes))throw new IllegalArgumentException("Choose a supported language");
@@ -47,22 +51,39 @@ final class ModelStore {
   List<Integer> ids=new PackPlanner(es).solve(codes);for(int i:ids)out.files.add(packs.get(i));for(String c:codes)for(int i:ids)if(packs.get(i).codes.contains(c)){out.routes.put(c,packs.get(i));break;}return out;
  }
  boolean ready(Plan p){for(Pack pack:p.files)if(!present(pack))return false;return true;}
- void fetchAll(List<Pack> files,Progress progress)throws Exception{synchronized(LOCK){for(Pack p:new LinkedHashSet<>(files)){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");get(p,progress);}}}
+ void fetchAll(List<Pack> files,Progress progress)throws Exception{synchronized(LOCK){for(Pack p:new LinkedHashSet<>(files)){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");get(p,progress,false);}}}
  String shortFile(Pack p){return p==vad?"Speech activity":p==lid?"Language detection":p.local().replace(".tzf","");}
  static String hex(byte[] a){StringBuilder b=new StringBuilder();for(byte x:a)b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();}
  static String digest(File file)throws Exception {MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)md.update(b,0,n);}return hex(md.digest());}
- void verify(Pack p)throws Exception{if(!present(p)||!digest(path(p)).equals(p.hash))throw new IOException("Missing or damaged model: "+p.file+". Download again.");}
+ void verify(Pack p)throws Exception{
+  if(!hasFile(p))throw new IOException("Missing model: "+p.file+". Download again.");
+  File file=path(p);
+  long stamp=file.lastModified();
+  boolean good=file.length()==p.size&&digest(file).equals(p.hash);
+  if(!file.isFile()||file.lastModified()!=stamp)throw new IOException("Model changed. Try again.");
+  prefs.edit().putLong(good?"checkedSpeech."+p.hash:"badSpeech."+p.hash,stamp).apply();
+  if(!good)throw new IOException("Damaged model: "+p.file+". Repair it in Settings.");
+ }
  interface Progress {void update(String msg);}
- void download(Pack p,Progress progress)throws Exception {synchronized(LOCK){get(vad,progress);get(p,progress);}}
- private void get(Pack p,Progress progress)throws Exception {if(present(p)&&digest(path(p)).equals(p.hash))return;
+ void download(Pack p,Progress progress)throws Exception {synchronized(LOCK){get(vad,progress,false);get(p,progress,false);}}
+ void repair(Pack p,Progress progress)throws Exception {synchronized(LOCK){get(p,progress,true);}}
+ private void get(Pack p,Progress progress,boolean repair)throws Exception {
+  if(!repair&&present(p)){
+   progress.update("Verifying "+shortFile(p)+"…");
+   try{verify(p);return;}catch(IOException bad){if(!damaged(p))throw bad;}
+  }
   File compressed=File.createTempFile("download-",".part",root),expanded=File.createTempFile("model-",".part",root);
   HttpURLConnection conn=null;try {URL url=new URL(BASE+p.file);if(!"https".equals(url.getProtocol())||!"raw.githubusercontent.com".equals(url.getHost()))throw new IOException("Untrusted model URL");conn=(HttpURLConnection)url.openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setInstanceFollowRedirects(false);conn.setRequestProperty("Accept-Encoding","identity");if(conn.getResponseCode()!=200)throw new IOException("Model HTTP "+conn.getResponseCode());
-   try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(compressed)){copyChecked(in,out,p.compressedSize,p.compressedHash,progress,p.file);}
-   try(InputStream in=new GZIPInputStream(new FileInputStream(compressed));OutputStream out=new FileOutputStream(expanded)){copyChecked(in,out,p.size,p.hash,null,p.file);}
-   Files.move(expanded.toPath(),path(p).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);progress.update("Verified: "+p.file);
+   try(InputStream in=conn.getInputStream();OutputStream out=new FileOutputStream(compressed)){copyChecked(in,out,p.compressedSize,p.compressedHash,progress,"Downloading "+shortFile(p));}
+   try(InputStream in=new GZIPInputStream(new FileInputStream(compressed));OutputStream out=new FileOutputStream(expanded)){copyChecked(in,out,p.size,p.hash,progress,"Verifying "+shortFile(p));}
+   Files.move(expanded.toPath(),path(p).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+   prefs.edit().putLong("checkedSpeech."+p.hash,path(p).lastModified()).remove("badSpeech."+p.hash).apply();
+   progress.update(shortFile(p)+" ready");
   }finally{if(conn!=null)conn.disconnect();compressed.delete();expanded.delete();}
  }
  private static void copyChecked(InputStream in,OutputStream out,long size,String hash,Progress progress,String name)throws Exception{MessageDigest md=MessageDigest.getInstance("SHA-256");byte[] b=new byte[65536];long total=0;int n,last=-1;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");total+=n;if(total>size)throw new IOException("Unexpected model size");md.update(b,0,n);out.write(b,0,n);int pct=(int)(100*total/size);if(progress!=null&&pct/5!=last){last=pct/5;progress.update(name+" · "+pct+"%");}}if(total!=size||!hex(md.digest()).equals(hash))throw new IOException("Model integrity check failed");}
- void delete(Pack p){synchronized(LOCK){if(p!=null)path(p).delete();}}
+ void delete(Pack p){synchronized(LOCK){if(p!=null&&path(p).delete())
+  prefs.edit().remove("checkedSpeech."+p.hash).remove("badSpeech."+p.hash).apply();
+ }}
  static String display(String code){Locale l=Locale.forLanguageTag(code.replace('_','-'));String name=l.getDisplayName(Locale.ENGLISH);return (name.isEmpty()?code:name)+"  ("+code+")";}
 }

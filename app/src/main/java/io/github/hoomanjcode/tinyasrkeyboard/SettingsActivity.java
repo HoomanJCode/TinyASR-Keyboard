@@ -131,6 +131,7 @@ public final class SettingsActivity extends Activity {
                     setupFilesReady!=store.ready(store.plan()))show(page);
             else updateSetup();
         }else if(page==Page.VOICE&&permissionGranted!=allowed())show(page);
+        else if(!busy&&(page==Page.AI||page==Page.FILES||page==Page.LANGUAGES))refresh();
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
@@ -389,20 +390,25 @@ public final class SettingsActivity extends Activity {
     private void ai(){
         LanguageSettings config=new LanguageSettings(this,store.prefs);
         LanguageModel model=config.selected();
-        SettingsUi.Group controls=ui.group("Experimental · offline after download");
+        SettingsUi.Group controls=ui.group("On-device typing and writing");
         controls.toggle("writing","Writing tools","Review drafts in Tools → Writing. Small models can invent facts or change meaning. Persian and translation are especially unreliable.",LanguageSettings.ENABLE,false);
-        controls.toggle("keyboard","Next-word suggestions","Use recent text after a space. Tap a word to insert. May be slow on some phones.",LanguageSettings.PREDICT,false);
+        controls.toggle("keyboard","Word suggestions","Show local completions while you type. An installed model can add contextual words.",LanguageSettings.PREDICT,false);
+        controls.toggle("writing","Word autocorrection","On Space, fix a clear letter swap. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false);
+        controls.toggle("feedback","Adjacent key correction","Use nearby key geometry for clear typos on edge taps. Backspace restores the tapped letter.",LanguageSettings.TOUCH,false);
         controls.toggle("globe","Persian dictionary aid",
-            "With Next-word suggestions and the Persian layout, show up to two offline word pairs marked واژه‌نامه. Best for formal text. No extra download.",
+            "With Word suggestions and the Persian layout, show up to two offline word pairs marked واژه‌نامه. Best for formal text. No extra download.",
             LanguageSettings.PAIRS,false);
+        controls.entry("info","Typing dictionary credits","wordfreq · CC BY-SA 4.0",()->showTypingCredits());
         controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Uses hundreds of MB. Voice and low memory release it.",LanguageSettings.WARM,false);
         SettingsUi.Group models=ui.group("Choose one model");
         for(LanguageModel choice:LanguageModel.values()){
-            String state=config.ready(choice)?"Ready":config.files.any(choice)?"Check required":"Not downloaded";
+            String state=config.ready(choice)?"Ready":config.damaged(choice)?"File damaged · Repair":config.checkNeeded(choice)?
+                "Checking file when selected":"Not downloaded";
             models.entry(choice==model?"check":"files",choice.label,
                 (choice==model?"Selected · ":"")+state+"\n"+choice.bytes+" bytes · "+mib(choice.bytes),busy?null:()->{
                     store.prefs.edit().putString(LanguageSettings.SELECT,choice.name()).apply();
                     aiStatus="";
+                    autoCheckAttempt=null;
                     show(Page.AI);
                 });
         }
@@ -423,18 +429,20 @@ public final class SettingsActivity extends Activity {
         if(model==null)return;
         if(!aiStatus.isEmpty())models.entry("info","Model status",aiStatus,null);
         boolean installed=config.files.any(model);
-        ui.block(ui.pill(installed?"Verify / repair":"Download · "+mib(model.bytes),true,()->{
-            String warning="Download "+model.bytes+" bytes from "+model.source+" if needed. A successful install removes the other AI model.\n\n";
+        if(config.checkNeeded(model))autoCheckLanguageFile(config,model);
+        ui.block(ui.pill(installed?"Repair":"Download · "+mib(model.bytes),!installed,()->{
+            String warning=(installed?"Re-download ":"Download ")+model.bytes+" bytes from "+model.source+
+                ". A successful install removes the other AI model.\n\n";
             new AlertDialog.Builder(this).setTitle(model.label)
                 .setMessage(warning+"By proceeding you agree to "+model.license+
                     (model==LanguageModel.GEMMA?", including section 3.2 and Google’s Prohibited Use Policy.":"."))
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton(installed?"Agree and verify / repair":"Agree and download",
-                    (d,i)->aiTransfer(config,model,false)).show();
+                .setPositiveButton(installed?"Agree and re-download":"Agree and download",
+                    (d,i)->aiTransfer(config,model,false,installed)).show();
         }),10);
         if(installed)ui.block(ui.pill("Remove",false,()->new AlertDialog.Builder(this)
             .setTitle("Remove "+model.label+"?").setNegativeButton("Keep",null)
-            .setPositiveButton("Remove",(d,i)->aiTransfer(config,model,true)).show()),8);
+            .setPositiveButton("Remove",(d,i)->aiTransfer(config,model,true,false)).show()),8);
         SettingsUi.Group links=ui.group("Open in browser");
         links.entry("info",model.license,"Read before downloading",()->aiLink(model.terms));
         if(model==LanguageModel.GEMMA)links.entry("lock","Prohibited Use Policy","Google Gemma",()->
@@ -447,9 +455,50 @@ public final class SettingsActivity extends Activity {
         catch(ActivityNotFoundException e){msg("No browser available");}
     }
     private String aiStatus="";
-    private void aiTransfer(LanguageSettings config,LanguageModel model,boolean remove){
+    private void showTypingCredits(){
+        try(java.io.InputStream in=getAssets().open("Typing-NOTICE.txt")){
+            new AlertDialog.Builder(this).setTitle("Typing dictionary credits")
+                .setMessage(new String(ModelStore.readAll(in),java.nio.charset.StandardCharsets.UTF_8))
+                .setPositiveButton("Close",null)
+                .setNeutralButton("License",(dialog,which)->aiLink("https://creativecommons.org/licenses/by-sa/4.0/"))
+                .show();
+        }catch(java.io.IOException e){msg("wordfreq · CC BY-SA 4.0");}
+    }
+    private LanguageModel autoCheckAttempt;
+    private void autoCheckLanguageFile(LanguageSettings config,LanguageModel model){
+        if(busy||autoCheckAttempt==model)return;
+        autoCheckAttempt=model;
+        getWindow().getDecorView().post(()->{
+            if(isDestroyed()||page!=Page.AI||busy||model!=config.selected()||!config.checkNeeded(model)){
+                autoCheckAttempt=null;return;
+            }
+            busy=true;
+            progress="Verifying model…";
+            show(Page.AI);
+            operation=new Thread(()->{
+                String result;
+                try{
+                    boolean good=config.verifyIfNeeded(model,this::postProgress,Thread.currentThread()::isInterrupted);
+                    result=good?"Ready for local use":"Model needs Repair.";
+                }catch(Exception failed){
+                    result=Thread.currentThread().isInterrupted()?"Check cancelled. The model checks again before use.":
+                        "Could not check file. Try Repair.";
+                }
+                String status=result;
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    aiStatus=status;busy=false;operation=null;refresh();
+                });
+            },"language-check");
+            operation.start();
+        });
+    }
+    private void postProgress(String status){
+        runOnUiThread(()->{if(!isDestroyed()&&busy)updateProgress(status);});
+    }
+    private void aiTransfer(LanguageSettings config,LanguageModel model,boolean remove,boolean repair){
         if(busy||model!=config.selected())return;
-        config.checked(model,false);
+        config.invalidate(model);
         busy=true;
         progress=remove?"Removing…":"Preparing…";
         show(Page.AI);
@@ -460,9 +509,7 @@ public final class SettingsActivity extends Activity {
                     config.files.remove(model);
                     status="Removed";
                 }else{
-                    config.files.install(model,s->runOnUiThread(()->{
-                        if(!isDestroyed()&&busy)updateProgress(s);
-                    }));
+                    config.files.install(model,this::postProgress,repair);
                     config.checked(model,true);
                     for(LanguageModel other:LanguageModel.values())if(other!=model){
                         config.checked(other,false);
@@ -471,8 +518,8 @@ public final class SettingsActivity extends Activity {
                     status="File verified · ready for local use";
                 }
             }catch(Exception e){
-                status=Thread.currentThread().isInterrupted()?"Cancelled. Verify again to use this file.":
-                    remove?"Could not remove file. Try again.":"Check connection and free space, then verify or download again.";
+                status=Thread.currentThread().isInterrupted()?"Cancelled. Existing files are kept.":
+                    remove?"Could not remove file. Try again.":"Check connection and free space, then retry the download.";
             }
             final String result=status;
             runOnUiThread(()->{
@@ -516,7 +563,7 @@ public final class SettingsActivity extends Activity {
         group.entry("globe","Speech mode","Tap the chip beside the mic to choose a language or Auto. A single language follows the layout when its files are ready.",null);
         ModelStore.Plan plan=store.plan();
         SettingsUi.Group files=ui.group("Offline recognition");
-        files.entry("files","Manage model files","Check sizes, verify or remove files",()->show(Page.FILES));
+        files.entry("files","Manage model files","See status, repair or remove files",()->show(Page.FILES));
         downloadControls(plan);
     }
 
@@ -530,15 +577,16 @@ public final class SettingsActivity extends Activity {
         available.add(store.vad);
         SettingsUi.Group extra=null;
         for(ModelStore.Pack p:available){
-            if(!store.present(p)||plan.files.contains(p))continue;
+            if(!store.hasFile(p)||plan.files.contains(p))continue;
             if(extra==null)extra=ui.group("Other installed files");
             fileRow(extra,p);
         }
     }
     private void fileRow(SettingsUi.Group group,ModelStore.Pack p){
-        boolean installed=store.present(p);
-        group.entry(installed?"check":"download",store.shortFile(p),
-                installed?"Installed · "+mib(p.size):"Missing · "+mib(p.compressedSize)+" download",()->{
+        boolean installed=store.hasFile(p);
+        String state=store.damaged(p)?"File damaged · Repair":store.checked(p)?"Ready · "+mib(p.size):
+            installed?"Installed · checks before use":"Missing · "+mib(p.compressedSize)+" download";
+        group.entry(installed?"check":"download",store.shortFile(p),state,()->{
                     if(busy){msg("Finish or cancel the current download first");return;}
                     inspect(p);
                 });
@@ -588,15 +636,27 @@ public final class SettingsActivity extends Activity {
     }
     private void download(){if(busy)return;List<ModelStore.Pack> missing=new ArrayList<>();for(ModelStore.Pack p:store.plan().files)if(!store.present(p))missing.add(p);if(!missing.isEmpty())transfer(missing);}
     private void stopDownload(){if(operation!=null){operation.interrupt();updateProgress("Cancelling…");}}
-    private void transfer(List<ModelStore.Pack> want){
+    private void transfer(List<ModelStore.Pack> want){transfer(want,null);}
+    private void transfer(List<ModelStore.Pack> want,ModelStore.Pack repair){
         if(busy||want.isEmpty())return;busy=true;lastError="";progress="Preparing…";refresh();
-        operation=new Thread(()->{String outcome="";try{store.fetchAll(want,s->runOnUiThread(()->{if(!isDestroyed()&&busy)updateProgress(s);}));}catch(Exception e){outcome=Thread.currentThread().isInterrupted()?"Download cancelled. Completed files were kept.":"Could not finish: "+e.getMessage();}
+        operation=new Thread(()->{String outcome="";try{
+            if(repair==null)store.fetchAll(want,this::postProgress);
+            else store.repair(repair,this::postProgress);
+        }catch(Exception e){outcome=Thread.currentThread().isInterrupted()?"Download cancelled. Completed files were kept.":"Could not finish: "+e.getMessage();}
             final String result=outcome;runOnUiThread(()->{if(isDestroyed())return;busy=false;operation=null;lastError=result;refresh();});
         },"model-download");operation.start();
     }
     private void inspect(ModelStore.Pack p){
         boolean required=store.plan().files.contains(p);String info=(required?"Required by your current speech selection.":"Not needed by your current selection.")+"\n\n"+p.local()+"\nOn device: "+mib(p.size)+"\nDownload: "+mib(p.compressedSize)+"\nSupported: "+(p.codes.isEmpty()?"shared component":String.join(", ",p.codes));
-        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle(store.shortFile(p)).setMessage(info).setNegativeButton("Back",null).setPositiveButton(store.present(p)?"Verify / repair":"Download",(x,y)->transfer(Collections.singletonList(p)));
-        if(store.present(p))d.setNeutralButton("Remove",(x,y)->new AlertDialog.Builder(this).setTitle(required?"Remove a required file?":"Remove model file?").setMessage(required?"This file is shared. Your selected speech languages will not work until you download it again.":"You can download this file again later.").setNegativeButton("Keep",null).setPositiveButton("Remove",(m,n)->{store.delete(p);lastError="";refresh();}).show());d.show();
+        boolean installed=store.hasFile(p);
+        AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle(store.shortFile(p)).setMessage(info)
+            .setNegativeButton("Back",null).setPositiveButton(installed?"Repair":"Download",(x,y)->{
+                if(!installed){transfer(Collections.singletonList(p));return;}
+                new AlertDialog.Builder(this).setTitle("Re-download "+store.shortFile(p)+"?")
+                    .setMessage("Download "+mib(p.compressedSize)+" and replace this file after its integrity check.")
+                    .setNegativeButton("Cancel",null)
+                    .setPositiveButton("Repair",(dialog,which)->transfer(Collections.singletonList(p),p)).show();
+            });
+        if(installed)d.setNeutralButton("Remove",(x,y)->new AlertDialog.Builder(this).setTitle(required?"Remove a required file?":"Remove model file?").setMessage(required?"This file is shared. Your selected speech languages will not work until you download it again.":"You can download this file again later.").setNegativeButton("Keep",null).setPositiveButton("Remove",(m,n)->{store.delete(p);lastError="";refresh();}).show());d.show();
     }
 }
