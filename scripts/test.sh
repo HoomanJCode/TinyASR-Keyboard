@@ -11,3 +11,5 @@ java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.SetupStatusTest
 python3 tests/check_catalog.py
 javac -d build/logic-tests app/src/main/java/$pkg/{LanguageModel,LanguageFiles,Writing}.java tests/LanguageLogicTest.java
 java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.LanguageLogicTest
+javac -cp build/logic-tests -d build/logic-tests app/src/main/java/$pkg/PersianPairs.java tests/persian/IndexTest.java
+java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.IndexTest

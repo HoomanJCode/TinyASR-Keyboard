@@ -61,6 +61,7 @@ public class LanguageViewsTest {
         assertFalse(config.enabled(LanguageSettings.ENABLE));
         assertFalse(config.enabled(LanguageSettings.PREDICT));
         assertFalse(config.enabled(LanguageSettings.WARM));
+        assertFalse(config.enabled(LanguageSettings.PAIRS));
         SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
         View root=settings.getWindow().getDecorView();
         root.findViewWithTag("On-device AI").performClick();
@@ -117,6 +118,30 @@ public class LanguageViewsTest {
         tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word you");
         assertEquals("how are ",field.toString());
         tap("Insert word you");assertEquals("how are you",field.toString());
+        // Persian assistance is independent of model-only predictions.
+        config.prefs.edit().putString("typingActive","fa").apply();
+        start("با توجه");
+        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word");
+        assertNull(find(view,"Insert dictionary word"));
+        root.findViewWithTag("Persian dictionary aid").performClick();idle(50);
+        assertTrue(config.enabled(LanguageSettings.PAIRS));
+        start("با توجه");
+        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert dictionary word به");
+        View pair=find(view,"Insert dictionary word به");
+        assertTrue(((android.widget.TextView)pair).getText().toString().contains("واژه‌نامه"));
+        waitFor("Insert word");
+        assertSame(pair,find(view,"Insert dictionary word به"));
+        assertTrue(((ViewGroup)pair.getParent()).getChildCount()<=3);
+        assertEquals("با توجه ",field.toString());
+        tap("Insert dictionary word به");assertEquals("با توجه به",field.toString());
+        start("با توجه");
+        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert dictionary word به");
+        Selection.setSelection(field,0);tap("Insert dictionary word به");
+        assertEquals("با توجه ",field.toString());
+        config.prefs.edit().putString("typingActive","en").apply();
+        start("با توجه");
+        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word");
+        assertNull(find(view,"Insert dictionary word"));
         start(source);
         writing();tap("Correct text");tap("Cancel writing");idle(300);
         assertEquals(source,field.toString());
@@ -147,11 +172,18 @@ public class LanguageViewsTest {
         tap("Replace text");assertEquals("She goes to school every day.",field.toString());
         tap("Undo writing");assertEquals(source,field.toString());
         config.files.remove(other);
+        config.prefs.edit().putString("typingActive","fa").apply();
+        start("با توجه");
+        tap("Show typing keyboard");tap("Space");idle(250);
+        assertNull(find(view,"Insert dictionary word"));
+        config.prefs.edit().putString(LanguageSettings.SELECT,model.name()).apply();
         int count=reads;
         for(int type:new int[]{0x81,0x91,0xe1,0x12,1}){
             info.inputType=type;
             if(type==1)info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
-            start("secret ");
+            start("با توجه ");
+            ime.onUpdateSelection(0,0,field.length(),field.length(),-1,-1);idle(300);
+            assertNull(find(view,"Insert dictionary word"));
             if(find(view,"Open tools")!=null)tap("Open tools");
             assertNull(find(view,"Open writing tools"));assertNull(find(view,"Insert word"));
         }
