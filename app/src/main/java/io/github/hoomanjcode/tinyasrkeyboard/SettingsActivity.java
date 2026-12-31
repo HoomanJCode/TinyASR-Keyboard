@@ -3,14 +3,21 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.*;
 import android.view.*;
+import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.util.*;
@@ -28,7 +35,13 @@ public final class SettingsActivity extends Activity {
     private SettingsUi ui;
     private Page page;
     private boolean dark,busy,permissionGranted;
-    private TextView enableValue,activeValue,downloadStatus;
+    private static final String SETUP_SEEN="keyboardSetupSeen";
+    private TextView enableValue,activeValue,downloadStatus,setupTitle,setupHint;
+    private Button setupDone;
+    private ProgressBar setupProgress;
+    private LinearLayout batteryOptions;
+    private boolean setupFilesReady,permissionDenied;
+    private List<String> setupLanguages;
     private Switch borderSwitch;
     private LinearLayout example,developerOptions;
     private Thread operation;
@@ -89,20 +102,36 @@ public final class SettingsActivity extends Activity {
         }else if("languages".equals(target))show(Page.LANGUAGES);
         else if("voice".equals(target))show(Page.VOICE);
         else if("clipboard".equals(target))show(Page.CLIPBOARD);
+        else if(Intent.ACTION_MAIN.equals(intent.getAction())&&!store.prefs.getBoolean(SETUP_SEEN,false))
+            show(Page.SETUP);
         else show(Page.HOME);
     }
     @Override public void onBackPressed(){
         if(page==null||page==Page.HOME)super.onBackPressed();
-        else show(page==Page.FILES?Page.LANGUAGES:Page.HOME);
+        else{
+            if(page==Page.SETUP)store.prefs.edit().putBoolean(SETUP_SEEN,true).apply();
+            show(page==Page.FILES?Page.LANGUAGES:Page.HOME);
+        }
     }
     @Override public void onResume(){
         super.onResume();
-        if(page==Page.SETUP)updateSetup();
-        if((page==Page.SETUP||page==Page.VOICE)&&permissionGranted!=allowed())show(page);
+        if(page==Page.SETUP){
+            if(permissionGranted!=allowed()||!setupLanguages.equals(store.speech())||
+                    setupFilesReady!=store.ready(store.plan()))show(page);
+            else updateSetup();
+        }else if(page==Page.VOICE&&permissionGranted!=allowed())show(page);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        // Android's keyboard picker can dismiss without pausing this activity.
+        if(focused&&page==Page.SETUP&&setupDone!=null)updateSetup();
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
-        if(request==10&&(page==Page.SETUP||page==Page.VOICE))show(page);
+        if(request==10&&(page==Page.SETUP||page==Page.VOICE)){
+            permissionDenied=!allowed()&&!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
+            show(page);
+        }
     }
     @Override public void onDestroy(){
         if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
@@ -112,7 +141,10 @@ public final class SettingsActivity extends Activity {
 
     private void show(Page next){
         page=next;
-        enableValue=activeValue=downloadStatus=null;
+        enableValue=activeValue=downloadStatus=setupTitle=setupHint=null;
+        setupDone=null;
+        setupProgress=null;
+        batteryOptions=null;
         borderSwitch=null;
         example=developerOptions=null;
         ui=new SettingsUi(this,store.prefs,dark,next.title,next==Page.HOME?null:this::onBackPressed);
@@ -134,6 +166,7 @@ public final class SettingsActivity extends Activity {
     }
     private void home(){
         SettingsUi.Group speech=ui.group("Speech");
+        link(speech,"keyboard",Page.SETUP,"Keyboard, microphone and offline speech");
         link(speech,"mic",Page.VOICE,"Live typing and Termux");
         link(speech,"globe",Page.LANGUAGES,busy?"Download in progress":"Speech, layouts and model files");
         SettingsUi.Group keys=ui.group("Keyboard");
@@ -141,7 +174,6 @@ public final class SettingsActivity extends Activity {
         link(keys,"theme",Page.THEME,"Appearance and key borders");
         link(keys,"clipboard",Page.CLIPBOARD,"Paste and selection controls");
         SettingsUi.Group support=ui.group("Support");
-        link(support,"keyboard",Page.SETUP,"Enable, select and try");
         link(support,"lock",Page.PRIVACY,"Data and permissions");
         link(support,"info",Page.ABOUT,"Version and developer options");
     }
@@ -151,27 +183,101 @@ public final class SettingsActivity extends Activity {
     private void microphone(SettingsUi.Group group){
         permissionGranted=allowed();
         if(permissionGranted)group.entry("mic","Microphone","Permission granted",null);
+        else if(permissionDenied)group.entry("mic","Allow microphone","Open Permissions in Android app settings",
+                ()->openSystem(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package",getPackageName(),null))));
         else group.entry("mic","Allow microphone","Required to start dictation",
                 ()->requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10));
     }
+    private void openSystem(Intent intent){
+        try{startActivity(intent);}
+        catch(ActivityNotFoundException|SecurityException unavailable){
+            msg("This shortcut is unavailable. Open Android Settings to make the change.");
+        }
+    }
     private void setup(){
-        SettingsUi.Group android=ui.group("Android");
-        enableValue=android.entry("keyboard","Enable keyboard","",
-                ()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        activeValue=android.entry("switch","Active keyboard","",
-                ()->getSystemService(InputMethodManager.class).showInputMethodPicker());
-        microphone(android);
+        LinearLayout welcome=ui.column();
+        welcome.setBackground(ui.shape(ui.highlight,20));
+        welcome.setPadding(dp(18),dp(15),dp(18),dp(15));
+        setupTitle=ui.text("",18,0xff163348);
+        setupTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        setupTitle.setAccessibilityHeading(true);
+        welcome.addView(setupTitle);
+        setupHint=ui.text("",14,0xff163348);
+        setupHint.setPadding(0,dp(4),0,0);
+        welcome.addView(setupHint);
+        setupProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        setupProgress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setupProgress.setProgressTintList(ColorStateList.valueOf(0xff174c7c));
+        setupProgress.setProgressBackgroundTintList(ColorStateList.valueOf(0x33174c7c));
+        setupProgress.setMax(4);
+        LinearLayout.LayoutParams track=new LinearLayout.LayoutParams(-1,dp(8));
+        track.topMargin=dp(10);
+        welcome.addView(setupProgress,track);
+        ui.block(welcome,12);
+
+        SettingsUi.Group system=ui.group("Android");
+        enableValue=system.entry("keyboard","Enable keyboard","",
+                ()->openSystem(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+        activeValue=system.entry("switch","Active keyboard","",()->{
+            if(enabled())getSystemService(InputMethodManager.class).showInputMethodPicker();
+            else openSystem(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+        });
+        microphone(system);
+
+        setupLanguages=store.speech();
+        ModelStore.Plan plan=store.plan(setupLanguages);
+        setupFilesReady=store.ready(plan);
+        List<String> names=new ArrayList<>();
+        if(setupLanguages.size()>3)names.add(setupLanguages.size()+" selected");
+        else for(String code:setupLanguages)names.add(ModelStore.display(code));
+        ui.group("Offline speech").entry("globe","Speech languages",String.join(", ",names),()->selectMany(true));
+        downloadControls(plan);
+
+        SettingsUi.Group optional=ui.group(null);
+        batteryOptions=optional.container;
+        optional.entry("battery","Battery optimization · Optional",
+                "If downloads stall while your phone is idle, you can exempt TinyASR Keyboard in Android. This may use more battery.",
+                ()->{
+                    if(offerBatterySettings())openSystem(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    else updateSetup();
+                });
+        setupDone=ui.pill("",true,this::onBackPressed);
+        ui.block(setupDone,16);
         updateSetup();
         testField();
     }
-    private void updateSetup(){
+    private boolean offerBatterySettings(){
+        PowerManager power=getSystemService(PowerManager.class);
+        return power!=null&&SetupStatus.offerBatterySettings(Build.VERSION.SDK_INT,
+                ()->power.isIgnoringBatteryOptimizations(getPackageName()));
+    }
+    private boolean enabled(){
         InputMethodManager imm=getSystemService(InputMethodManager.class);
-        boolean enabled=false;
-        for(android.view.inputmethod.InputMethodInfo info:imm.getEnabledInputMethodList())
-            if(getPackageName().equals(info.getPackageName()))enabled=true;
-        enableValue.setText(enabled?"Enabled":"Open Android keyboard settings");
-        String active=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
-        activeValue.setText(active!=null&&active.startsWith(getPackageName()+"/")?"TinyASR selected":"Choose TinyASR Keyboard");
+        ComponentName keyboard=new ComponentName(this,KeyboardService.class);
+        for(InputMethodInfo info:imm.getEnabledInputMethodList())
+            if(keyboard.equals(info.getComponent()))return true;
+        return false;
+    }
+    private boolean selected(){
+        ComponentName keyboard=new ComponentName(this,KeyboardService.class);
+        if(Build.VERSION.SDK_INT>=34){
+            InputMethodInfo active=getSystemService(InputMethodManager.class).getCurrentInputMethodInfo();
+            if(active!=null)return keyboard.equals(active.getComponent());
+        }
+        String id=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        return id!=null&&keyboard.equals(ComponentName.unflattenFromString(id));
+    }
+    private void updateSetup(){
+        boolean enabled=enabled();
+        SetupStatus status=new SetupStatus(enabled,enabled&&selected(),permissionGranted,setupFilesReady);
+        setupProgress.setProgress(status.completed);
+        setupTitle.setText(status.ready()?"Ready for voice typing":status.completed+" of 4 steps complete");
+        setupHint.setText(status.guidance());
+        enableValue.setText(status.enabled?"Enabled":"Open Android keyboard settings");
+        activeValue.setText(status.selected?"TinyASR selected":status.enabled?"Choose TinyASR Keyboard":"Enable TinyASR first");
+        batteryOptions.setVisibility(offerBatterySettings()?View.VISIBLE:View.GONE);
+        setupDone.setText(status.ready()?"Continue to settings":"Finish later");
     }
     private void testField(){
         EditText input=new EditText(this);
@@ -354,7 +460,7 @@ public final class SettingsActivity extends Activity {
         else if(missing>0)ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
     }
     private void refresh(){
-        if(page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME)show(page);
+        if(page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
     }
     private void updateProgress(String status){
         progress=status;

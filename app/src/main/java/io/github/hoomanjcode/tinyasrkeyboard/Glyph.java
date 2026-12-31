@@ -34,6 +34,9 @@ final class Glyph extends View {
             c.drawCircle(12,12,9,p);c.drawPoint(12,8,p);points(c,12,12,12,17);break;
         case "files":
             points(c,3,6,10,6,12,8,21,8,21,19,3,19,3,6);points(c,3,11,21,11);break;
+        case "battery":
+            c.drawRoundRect(6,5,18,22,2,2,p);points(c,10,2,14,2);
+            points(c,13,9,10,14,14,14,11,18);break;
         case "download":
             points(c,12,3,12,14);points(c,7,9,12,14,17,9);points(c,4,15,4,20,20,20,20,15);break;
         case "borders":

@@ -1536,6 +1536,54 @@ public class ViewsTest {
         assertTrue(content.getWidth()>0&&content.getHeight()>0);
         capture(content,name);
     }
+    @Test public void firstLaunchSetup()throws Exception{
+        Clip clip=source("jfk.pcm");
+        Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClass(ime,SettingsActivity.class);
+        store.selectSpeech(Collections.singletonList("de")); // absent from the app sandbox
+        Shadows.shadowOf(ime.getApplication()).denyPermissions(android.Manifest.permission.RECORD_AUDIO);
+        var controller=Robolectric.buildActivity(SettingsActivity.class,launcher).setup();
+        SettingsActivity page=controller.get();
+        assertEquals("Keyboard setup",page.getTitle().toString());
+        View root=page.getWindow().getDecorView();
+        assertNotNull(root.findViewWithTag("Allow microphone"));
+        assertNotNull(root.findViewWithTag("Speech languages"));
+        TextView status=ReflectionHelpers.getField(page,"downloadStatus");
+        assertTrue(status.getText().toString().contains("missing"));
+        assertFalse((boolean)ReflectionHelpers.getField(page,"busy"));
+        settingsFrame(page,"setup-first-launch");
+
+        String battery="Battery optimization · Optional";
+        var power=Shadows.shadowOf(page.getSystemService(android.os.PowerManager.class));
+        settingsTap(page,battery);
+        Intent settings=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
+        assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,settings.getAction());
+        assertNull(settings.getData());
+        controller.pause();
+        power.setIgnoringBatteryOptimizations(page.getPackageName(),true);
+        controller.resume();
+        assertFalse(root.findViewWithTag(battery).isShown());
+        controller.pause();
+        power.setIgnoringBatteryOptimizations(page.getPackageName(),false);
+        Shadows.shadowOf(ime.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        store.selectSpeech(Collections.singletonList("en"));
+        controller.resume();
+        assertTrue(root.findViewWithTag(battery).isShown());
+        assertNotNull(root.findViewWithTag("Microphone"));
+        assertNull(root.findViewWithTag("Allow microphone"));
+        status=ReflectionHelpers.getField(page,"downloadStatus");
+        assertEquals("Ready offline.",status.getText().toString());
+        Button later=ReflectionHelpers.getField(page,"setupDone");
+        assertTrue(later.performClick());
+        assertEquals("TinyASR Keyboard",page.getTitle().toString());
+        SettingsActivity reopened=Robolectric.buildActivity(SettingsActivity.class,launcher).setup().get();
+        assertEquals("TinyASR Keyboard",reopened.getTitle().toString());
+        settingsTap(reopened,"Keyboard setup");
+        assertNotNull(testField(reopened.getWindow().getDecorView()));
+        assertEquals(0,commits);
+        assertNull(clip.device);
+    }
+
     @Test public void settingsSections()throws Exception{
         Clip clip=source("jfk.pcm");
         for(int theme:new int[]{1,2}){
