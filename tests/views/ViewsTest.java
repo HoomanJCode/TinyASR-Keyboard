@@ -1047,12 +1047,12 @@ public class ViewsTest {
         settingsTap(page,"Preferences");
         View root=page.getWindow().getDecorView();
         KeyboardPreview preview=ReflectionHelpers.getField(page,"example");
-        assertEquals(4,preview.getChildCount());
-        assertEquals(7,((ViewGroup)preview.getChildAt(3)).getChildCount());
-        option(root,"Number row").performClick();
         assertEquals(5,preview.getChildCount());
+        assertEquals(7,((ViewGroup)preview.getChildAt(4)).getChildCount());
+        option(root,"Number row").performClick();
+        assertEquals(6,preview.getChildCount());
         option(root,"Number pad shortcut").performClick();
-        assertEquals(6,((ViewGroup)preview.getChildAt(4)).getChildCount());
+        assertEquals(6,((ViewGroup)preview.getChildAt(5)).getChildCount());
         store.prefs.edit().putString("typingActive","fa").putInt("height",56).apply();
         assertEquals(11,((ViewGroup)preview.getChildAt(1)).getChildCount());
         assertTrue(preview.getContentDescription().toString().contains("56 dp"));

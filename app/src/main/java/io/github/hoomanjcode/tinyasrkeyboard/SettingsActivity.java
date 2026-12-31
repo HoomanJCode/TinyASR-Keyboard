@@ -43,6 +43,8 @@ public final class SettingsActivity extends Activity {
     private boolean setupFilesReady,permissionDenied;
     private List<String> setupLanguages;
     private Switch borderSwitch;
+    private SeekBar heightSlider;
+    private TextView heightLabel;
     private KeyboardPreview example;
     private LinearLayout developerOptions;
     private Thread operation;
@@ -59,6 +61,11 @@ public final class SettingsActivity extends Activity {
         if(example!=null&&("keyBorders".equals(key)||"theme".equals(key)||"height".equals(key)||
                 "typingActive".equals(key)||"typingLayouts".equals(key)||"numberRow".equals(key)||
                 NumberPad.SHORTCUT.equals(key)))example.refresh();
+        if("height".equals(key)&&heightSlider!=null){
+            int value=prefs.getInt(key,48);
+            heightSlider.setProgress(value);
+            heightLabel.setText("Key height · "+value+" dp");
+        }
         if("developerMode".equals(key)){
             boolean enabled=prefs.getBoolean(key,false);
             if(!enabled)prefs.edit().remove("lastCaptureSummary").apply();
@@ -149,6 +156,8 @@ public final class SettingsActivity extends Activity {
         setupProgress=null;
         batteryOptions=null;
         borderSwitch=null;
+        heightSlider=null;
+        heightLabel=null;
         example=null;developerOptions=null;
         ui=new SettingsUi(this,store.prefs,dark,next.title,next==Page.HOME?null:this::onBackPressed);
         switch(next){
@@ -323,8 +332,10 @@ public final class SettingsActivity extends Activity {
         height.setPadding(dp(16),dp(12),dp(16),dp(8));
         int current=store.prefs.getInt("height",48);
         TextView label=ui.text("Key height · "+current+" dp",16,ui.ink);
+        heightLabel=label;
         height.addView(label);
         SeekBar slider=new SeekBar(this);
+        heightSlider=slider;
         slider.setContentDescription("Key height in dp");
         slider.setMin(40);
         slider.setMax(64);
@@ -335,7 +346,6 @@ public final class SettingsActivity extends Activity {
             public void onProgressChanged(SeekBar s,int value,boolean user){
                 if(user){
                     store.prefs.edit().putInt("height",value).apply();
-                    label.setText("Key height · "+value+" dp");
                 }
             }
         });

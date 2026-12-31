@@ -65,7 +65,7 @@ final class KeyboardPreview extends LinearLayout {
         ink=dark?0xffedf2fa:0xff21313e;
         borders=prefs.getBoolean("keyBorders",false);
         int requested=prefs.getInt("height",48);
-        height=Math.round(requested*.8f);
+        height=Math.round(requested*.76f);
         boolean numbers=prefs.getBoolean("numberRow",false);
         boolean shortcut=prefs.getBoolean(NumberPad.SHORTCUT,true);
         List<String> choices=TypingLayouts.sanitize(prefs.getString("typingLayouts","en,fa"));
@@ -92,7 +92,17 @@ final class KeyboardPreview extends LinearLayout {
             }
             if(i==2)icon(line,"back",fa?1:1.5f);
         }
+        LinearLayout bottom=row(null);
+        label(bottom,"?123",null,KeyFace.MODIFIER,1.5f,height);
+        label(bottom,layout.rtl?"،":",",null,KeyFace.LETTER,.9f,height);
+        icon(bottom,"globe",1);
+        label(bottom,layout.label.split(" · ")[0],null,KeyFace.SPACE,2.84f,height);
+        icon(bottom,"wave",1.36f);
+        label(bottom,".",null,KeyFace.LETTER,.9f,height);
+        icon(bottom,"enter",1.5f);
+        // Keep the voice pad distinct from the typing layout.
         LinearLayout line=row(null);
+        line.setPadding(0,dp(9),0,0);
         icon(line,"back",1);
         label(line,"Space",null,KeyFace.SPACE,1.5f,height);
         label(line,layout.rtl?"،":",",null,KeyFace.MODIFIER,1,height);
