@@ -26,10 +26,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_hoomanjcode_tinyasrkeyboa
 }
 
 // Owned by one Java decoder worker; no microphone buffer survives a push.
+using Models = std::shared_ptr<tinyasr_models>;
 struct Live {
- tinyasr_models* models = nullptr;
+ Models models;
  tinyasr_session* session = nullptr;
- ~Live(){tinyasr_session_free(session);tinyasr_free(models);}
+ ~Live(){if(session)tinyasr_session_free(session);}
 };
 static jbyteArray events(JNIEnv* env,const char* json){
  if(!json){fail(env,"TinyASR returned no event buffer");return nullptr;}
@@ -39,13 +40,22 @@ static jbyteArray events(JNIEnv* env,const char* json){
  if(bytes)env->SetByteArrayRegion(bytes,0,len,reinterpret_cast<const jbyte*>(json));
  return bytes;
 }
-extern "C" JNIEXPORT jlong JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeSpeech_liveOpen(JNIEnv* env,jclass,jstring model,jstring vad,jstring lang){
- Utf m(env,model),v(env,vad),l(env,lang);if(!m.p||!v.p||!l.p)return 0;
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeSpeech_loadModel(JNIEnv* env,jclass,jstring model,jstring vad){
+ Utf m(env,model),v(env,vad);if(!m.p||!v.p)return 0;
+ char err[512]={};
+ Models models(tinyasr_load_file(m.p,v.p,err,sizeof(err)),tinyasr_free);
+ if(!models){fail(env,err[0]?err:"Could not load speech pack");return 0;}
+ tinyasr_set_threads(models.get(),2);
+ return reinterpret_cast<jlong>(new Models(std::move(models)));
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeSpeech_freeModel(JNIEnv*,jclass,jlong handle){
+ delete reinterpret_cast<Models*>(handle);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_hoomanjcode_tinyasrkeyboard_NativeSpeech_liveOpen(JNIEnv* env,jclass,jlong handle,jstring lang){
+ Utf l(env,lang);if(!l.p||!handle)return 0;
  std::unique_ptr<Live> live(new Live());char err[512]={};
- live->models=tinyasr_load_file(m.p,v.p,err,sizeof(err));
- if(!live->models){fail(env,err[0]?err:"Could not load speech pack");return 0;}
- tinyasr_set_threads(live->models,2);
- live->session=tinyasr_session_new(live->models,l.p,nullptr,4,0,err,sizeof(err));
+ live->models=*reinterpret_cast<Models*>(handle);
+ live->session=tinyasr_session_new(live->models.get(),l.p,nullptr,4,0,err,sizeof(err));
  if(!live->session){fail(env,err[0]?err:"Language is missing from this pack");return 0;}
  return reinterpret_cast<jlong>(live.release());
 }
