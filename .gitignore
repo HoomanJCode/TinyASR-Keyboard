@@ -8,3 +8,5 @@
 *.aab
 *.bin
 *.onnx
+
+*.gguf
