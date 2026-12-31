@@ -52,9 +52,9 @@ Enable **Voice typing → Termux voice typing**. Check the active session and pr
 
 ## Clipboard and privacy
 
-The keyboard has no clipboard history and does not read SMS. A recent foreground clipboard item can be offered briefly for a manual paste. Turn off **Settings → Clipboard → Clipboard actions** to disable the related actions. Private fields and Termux block clipboard tools.
+The keyboard has no clipboard history and does not read SMS. A recent text copy can show a short, single-line preview for a manual paste. Sensitive clips and password fields show four dots. Turn off **Settings → Clipboard → Clipboard actions** to disable the related actions. Termux and other private fields block clipboard tools.
 
-Android password fields and editors that request no personalized learning disable dictation and clipboard actions. The keyboard requests microphone and internet permissions. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
+Android password fields and editors that request no personalized learning disable dictation. In password fields the masked chip can ask the active editor to paste after you tap it. The keyboard does not read the clipboard payload in those fields. The keyboard requests microphone and internet permissions. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
 
 ## Troubleshooting
 
