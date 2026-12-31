@@ -373,6 +373,7 @@ public final class KeyboardService extends InputMethodService {
         if(store==null){message("Model catalog unavailable");return;}
         if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");openSettings("voice");return;}
         SpeechMode active=store.speechMode();
+        speech=active;
         ModelStore.Plan plan=plan(active.routes());
         if(!store.ready(plan)){message("Download the selected speech files first");openSettings("languages");return;}
         InputConnection c=getCurrentInputConnection();
@@ -445,9 +446,10 @@ public final class KeyboardService extends InputMethodService {
         return live!=null&&review==null&&id==generation+(nextTake==null?0:1);
     }
     private void displayTake(int id,SpeechMode active){
-        recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
-            ()->finishTake(id,false),terminal==null&&nextTake==null&&enterAfter==null?()->restart(id):null,
+        recording=new RecordingBar(this,fg(),primary(),speechName(active),
+            ()->finishTake(id,false),terminal==null?()->restart(id):null,
             inline?null:()->{if(currentBar(id))abort();});
+        if(nextTake!=null)recording.allowRestart(false);
         if(panelOpen()){
             // A tools panel would otherwise freeze without a way to navigate.
             closePanels();
@@ -469,7 +471,7 @@ public final class KeyboardService extends InputMethodService {
         if(!take.state.accept())return;
         if(enter){
             enterAfter=take;
-            recording.blockRestart();
+            recording.allowRestart(false);
         }
         showPhase(false);
         freezeKeys();
@@ -500,8 +502,8 @@ public final class KeyboardService extends InputMethodService {
         int nextId=generation;
         draft=EditorDraft.begin(owner,speech.routes().get(0),()->owns(nextId));
         if(draft==null||!owns(nextId)){abort();return;}
-        // Refresh the restart action after freeing the one pending slot.
-        displayTake(nextId,speech);
+        // Do not detach a Stop button under the user's finger during promotion.
+        recording.allowRestart(enterAfter==null);
         decode(live);
     }
     private void result(int id,String words,String error,String diagnostics){

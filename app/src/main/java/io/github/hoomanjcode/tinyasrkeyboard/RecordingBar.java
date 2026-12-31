@@ -9,7 +9,7 @@ import android.widget.*;
 
 /** One action in the same slot as the idle microphone. No animations or timer ticks generate signal samples. */
 final class RecordingBar extends LinearLayout {
-    private final int ink, secondary, accent;
+    private final int accent;
     private final TextView draft;
     private final Trace trace;
     private final LinearLayout center;
@@ -18,10 +18,10 @@ final class RecordingBar extends LinearLayout {
     private final String language;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
 
-    RecordingBar(Context context,int ink,int secondary,int accent,String language,
+    RecordingBar(Context context,int ink,int accent,String language,
                  Runnable stopAction,Runnable restartAction,Runnable discard) {
         super(context);
-        this.ink=ink;this.secondary=secondary;this.accent=accent;this.language=language;
+        this.accent=accent;this.language=language;
         setGravity(Gravity.CENTER_VERTICAL);
         center=new LinearLayout(context);
         center.setOrientation(VERTICAL);
@@ -51,8 +51,7 @@ final class RecordingBar extends LinearLayout {
             stop.setOnLongClickListener(v->{if(v.isShown()&&v.isEnabled())discard.run();return true;});
         }
         restart=button(toggle,"mic","Start dictation",restartAction);
-        restart.setEnabled(restartAction!=null);
-        restart.setAlpha(restartAction==null?.4f:1f);
+        allowRestart(restartAction!=null);
         show(DictationState.Phase.LISTENING,true);
     }
 
@@ -71,7 +70,7 @@ final class RecordingBar extends LinearLayout {
         parent.addView(target,dp(48),dp(48));
         return target;
     }
-    void blockRestart(){restart.setEnabled(false);restart.setAlpha(.4f);}
+    void allowRestart(boolean allowed){restart.setEnabled(allowed);restart.setAlpha(allowed?1f:.4f);}
     void preview(String text) {
         draft.setText(text);
         draft.setVisibility(text.isEmpty()?GONE:VISIBLE);

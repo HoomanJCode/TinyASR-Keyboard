@@ -818,6 +818,7 @@ public class ViewsTest {
         Clip second=source("jfk.pcm");
         long warm=System.nanoTime();
         tap("Start dictation"); // no idle, sleep or decoder drain
+        View restarted=button("Stop dictation");
         assertTrue(view.getKeepScreenOn());
         waitFor(()->second.samples>=640);
         assertEquals(AudioRecord.STATE_UNINITIALIZED,first.device.getState());
@@ -825,6 +826,7 @@ public class ViewsTest {
         System.out.printf(Locale.ROOT,"restart to first test PCM %.3fms%n",(second.firstSample-warm)/1e6);
         waitFor(()->second.samples>=112000);
         assertEquals(1,commits);
+        assertSame(restarted,button("Stop dictation"));
         assertEquals(reads,first.reads);
         assertEquals(handle,(long)ReflectionHelpers.getField(weights,"weights"));
         tap("Stop dictation");
