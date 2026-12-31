@@ -1,6 +1,6 @@
 # TinyASR Keyboard
 
-TinyASR is an offline, voice-first Android keyboard for Android 10 and later. The voice pad opens first. Recording starts only after you tap the microphone. Switch to letters while dictation runs, or turn off **Live typing** to review before inserting.
+TinyASR is an offline, voice-first Android keyboard for Android 10 and later. The voice pad opens by default. Choose **Preferences → Open on Keyboard** for letters. Recording starts only after you tap the microphone. Switch to letters while dictation runs, or turn off **Live typing** to review before inserting.
 
 Speech packs are downloaded only after you select languages and confirm the download. The current catalog has 38 packs covering 94 language, script and dialect codes. **Auto** detects among the selected languages and needs the shared language detector. Accuracy varies by language, accent, noise and device. Short code switches and very quiet speech can be missed. Check the text before using it.
 
@@ -8,7 +8,7 @@ Optional word suggestions use bundled dictionaries on the typing page. A separat
 
 ## Install and set up
 
-The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.1 (version code 13). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
+The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.2 (version code 14). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
 
 1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable it in Android and select it as the active keyboard.
 2. Grant microphone permission when asked.
@@ -34,7 +34,7 @@ Model output can be wrong, incomplete or empty. The models performed poorly on c
 
 The manifest requests microphone and internet access. Internet is used for downloads that you explicitly request, including speech packs, shared speech components and optional AI weights. Speech recognition and AI inference run locally. The keyboard does not use a remote inference service, analytics or an account. Android backup is disabled.
 
-Audio and working drafts are held in memory. With Live typing on, the focused app receives interim revisions and may store them. The host app decides how it handles inserted text. The keyboard does not read SMS or keep clipboard history. Its optional recent-clip UI is separate from AI. Private fields restrict dictation and clipboard actions. Read the [architecture and privacy notes](docs/DESIGN.md) for boundaries and lifecycle behavior.
+Audio and working drafts are held in memory. With Live typing on, the focused app receives interim revisions and may store them. The host app decides how it handles inserted text. The keyboard never reads SMS. Optional [clipboard history](docs/USER-GUIDE.md) keeps up to four short copies in memory for three minutes. Clipboard and AI have separate controls. Private fields restrict dictation and clipboard actions. Read the [architecture and privacy notes](docs/DESIGN.md) for boundaries and lifecycle behavior.
 
 ## Build and test
 

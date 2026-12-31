@@ -8,11 +8,13 @@ The catalog contains 38 speech packs and 94 language, script or dialect codes. T
 
 ## Dictate and type
 
-The voice pad opens first. Tap the microphone to record. Stop finalizes text without calling the editor’s Send action. Enter while recording finalizes and then may call the editor’s configured action. Check the editor before using Enter.
+The voice pad opens by default. Use **Preferences → Open on Keyboard** to start on letters. Neither choice starts recording. Tap the microphone to record. Stop finalizes text without calling the editor’s Send action. Enter while recording finalizes and then may call the editor’s configured action. Check the editor before using Enter.
 
 With **Voice typing → Live typing** on, revisions are sent to the focused editor during dictation. Turn it off to keep the draft in the keyboard until Stop. Hold Stop to discard. Hiding the keyboard, locking the screen or switching editors interrupts a take. Text already delivered in live mode can remain in the editor.
 
-Use the keyboard key beside Enter to switch to letters. The wave key returns to the voice pad. Switching views does not stop recording. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Swipe the spacebar to move the cursor. Hold it to open Android’s keyboard picker. Hold the globe for the picker or use **Tools → System**.
+On the voice row, Delete sits between the period and 123. **Preferences → Left-handed voice row** reverses just this row. **Keep ?123 open** is on by default. Tap ABC to return to letters. With the setting off, Space also returns to letters.
+
+Swipe sideways in Tools or tap the page dots. Hold a tile and drag it to a toolbar position to pin it. Use the keyboard key beside Enter to switch to letters. The wave key returns to the voice pad. Switching views does not stop recording. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Swipe the spacebar to move the cursor. Hold it to open Android’s keyboard picker. Hold the globe for the picker or use **Tools → System**.
 
 Use **Languages → Typing layouts** to choose layouts. Available layouts are defined in `TypingLayouts.java`; the language catalog is separate from the speech packs. Persian has چ and ژ beside Delete, a held ا for hamza, and a held period for نیم‌فاصله. Arabic and Persian remain separate layouts. See [layout details](TYPING-LAYOUTS.md).
 
@@ -52,7 +54,11 @@ Enable **Voice typing → Termux voice typing**. Check the active session and pr
 
 ## Clipboard and privacy
 
-The keyboard has no clipboard history and does not read SMS. A recent text copy can show a short, single-line preview for a manual paste. Sensitive clips and password fields show four dots. Turn off **Settings → Clipboard → Clipboard actions** to disable the related actions. Termux and other private fields block clipboard tools.
+A recent text copy can show a one-line preview for one minute. Tap it to paste or use × to dismiss. Switching from Voice to typing clears the ordinary preview. Sensitive clips, likely codes, card numbers and password fields show four dots. Android does not expose other keyboards’ history.
+
+**Tools → Clipboard** offers optional recent history. When enabled, the keyboard remembers up to four short single-line text copies made while it is visible and idle in eligible fields. They stay in memory for up to three minutes. Use × beside a saved entry to remove it, or **Clear** to remove all saved entries. This leaves Android’s current copy alone. **Settings → Clipboard** can disable history or all clipboard actions. Unmarked secrets cannot always be recognized. Leave history off when working with confidential material.
+
+Number and phone fields can show an earlier compatible saved number when the latest copy is unsuitable. Formatting is preserved. Images require an app that accepts the image type. Current text uses the app’s own Paste action once. An app may reject characters, trim a grouped number or fill just the first box of a code. Use the app’s own autofill or enter the rest manually. The keyboard never advances through OTP fields or submits a code. It does not read SMS.
 
 Android password fields and editors that request no personalized learning disable dictation. In password fields the masked chip can ask the active editor to paste after you tap it. The keyboard does not read the clipboard payload in those fields. The keyboard requests microphone and internet permissions. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
 

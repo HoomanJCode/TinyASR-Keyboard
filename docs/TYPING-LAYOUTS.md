@@ -1,6 +1,6 @@
 # Typing layouts and speech mode
 
-Each fresh text field opens the compact voice pad. Tap its bottom-right keyboard key for letters. Tap the wave to the right of Space to return. Both switches preserve active or paused dictation. Neither starts recording. Finish your take before editing or choosing a different keyboard.
+Ordinary text fields open the compact voice pad by default. **Preferences → Open on Keyboard** starts on letters instead. Tap the keyboard key beside Enter for letters. Tap the wave to the right of Space to return. Both switches preserve active or paused dictation. Neither starts recording. Finish your take before editing or choosing a different keyboard.
 
 Choose **Settings → Languages → Typing layouts** separately from speech languages. A change of layout follows an installed voice only in single-language mode. Exact codes take priority. When there is no exact code, a unique selected regional or script variant can match its base language. Ambiguous, missing or unselected matches keep the previous mode. Auto keeps the original speech selection and route order. Switching layouts never downloads a pack or changes the selection in Settings.
 
