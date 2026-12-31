@@ -2,6 +2,7 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.app.Activity;
 import android.content.*;
+import android.content.ClipboardManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.media.AudioRecord;
@@ -1678,6 +1679,98 @@ public class ViewsTest {
         assertEquals(0,picker.requests);
     }
 
+    private void copyFixture(ClipData data){
+        idle(5);
+        ClipboardManager manager=ime.getSystemService(ClipboardManager.class);
+        manager.setPrimaryClip(data);
+        // Robolectric uses uptime for ClipDescription. Android uses wall clock time.
+        ReflectionHelpers.callInstanceMethod(data.getDescription(),"setTimestamp",
+                ReflectionHelpers.ClassParameter.from(long.class,System.currentTimeMillis()));
+        ReflectionHelpers.callInstanceMethod(ime,"refreshClip");
+    }
+    @Test public void recentPaste()throws Exception{
+        assertFalse(RecentClip.fresh(0,1));
+        assertFalse(RecentClip.fresh(100,99));
+        assertFalse(RecentClip.fresh(100,60100));
+        copyFixture(ClipData.newPlainText("fixture","A short public example"));
+        TextView recent=(TextView)button("Paste recent");
+        assertEquals("A short public example",recent.getText().toString());
+        assertNull(find(view,"Open tools"));
+        assertNotNull(button("Start dictation"));
+        shot("clipboard-recent");
+        tap("Dismiss clipboard");
+        assertNotNull(button("Open tools"));
+        recent.performClick();assertEquals(0,commits);
+        copyFixture(ClipData.newPlainText("fixture","528941"));
+        assertEquals("Paste text",((TextView)button("Paste recent")).getText().toString());
+        tap("Paste recent");
+        assertEquals(1,commits);assertEquals("existing528941",field.toString());
+        assertNotNull(button("Open tools"));
+        ClipData privateClip=ClipData.newPlainText("fixture","hidden words");
+        android.os.PersistableBundle extras=new android.os.PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+        privateClip.getDescription().setExtras(extras);
+        copyFixture(privateClip);
+        assertEquals("Paste",((TextView)button("Paste recent")).getText().toString());
+        idle(61000);
+        assertNull(find(view,"Paste recent"));assertNotNull(button("Open tools"));
+        assertEquals(1,commits);
+    }
+    @Test public void clipPrivacyAndRecording()throws Exception{
+        Clip clip=source("jfk.pcm");
+        copyFixture(ClipData.newPlainText("fixture","just a test"));
+        TextView stale=(TextView)button("Paste recent");
+        info.inputType=0x81;start();
+        assertEquals("",stale.getText().toString());
+        stale.performClick();
+        for(int type:new int[]{0x81,0x12,0xe1,0x91,1}){
+            info.inputType=type;
+            info.imeOptions=type==1?EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING:0;
+            start();copyFixture(ClipData.newPlainText("fixture","ignored words"));
+            assertNull(find(view,"Paste recent"));
+            assertFalse(ReflectionHelpers.getField(ime,"watching"));
+        }
+        info.imeOptions=0;info.inputType=2;start();
+        copyFixture(ClipData.newPlainText("fixture","189732"));
+        assertEquals("Paste",((TextView)button("Paste recent")).getText().toString());
+        info.inputType=1;start();
+        store.prefs.edit().putBoolean("clipboardActions",false).apply();
+        assertNull(find(view,"Paste recent"));
+        store.prefs.edit().putBoolean("clipboardActions",true).apply();
+        tap("Start dictation");
+        waitFor(()->clip.samples>=640);
+        copyFixture(ClipData.newPlainText("fixture","while recording"));
+        assertNotNull(button("Stop dictation"));
+        assertNull(find(view,"Paste recent"));
+        ime.onWindowHidden();
+        assertFalse(ReflectionHelpers.getField(ime,"watching"));
+        assertNull(ReflectionHelpers.getField(ime,"suggestion"));
+        assertEquals(0,commits);
+    }
+    @Test public void imageMimeAndPermission(){
+        android.net.Uri uri=android.net.Uri.parse("content://fixture/image");
+        ClipData picture=new ClipData("fixture",new String[]{"image/png"},new ClipData.Item(uri));
+        int[] calls={0};
+        InputConnection wrapper=new InputConnectionWrapper(ime.getCurrentInputConnection(),false){
+            @Override public boolean commitContent(InputContentInfo content,int flags,android.os.Bundle options){
+                calls[0]++;
+                assertEquals(uri,content.getContentUri());
+                assertEquals(InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,flags);
+                assertTrue(content.getDescription().hasMimeType("image/png"));
+                return false;
+            }
+        };
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",wrapper);
+        info.contentMimeTypes=new String[]{"image/jpeg"};start();
+        copyFixture(picture);
+        assertNull(find(view,"Paste recent"));
+        info.contentMimeTypes=new String[]{"image/*"};start();
+        copyFixture(picture);
+        assertEquals("Paste image",((TextView)button("Paste recent")).getText().toString());
+        assertEquals(0,calls[0]);tap("Paste recent");
+        assertEquals(1,calls[0]);assertEquals(0,commits);
+        assertNotNull(button("Open tools"));
+    }
     @Test public void clipboardActions()throws Exception{
         Clip clip=source("jfk.pcm");
         store.prefs.edit().putInt("theme",2).apply();

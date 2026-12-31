@@ -371,11 +371,11 @@ public final class SettingsActivity extends Activity {
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
         g.toggle("clipboard","Clipboard actions","Allow Paste, Copy and Cut from the keyboard. These stay blocked in private fields and the Termux terminal.","clipboardActions",true);
-        g.entry("lock","No clipboard history","Your app handles each request. TinyASR never reads, previews or stores clipboard contents.",null);
+        g.entry("lock","No clipboard history","A recent copy can appear for one minute while typing. Tap to paste or dismiss it. Private items and codes use a generic label.",null);
     }
     private void privacy(){
         SettingsUi.Group g=ui.group("On this device");
-        g.entry("mic","Audio","Listening starts with a tap. Pausing stops the microphone. Hiding the keyboard ends the take.",null);
+        g.entry("mic","Audio","Listening starts with a tap. Stop ends capture and finishes the text. Hiding the keyboard ends the take.",null);
         g.entry("wave","Text","Live typing shares revisions with the focused app. Turn it off to review first. The app may keep text it receives.",null);
         g.entry("lock","Private fields","Android password and private input flags block dictation. A terminal cannot reliably identify a hidden password prompt.",null);
         g.entry("download","Network access","Only language files you request are downloaded. Speech recognition runs offline.",null);
