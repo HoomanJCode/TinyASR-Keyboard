@@ -1579,6 +1579,47 @@ public class ViewsTest {
         pty.check();
     }
 
+    @Test public void openingAndSymbols()throws Exception{
+        Clip clip=source("jfk.pcm");
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(settings,"Preferences");
+        View root=settings.getWindow().getDecorView();
+        assertFalse(option(root,"Open on Keyboard").isChecked());
+        assertTrue(option(root,"Keep ?123 open").isChecked());
+        for(boolean left:new boolean[]{false,true}){
+            if(left)option(root,"Left-handed voice row").performClick();
+            shot(left?"voice-left":"voice-right");
+            int direction=left?-1:1;
+            View del=button("Delete");
+            assertTrue((del.getLeft()-button("Full stop").getLeft())*direction>0);
+            assertTrue((button("Show number pad").getLeft()-del.getLeft())*direction>0);
+            assertTrue(Math.abs(button("Enter or editor").getLeft()-del.getLeft())>del.getWidth()*2);
+            assertTrue(del.getWidth()>=96&&del.getHeight()>=96);
+            touch(del,MotionEvent.ACTION_DOWN,0,0);touch(del,MotionEvent.ACTION_UP,0,10);
+            idle(40);assertEquals(0,sends);
+        }
+        assertEquals("existi",field.toString());
+        option(root,"Open on Keyboard").performClick();
+        settingsFrame(settings,"opening-preferences");
+        start();layout();
+        assertTrue(button("q").getLeft()<button("p").getLeft());
+        tap("Show voice pad");restart();assertNotNull(button("Show typing keyboard"));
+        for(int type:new int[]{1,2,3,0x81}){
+            info.inputType=type;start();
+            if(NumberPad.requested(type))tap("Show typing keyboard");
+            tap("Numbers and symbols");tap("1");restart();tap("2");
+            tap("Space •");tap("Switch symbol page");restart();
+            tap("Open tools");tap("Close panel");tap("~");tap("Return to letters");
+            assertNotNull(button("q"));
+        }
+        info.inputType=1;start();tap("Numbers and symbols");info.fieldId++;restart();
+        assertNotNull(button("q"));
+        tap("Numbers and symbols");info.inputType=2;restart();assertNull(find(view,"Return to letters"));
+        info.inputType=1;start();option(root,"Keep ?123 open").performClick();
+        tap("Numbers and symbols");tap("3");tap("Space •");assertNotNull(button("q"));
+        assertNull(clip.device);assertEquals(0,sends);
+    }
+    private void restart(){ime.onStartInput(info,true);ime.onStartInputView(info,true);idle(40);}
     @Test public void numberFields()throws Exception{
         Clip clip=source("jfk.pcm");
         info.hintLocales=new android.os.LocaleList(Locale.GERMANY);
@@ -1635,7 +1676,7 @@ public class ViewsTest {
             info.inputType=type;
             info.imeOptions=type==1?EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING:0;
             start();
-            if(type!=1)tap("Show voice pad");
+            tap("Show voice pad");
             tap("Show number pad");tap("Show typing keyboard");
             assertFalse(button("Clipboard").isEnabled());
             assertFalse(button("Microphone disabled").isEnabled());

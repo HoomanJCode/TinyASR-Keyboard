@@ -25,7 +25,19 @@ public final class KeyboardService extends InputMethodService {
     // A page belongs to the visible editor. It is independent of speech mode and capture.
     private enum Page { VOICE, TYPING, NUMBERS }
     private Page page=Page.VOICE;
-    private int routedType;
+    private int routedType,routedField;
+    private boolean routedPrivate;
+    private String routedPackage;
+    private boolean pref(String key,boolean fallback){
+        return store==null?fallback:store.prefs.getBoolean(key,fallback);
+    }
+    private boolean sameField(EditorInfo e){
+        return e!=null&&showing&&routedField==e.fieldId&&routedType==e.inputType&&
+                routedPrivate==protectedField()&&java.util.Objects.equals(routedPackage,e.packageName);
+    }
+    private int symbolPage(){
+        return (mode==1||mode==2)&&pref("keepSymbols",true)?mode:0;
+    }
     private int inputType(){
         EditorInfo info=getCurrentInputEditorInfo();
         return info==null?0:info.inputType;
@@ -33,7 +45,8 @@ public final class KeyboardService extends InputMethodService {
     private Page initialPage(){
         int type=inputType();
         if(NumberPad.requested(type))return Page.NUMBERS;
-        return KeyboardLogic.password(type)?Page.TYPING:Page.VOICE;
+        return KeyboardLogic.password(type)||pref("openTyping",false)||
+                (getCurrentInputEditorInfo()!=null&&protectedField()&&!TermuxInput.terminal(getCurrentInputEditorInfo()))?Page.TYPING:Page.VOICE;
     }
     private boolean padShortcut(){
         return NumberPad.requested(inputType())||store==null||store.prefs.getBoolean(NumberPad.SHORTCUT,true);
@@ -97,7 +110,7 @@ public final class KeyboardService extends InputMethodService {
             if(terminal!=null)abort();
             else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
         }
-        if(NumberPad.SHORTCUT.equals(key)){
+        if(NumberPad.SHORTCUT.equals(key)||"mirrorVoice".equals(key)){
             rows.evictAll();
             if(page==Page.NUMBERS&&!padShortcut())page=initialPage();
             if(showing&&surface!=null)render();
@@ -147,7 +160,7 @@ public final class KeyboardService extends InputMethodService {
                     boolean hadClip=suggestion!=null||writing!=null;
                     releaseLanguage();
                     stopClips();
-                    boolean changed=hadClip||page!=Page.VOICE||panelOpen()||mode!=0;
+                    boolean changed=hadClip||page!=initialPage()||panelOpen()||mode!=0;
                     page=initialPage();
                     closePanels();
                     boolean wasActive=live!=null;
@@ -168,21 +181,29 @@ public final class KeyboardService extends InputMethodService {
         clearTake();
         clearCaches();
         super.onStartInput(e,restart);
-        if(!restart||!showing||routedType!=inputType()||NumberPad.requested(inputType())||
-                KeyboardLogic.password(inputType()))page=initialPage();
+        boolean same=restart&&sameField(e);
+        int symbols=same?symbolPage():0;
+        if(!same)page=initialPage();
         routedType=inputType();
+        routedField=e==null?0:e.fieldId;
+        routedPackage=e==null?null:e.packageName;
+        routedPrivate=protectedField();
         shift=caps=false;
         lastShift=-1000;
         closePanels();
+        mode=symbols;
         // onStartInputView follows for the visible keyboard and performs the layout once.
     }
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         stopClips();
         clearTake();
         super.onStartInputView(e,restart);
-        if(!showing||NumberPad.requested(inputType())||KeyboardLogic.password(inputType()))page=initialPage();
+        boolean same=restart&&sameField(e);
+        int symbols=same?symbolPage():0;
+        if(!same)page=initialPage();
         showing=true;
         closePanels();
+        mode=symbols;
         refreshSpeech();
         syncLayout();
         render();
@@ -363,7 +384,7 @@ public final class KeyboardService extends InputMethodService {
         Toast.makeText(this,layoutWarning+" · Keeping "+speech.label(),Toast.LENGTH_SHORT).show();
     }
     private void useLayout(String id){
-        mode=0;caps=shift=chooseLayout=tools=false;altLetters="";
+        mode=symbolPage();caps=shift=chooseLayout=tools=false;altLetters="";
         setLayout(id);
         render();
     }
@@ -379,6 +400,7 @@ public final class KeyboardService extends InputMethodService {
             if(suggestion!=null&&typingField()&&language.enabled(LanguageSettings.PREDICT))hideClip();
             edited();
         }
+        if((mode==1||mode==2)&&!pref("keepSymbols",true)&&" ".equals(s)){typingKeyboard();return;}
         if(page==Page.TYPING&&shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
@@ -673,11 +695,14 @@ public final class KeyboardService extends InputMethodService {
         stopWriting();clearWords();
         tools=chooseLayout=editing=resizing=theming=clipboard=false;
         altLetters="";
-        mode=0;
+        mode=0;returnSymbols=0;
     }
+    private int toolPage,returnSymbols;
     private void runTool(Shortcut s){
         if(store==null||live!=null)return;
+        int previous=returnSymbols;
         closePanels();
+        returnSymbols=previous;
         switch(s){
             case EMOJI:mode=3;break;
             case SETTINGS:settings();break;
@@ -694,6 +719,7 @@ public final class KeyboardService extends InputMethodService {
                 int side=(store.prefs.getInt("hand",0)+1)%3;
                 store.prefs.edit().putInt("hand",side).apply();break;
         }
+        if(!panelOpen()&&mode==0&&page==Page.TYPING&&s!=Shortcut.VOICE)mode=previous;
         render();
     }
     private void fit(TextView view,int minimum,float preferred){
@@ -737,7 +763,10 @@ public final class KeyboardService extends InputMethodService {
             return;
         }
         icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
+            int previous=back?returnSymbols:symbolPage();
             closePanels();
+            if(!back){toolPage=0;returnSymbols=previous;}
+            else if(page==Page.TYPING&&pref("keepSymbols",true))mode=previous;
             tools=!back;
             render();
         });
@@ -1508,12 +1537,13 @@ public final class KeyboardService extends InputMethodService {
     }
     private void voiceKeys(){
         LinearLayout edits=row();
-        View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
-        repeat(del);
-        TextView space=key(edits,"Space","Insert space • hold for Android keyboard picker",1.5f,48,normal(),14,()->text(" "));
+        edits.setLayoutDirection(pref("mirrorVoice",false)?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        TextView space=key(edits,"Space","Insert space • hold for Android keyboard picker",1.25f,48,normal(),14,()->text(" "));
         space.setOnLongClickListener(this::holdSpace);
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
+        View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
+        repeat(del);
         if(padShortcut())pageKey(edits,Page.NUMBERS,1,48);
         pageKey(edits,Page.TYPING,1,48);
         glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);

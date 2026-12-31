@@ -103,15 +103,16 @@ final class KeyboardPreview extends LinearLayout {
         // Keep the voice pad distinct from the typing layout.
         LinearLayout line=row(null);
         line.setPadding(0,dp(9),0,0);
-        icon(line,"back",1);
-        label(line,"Space",null,KeyFace.SPACE,1.5f,height);
+        line.setLayoutDirection(prefs.getBoolean("mirrorVoice",false)?LAYOUT_DIRECTION_RTL:LAYOUT_DIRECTION_LTR);
+        label(line,"Space",null,KeyFace.SPACE,1.25f,height);
         label(line,layout.rtl?"،":",",null,KeyFace.MODIFIER,1,height);
         label(line,".",null,KeyFace.MODIFIER,1,height);
+        icon(line,"back",1);
         if(shortcut)label(line,"123",null,KeyFace.MODIFIER,1,height);
         icon(line,"keyboard",1);
         icon(line,"enter",1);
         setContentDescription("Keyboard preview, "+layout.label+", "+(dark?"dark":"light")+
                 ", "+requested+" dp, borders "+(borders?"on":"off")+
-                ", number row "+(numbers?"on":"off")+", number pad shortcut "+(shortcut?"on":"off"));
+                ", opens on "+(prefs.getBoolean("openTyping",false)?"Keyboard":"Voice")+", number row "+(numbers?"on":"off")+", number pad shortcut "+(shortcut?"on":"off"));
     }
 }
