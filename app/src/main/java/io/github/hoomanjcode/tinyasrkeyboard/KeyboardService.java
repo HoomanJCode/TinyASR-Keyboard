@@ -42,7 +42,9 @@ public final class KeyboardService extends InputMethodService {
     private boolean showing, fa, shift, caps, tools;
     private int mode,generation;private String typing="en";private boolean chooseLayout;private String altLetters="";
     private long lastShift=-1000;
-    private LiveDictation live,nextTake;
+    private LiveDictation live,nextTake,enterAfter;
+    private static final Object ENTER=new Object();
+    private int originalAction,originalType,originalField;
     private final Object microphoneGate=new Object();
     private final NativeSpeech.Model weights=new NativeSpeech.Model();
     private final Runnable expire=()->worker.execute(weights::close);
@@ -191,7 +193,8 @@ public final class KeyboardService extends InputMethodService {
     }
     private boolean owns(int id){
         EditorInfo e=getCurrentInputEditorInfo();
-        if(live==null||e==null||e!=editorAtStart||needsPermission())return false;
+        if(live==null||e==null||e!=editorAtStart||needsPermission()||
+                e.imeOptions!=originalAction||e.inputType!=originalType||e.fieldId!=originalField)return false;
         boolean blocked=terminal==null?protectedField():!termuxEnabled()||!terminal.matches(e);
         return VoiceComposition.mayWrite(generation,id,owner,getCurrentInputConnection(),visible(),blocked);
     }
@@ -204,6 +207,7 @@ public final class KeyboardService extends InputMethodService {
     };
     private void clearTake(){clearTake(false);}
     private void clearTake(boolean warm){
+        enterAfter=null;
         if(nextTake!=null){nextTake.cancel();nextTake=null;}
         EditorDraft previous=draft;
         draft=null;
@@ -319,8 +323,22 @@ public final class KeyboardService extends InputMethodService {
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
     }
     private void enter(){
-        if(!editingAllowed())return;InputConnection c=getCurrentInputConnection();EditorInfo e=getCurrentInputEditorInfo();if(c==null||e==null)return;
-        if(!sendDefaultEditorAction(true))c.commitText("\n",1);
+        if(live!=null){
+            if(terminal!=null||enterAfter!=null)return;
+            if(!owns(generation)){abort();return;}
+            LiveDictation take=capturing();
+            if(!take.state.accept()&&!take.state.finishing())return;
+            enterAfter=take;
+            showPhase(false);
+            recording.blockRestart();
+            freezeKeys();
+            return;
+        }
+        dispatchEnter(getCurrentInputConnection());
+    }
+    private void dispatchEnter(InputConnection target){
+        if(target==null||target!=getCurrentInputConnection()||getCurrentInputEditorInfo()==null)return;
+        if(!sendDefaultEditorAction(true)&&target==getCurrentInputConnection())target.commitText("\n",1);
     }
     private void mic(){
         if(live!=null||!visible()||voiceBlocked())return;
@@ -344,6 +362,7 @@ public final class KeyboardService extends InputMethodService {
                 ||!visible()||needsPermission()||
                 (raw==null?protectedField():!termuxEnabled()||!raw.matches(target)))return;
         owner=c;editorAtStart=target;
+        originalAction=target.imeOptions;originalType=target.inputType;originalField=target.fieldId;
         terminal=raw;
         inline=raw==null&&store.prefs.getBoolean("liveTyping",true);
         draft=initial;
@@ -397,7 +416,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private void displayTake(int id,SpeechMode active){
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
-            ()->stop(id),terminal==null&&nextTake==null?()->restart(id):null,
+            ()->stop(id),terminal==null&&nextTake==null&&enterAfter==null?()->restart(id):null,
             inline?null:()->{if(currentBar(id))abort();});
         if(panelOpen()){
             // A tools panel would otherwise freeze without a way to navigate.
@@ -424,7 +443,7 @@ public final class KeyboardService extends InputMethodService {
     // Begin capture now, but create the new composing anchor only after the previous commit.
     // Bound the backlog to one take and never let Termux skip its review.
     private void restart(int id){
-        if(!currentBar(id)||nextTake!=null||terminal!=null||!live.state.finishing())return;
+        if(!currentBar(id)||nextTake!=null||terminal!=null||enterAfter!=null||!live.state.finishing())return;
         if(!owns(id)){abort();return;}
         ModelStore.Plan plan=plan(speech.routes());
         if(!store.ready(plan)){message("Speech files unavailable");return;}
@@ -465,8 +484,15 @@ public final class KeyboardService extends InputMethodService {
                     return;
                 }
                 error="No printable text to insert";
-            }else if(live.state.complete()&&!draft.update(words,true))
-                error="Editor changed or could not accept dictation";
+            }else if(live.state.complete()){
+                if(!draft.update(words,true))error="Editor changed or could not accept dictation";
+                else if(enterAfter==live&&owns(id)){
+                    // Claim once before IPC. A disconnect can leave delivery uncertain.
+                    enterAfter=null;
+                    try{dispatchEnter(owner);}
+                    catch(RuntimeException ignored){error="Check the editor before pressing Enter again";}
+                }
+            }
         }
         if(id==generation){
             if(nextTake!=null){
@@ -733,7 +759,7 @@ public final class KeyboardService extends InputMethodService {
         });
         v.setOnClickListener(x->{
             if(!showing||!x.isAttachedToWindow()||!x.isShown()||!x.isEnabled())return;
-            if(live!=null&&!(x.getTag() instanceof Page))return;
+            if(live!=null&&!(x.getTag() instanceof Page)&&x.getTag()!=ENTER)return;
             if(store==null||store.prefs.getBoolean("haptic",true))
                 x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             fn.run();
@@ -748,6 +774,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private View glyph(LinearLayout r,String icon,String desc,float weight,int h,int color,int ink,int size,Runnable fn){
         Glyph v=new Glyph(this,icon,ink,size);
+        if(icon.equals("enter"))v.setTag(ENTER);
         action(v,desc,fn);
         keyPlate(v,color,icon.equals("enter")?KeyFace.ENTER:KeyFace.MODIFIER);
         add(r,v,weight,h,0);
@@ -924,8 +951,8 @@ public final class KeyboardService extends InputMethodService {
         space.setOnLongClickListener(this::holdSpace);
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
-        glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
         pageKey(edits,Page.TYPING,1,48);
+        glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
     }
     private boolean holdSpace(View key){
         if(key.isEnabled()&&key.isShown()&&visible())picker();
@@ -1137,7 +1164,8 @@ public final class KeyboardService extends InputMethodService {
                 View key=keys.getChildAt(j);
                 key.cancelLongPress();
                 key.setPressed(false);
-                key.setEnabled(key.getTag() instanceof Page);
+                key.setEnabled(key.getTag() instanceof Page||
+                        (key.getTag()==ENTER&&terminal==null&&enterAfter==null));
             }
         }
     }

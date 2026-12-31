@@ -37,7 +37,7 @@ fi
 pkg=io.github.hoomanjcode.tinyasrkeyboard
 cp="$(cat "$t/classpath"):$t/monitor-1.7.2.aar.jar:$t/espresso-idling-resource-3.6.1.aar.jar:$t/android-all-instrumented-15-robolectric-12650502-i7.jar"
 printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_package=%s\n' \
-    "$PWD/build/TinyASR-Keyboard-v0.9.2.apk" "$PWD/app/src/main/AndroidManifest.xml" "$pkg" \
+    "${TINYASR_VIEW_APK:-$PWD/build/TinyASR-Keyboard-v0.9.2.apk}" "$PWD/app/src/main/AndroidManifest.xml" "$pkg" \
     > "$work/view-tests/com/android/tools/test_config.properties"
 javac --release 11 -cp "$base/sdk/platforms/android-34/android.jar:$cp:$work/classes.jar" \
     -d "$work/view-tests" tests/views/ViewsTest.java

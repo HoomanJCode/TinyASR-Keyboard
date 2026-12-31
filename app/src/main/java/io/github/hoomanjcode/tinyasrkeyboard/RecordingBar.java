@@ -71,6 +71,7 @@ final class RecordingBar extends LinearLayout {
         parent.addView(target,dp(48),dp(48));
         return target;
     }
+    void blockRestart(){restart.setEnabled(false);restart.setAlpha(.4f);}
     void preview(String text) {
         draft.setText(text);
         draft.setVisibility(text.isEmpty()?GONE:VISIBLE);

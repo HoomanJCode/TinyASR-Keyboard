@@ -421,8 +421,8 @@ public class ViewsTest {
             waitFor(()->clip.samples>=1280);
             AudioRecord device=clip.device;
             switch(i){
-                case 0:tap("Cancel dictation");break;
-                case 1:tap("Pause dictation");tap("Cancel dictation");break;
+                case 0:assertTrue(button("Stop dictation").performLongClick());break;
+                case 1:tap("Stop dictation");ime.onWindowHidden();break;
                 case 2:ime.onWindowHidden();break;
                 case 3:ime.onFinishInputView(true);break;
                 case 4:ime.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL);break;
@@ -468,12 +468,10 @@ public class ViewsTest {
         shot("voice-listening-fa-dark");
         blockedSpace("Insert space");
         switchDuringTake(true,true);
-        tap("Pause dictation");
-        switchDuringTake(false,false);
+        switchDuringTake(false,true);
         blockedSpace("Insert space");
-        shot("voice-paused-fa-dark");
-        tap("Accept dictation");
-        tap("Cancel dictation");
+        tap("Stop dictation");
+        ime.onWindowHidden();
         assertFalse(view.getKeepScreenOn());
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
         worker.submit(()->{}).get(20,TimeUnit.SECONDS);
@@ -594,13 +592,53 @@ public class ViewsTest {
             ViewGroup row=(ViewGroup)view.getChildAt(i);
             for(int j=0;j<row.getChildCount();j++){
                 View key=row.getChildAt(j);
-                assertEquals(key==button(letters?toVoice:toLetters),key.isEnabled());
+                assertEquals(key==button(letters?toVoice:toLetters)||key==find(view,"Show number pad")||
+                        (key==button("Enter or editor action")&&!TermuxInput.terminal(info)),key.isEnabled());
             }
         }
         // Even an accessibility click on a disabled editor action must not send.
-        button("Enter or editor action").performClick();
+        if(TermuxInput.terminal(info))button("Enter or editor action").performClick();
         assertEquals(0,sends);
         assertEquals(0,commits);
+    }
+    @Test public void enterAfterFinal()throws Exception{
+        store.setMode(new SpeechMode(store.speech(),"en"));
+        for(boolean newline:new boolean[]{false,true}){
+            info.imeOptions=newline?EditorInfo.IME_ACTION_NONE:EditorInfo.IME_ACTION_SEND;
+            start();
+            layout();
+            assertTrue(button("Enter or editor action").getLeft()>button("Show typing keyboard").getLeft());
+            Clip clip=source("jfk.pcm");
+            int before=commits;
+            tap("Start dictation");
+            waitFor(()->clip.samples>=56000);
+            View enter=button("Enter or editor action");
+            enter.performClick();
+            int reads=clip.reads;
+            enter.performClick();
+            assertFalse(view.getKeepScreenOn());
+            assertEquals(newline?1:0,sends);
+            waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+            assertEquals(reads,clip.reads);
+            assertEquals(1,sends);
+            assertEquals(before+(newline?2:1),commits);
+            assertEquals(newline,field.toString().endsWith("\n"));
+            assertEquals(newline?2:1,field.toString().split("my fellow",-1).length-1);
+        }
+    }
+    @Test public void enterInterrupted()throws Exception{
+        Clip clip=source("jfk.pcm");
+        tap("Start dictation");
+        waitFor(()->clip.samples>=1280);
+        tap("Enter or editor action");
+        info.fieldId++;
+        start();
+        waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+        idle(250);
+        assertEquals(0,sends);
+        assertEquals(0,commits);
+        tap("Enter or editor action");
+        assertEquals(1,sends);
     }
     @Test public void dictation()throws Exception{
         editor(false);
@@ -608,7 +646,7 @@ public class ViewsTest {
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
         Clip clip=source("jfk.pcm");
-        long cold=timed("Start dictation","Pause dictation");
+        long cold=timed("Start dictation","Stop dictation");
         assertTrue(view.getKeepScreenOn());
         waitFor(()->clip.samples>=56000||!view.getKeepScreenOn());
         assertTrue("audio "+clip.samples+" "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),clip.samples>=56000);
@@ -621,37 +659,21 @@ public class ViewsTest {
         shot("listening-en-light");
         editorShot("live-en");
         System.out.printf(Locale.ROOT,"start to first test PCM %.3fms%n",(clip.firstSample-cold)/1e6);
-        timed("Pause dictation","Resume dictation");
-        assertFalse(view.getKeepScreenOn());
-        int reads=clip.reads;
-        AudioRecord device=clip.device;
-        waitFor(()->device.getState()==AudioRecord.STATE_UNINITIALIZED);
-        Thread.sleep(120);idle(120);
-        assertEquals(reads,clip.reads);
-        shot("paused-en-light");
+        assertNull(find(view,"Pause dictation"));
+        assertNull(find(view,"Accept dictation"));
         blockedSpace("Space •");
-        // The test sandbox now has no pack at the original location. Warm resume
-        // must use the live native session. The real fixture directory is untouched.
-        Path pack=store.path(store.plan().routes.get("en")).toPath();
-        Files.move(pack,pack.resolveSibling("temporarily-unavailable"));
-        switchDuringTake(false,false);
-        blockedSpace("Insert space");
-        switchDuringTake(true,false);
-        assertEquals(reads,clip.reads);
-        assertEquals(8,BaseInputConnection.getComposingSpanStart(field));
-        clip.firstSample=0;
-        long warm=timed("Resume dictation","Pause dictation");
         waitFor(()->clip.samples>=112000);
-        assertNotSame(device,clip.device);
         switchDuringTake(false,true);
         assertTrue(view.getKeepScreenOn());
         assertTrue(field.toString().startsWith("existing And"));
-        System.out.printf(Locale.ROOT,"resume to first test PCM %.3fms%n",(clip.firstSample-warm)/1e6);
-        View accept=button("Accept dictation");
-        timed("Accept dictation","Finishing");
-        accept.performClick();
+        View stop=button("Stop dictation");
+        timed("Stop dictation","Start dictation");
+        int reads=clip.reads;
+        stop.performClick();
         assertFalse(view.getKeepScreenOn());
-        waitFor(()->find(view,"Accept dictation")==null);
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        assertEquals(AudioRecord.STATE_UNINITIALIZED,clip.device.getState());
+        assertEquals(reads,clip.reads);
         assertEquals(1,commits);
         assertEquals(0,sends);
         assertEquals(-1,BaseInputConnection.getComposingSpanStart((Spannable)field));
@@ -727,43 +749,73 @@ public class ViewsTest {
         waitFor(()->revisions>=2);
         shot("listening-fa-light");
         editorShot("live-fa");
-        tap("Pause dictation");
+        switchDuringTake(false,true);
+        tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
-        shot("paused-fa-light");
-        switchDuringTake(false,false);
-        shot("voice-paused-fa-light");
-        tap("Accept dictation");
-        waitFor(()->find(view,"Accept dictation")==null);
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
         assertTrue(field.toString(),field.toString().startsWith("متن قبلی این"));
         assertEquals(1,commits);
         assertEquals(0,sends);
     }
 
     @Test @Config(qualifiers="w432dp-h900dp-xhdpi")
-    public void rapidResume()throws Exception{
+    public void rapidRestart()throws Exception{
         width=432;
         store.prefs.edit().putInt("theme",2).apply();
         store.setMode(new SpeechMode(store.speech(),"en"));
         start();
-        Clip clip=source("jfk.pcm");
+        Clip first=source("jfk.pcm");
         tap("Open tools");
         tap("Start dictation");
-        assertNotNull(button("Show typing keyboard"));
-        // Non-aligned stops leave data in the production capture accumulator.
-        for(int target:new int[]{7040,18560,32640}){
-            waitFor(()->clip.samples>=target);
-            AudioRecord previous=clip.device;
-            tap("Pause dictation");
-            tap("Resume dictation");
-            waitFor(()->clip.device!=previous);
-            assertEquals(AudioRecord.STATE_UNINITIALIZED,previous.getState());
-        }
-        waitFor(()->clip.samples>=42240);
+        waitFor(()->first.samples>=112000);
         shot("listening-en-dark");
-        tap("Pause dictation");
-        shot("paused-en-dark");
-        ime.onFinishInput();
+        NativeSpeech.Model weights=ReflectionHelpers.getField(ime,"weights");
+        long handle=ReflectionHelpers.getField(weights,"weights");
+        assertTrue(handle!=0);
+        tap("Stop dictation");
+        int reads=first.reads;
+        Clip second=source("jfk.pcm");
+        long warm=System.nanoTime();
+        tap("Start dictation"); // no idle, sleep or decoder drain
+        assertTrue(view.getKeepScreenOn());
+        waitFor(()->second.samples>=640);
+        assertEquals(AudioRecord.STATE_UNINITIALIZED,first.device.getState());
+        assertNotSame(first.device,second.device);
+        System.out.printf(Locale.ROOT,"restart to first test PCM %.3fms%n",(second.firstSample-warm)/1e6);
+        waitFor(()->second.samples>=112000);
+        assertEquals(1,commits);
+        assertEquals(reads,first.reads);
+        assertEquals(handle,(long)ReflectionHelpers.getField(weights,"weights"));
+        tap("Stop dictation");
+        int last=second.reads;
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        assertEquals(last,second.reads);
+        assertEquals(2,commits);
+        assertEquals(0,sends);
+        assertEquals(2,field.toString().split("my fellow",-1).length-1);
+        assertEquals(-1,BaseInputConnection.getComposingSpanStart(field));
+        assertEquals(handle,(long)ReflectionHelpers.getField(weights,"weights"));
+        idle(31000);
+        java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
+        worker.submit(()->{}).get(5,TimeUnit.SECONDS);
+        assertEquals(0L,(long)ReflectionHelpers.getField(weights,"weights"));
+    }
+    @Test public void immediateStopAndPrivateRestart()throws Exception{
+        Clip clip=source("jfk.pcm");
+        tap("Start dictation");
+        tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
+        tap("Start dictation");
+        waitFor(()->clip.samples>0);
+        info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        start();
+        int reads=clip.reads;
+        waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+        idle(300);
+        assertEquals(reads,clip.reads);
+        assertNull(ReflectionHelpers.getField(ime,"live"));
+        assertNull(ReflectionHelpers.getField(ime,"nextTake"));
+        assertEquals("existing",field.toString());
         assertEquals(0,commits);
     }
     private Switch option(View v,String label){
@@ -807,11 +859,11 @@ public class ViewsTest {
         tap("Start dictation");
         waitFor(()->clip.samples>=56000);
         switchDuringTake(true,true);
-        assertNotNull(button("Cancel dictation"));
+        assertTrue(button("Stop dictation").isLongClickable());
         assertEquals(0,revisions);
         assertEquals("existing",field.toString());
-        tap("Accept dictation");
-        waitFor(()->find(view,"Accept dictation")==null);
+        tap("Stop dictation");
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
         assertTrue(field.toString().startsWith("existing And"));
         assertEquals(1,commits);assertEquals(0,sends);
     }
@@ -857,15 +909,14 @@ public class ViewsTest {
             int count=revisions;
             tap("Start dictation");
             waitFor(()->revisions>count);
-            tap("Pause dictation");
-            waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
+
             tap("Show typing keyboard");
             int n=field.length();
             InputConnection original=ime.getCurrentInputConnection();
             switch(i){
                 case 0:
                     field.replace(n-1,n,"!");
-                    tap("Accept dictation");
+                    tap("Stop dictation");
                     break;
                 case 1:
                     Selection.setSelection(field,0);
@@ -881,8 +932,9 @@ public class ViewsTest {
                     idle(250);break;
             }
             String after=field.toString();
-            int reads=clip.reads;
             waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+            int reads=clip.reads;
+            waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
             assertFalse(view.getKeepScreenOn());
             idle(100);
             assertEquals(reads,clip.reads);assertEquals(after,field.toString());
@@ -906,8 +958,8 @@ public class ViewsTest {
         assertTrue(store.speechMode().automatic());
         waitFor(()->clip.samples>=clip.pcm.limit());
         assertTrue(revisions>1);
-        tap("Accept dictation");
-        waitFor(()->find(view,"Accept dictation")==null);
+        tap("Stop dictation");
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
         assertEquals(1,commits);assertEquals(0,sends);
         String value=field.toString();
         assertTrue(value,value.startsWith("existing ")&&value.contains("framework")&&value.matches(".*[آ-ی].*"));
@@ -1233,23 +1285,18 @@ public class ViewsTest {
         optIn(false);
         start();
         Clip clip=source("jfk.pcm");
-        timed("Start dictation","Pause dictation");
-        assertNotNull(button("Cancel dictation"));
+        timed("Start dictation","Stop dictation");
+        assertTrue(button("Stop dictation").isLongClickable());
         waitFor(()->clip.samples>=56000&&rolling().length()>0);
         assertTrue(rolling().getText().toString().startsWith("And"));
         shot("termux-listening");
         pty.check();
         switchDuringTake(true,true);
-        timed("Pause dictation","Resume dictation");
-        waitFor(()->clip.device.getState()==AudioRecord.STATE_UNINITIALIZED);
-        int reads=clip.reads;
-        switchDuringTake(false,false);
-        assertEquals(reads,clip.reads);
-        timed("Resume dictation","Pause dictation");
+        switchDuringTake(false,true);
         waitFor(()->clip.samples>=112000);
         pty.check();
-        View finish=button("Finish and review");
-        timed("Finish and review","Finishing");
+        View finish=button("Stop dictation");
+        timed("Stop dictation","Finishing");
         finish.performClick();
         waitFor(()->find(view,"Insert one line")!=null);
         assertFalse(view.getKeepScreenOn());
@@ -1289,7 +1336,7 @@ public class ViewsTest {
         assertEquals("Draft",rolling().getText().toString());
         updates.partial("Corrected preview");idle(300);
         assertEquals("Corrected preview",rolling().getText().toString());
-        tap("Finish and review");
+        tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
         updates.partial("Late preview");
         updates.done(finalText,null,"");
@@ -1397,7 +1444,7 @@ public class ViewsTest {
             tap("Start dictation");
             waitFor(()->clip.samples>=1280);
             switch(scenario){
-                case 0:tap("Cancel dictation");break;
+                case 0:assertTrue(button("Stop dictation").performLongClick());break;
                 case 1:ime.onFinishInput();break;
                 case 2:
                     org.robolectric.shadows.ShadowKeyguardManager lock=Shadows.shadowOf(
@@ -1434,7 +1481,7 @@ public class ViewsTest {
         tap("Show typing keyboard");
         tap("Start dictation");
         waitFor(()->clip.samples>=96000&&rolling().length()>0);
-        tap("Finish and review");
+        tap("Stop dictation");
         waitFor(()->find(view,"Insert one line")!=null);
         TermuxReview panel=review();
         assertTrue(panel.line(),panel.line().contains("این"));
