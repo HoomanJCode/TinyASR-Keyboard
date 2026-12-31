@@ -14,6 +14,7 @@ mkdir -p build/native $work/classes $work/dex $work/package/lib/arm64-v8a
 # Include the desktop-emulator ABI so runtime tests can use the same release APK as ARM64 phones.
 for pair in 'aarch64-linux-android arm64-v8a' 'x86_64-linux-android x86_64'; do
  read -r target abi <<< "$pair"; mkdir -p "$work/package/lib/$abi"
+ scripts/build-language.sh "$abi" "$work/package/lib/$abi"
  cargo build --manifest-path .deps/engine/Cargo.toml --target-dir build/native --release --offline --features c-api --target "$target"
  so="$work/package/lib/$abi/libtinyasr_keyboard.so"
  "$ndk/${target}29-clang++" -std=c++17 -O2 -fPIC -shared -static-libstdc++ -fvisibility=hidden -Wl,-z,max-page-size=16384,--exclude-libs,ALL,--gc-sections,--no-undefined -I.deps/engine/include native/bridge.cpp "build/native/$target/release/libtinyasr.a" -llog -ldl -lm -o "$so"
@@ -28,7 +29,7 @@ javac --release 11 -cp "$sdk/platforms/android-34/android.jar" -d $work/classes 
 jar cf $work/classes.jar -C $work/classes .
 "$bt/d8" --lib "$sdk/platforms/android-34/android.jar" --min-api 29 --output $work/dex $work/classes.jar
 cp $work/dex/classes.dex $work/package/classes.dex
-(cd $work/package; zip -q ../unsigned.apk classes.dex lib/arm64-v8a/libtinyasr_keyboard.so lib/x86_64/libtinyasr_keyboard.so)
+(cd $work/package; zip -q ../unsigned.apk classes.dex lib/arm64-v8a/libtinyasr_keyboard.so lib/x86_64/libtinyasr_keyboard.so lib/arm64-v8a/libtiny_language.so lib/x86_64/libtiny_language.so)
 "$bt/zipalign" -f 4 $work/unsigned.apk $work/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
