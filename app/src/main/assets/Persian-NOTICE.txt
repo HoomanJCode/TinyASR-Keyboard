@@ -1,0 +1,15 @@
+Persian word pairs · Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Leipzig Corpora Collection, Universität Leipzig
+https://wortschatz.uni-leipzig.de/en
+D. Goldhahn, T. Eckart & U. Quasthoff, Building Large Monolingual Dictionaries
+at the Leipzig Corpora Collection: From 100 to 200 Languages, LREC 2012.
+Iranian Persian web 2019 (pes-ir_web_2019_1M, weight 3) and Persian news 2024
+(fas_news_2024_1M, weight 1), processed into word counts by WM Keyboard contributors.
+https://github.com/wasi-master/wmkeyboard-data/tree/ab9ae3129bc074e602ae0ab42fe3859ca7664748/data/fa
+Files fa_bigrams.txt.gz and fa_trigrams.txt.gz only.
+
+TinyASR Keyboard changes include Persian character normalization, combining counts,
+filtering tokens, keeping up to two continuations per prefix and re-encoding the
+result as a compressed lookup table. No endorsement implied.
