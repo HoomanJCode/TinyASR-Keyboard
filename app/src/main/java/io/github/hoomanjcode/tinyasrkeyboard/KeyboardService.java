@@ -343,18 +343,8 @@ public final class KeyboardService extends InputMethodService {
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
     }
     private void enter(){
-        if(live!=null){
-            if(terminal!=null||enterAfter!=null)return;
-            if(!owns(generation)){abort();return;}
-            LiveDictation take=capturing();
-            if(!take.state.accept()&&!take.state.finishing())return;
-            enterAfter=take;
-            showPhase(false);
-            recording.blockRestart();
-            freezeKeys();
-            return;
-        }
-        dispatchEnter(getCurrentInputConnection());
+        if(live==null)dispatchEnter(getCurrentInputConnection());
+        else finishTake(generation+(nextTake==null?0:1),true);
     }
     private void dispatchEnter(InputConnection target){
         if(target==null||target!=getCurrentInputConnection()||getCurrentInputEditorInfo()==null)return;
@@ -422,6 +412,7 @@ public final class KeyboardService extends InputMethodService {
                 main.post(()->{
                     if(currentBar(id)&&owns(generation)){
                         showPhase(false);
+                        freezeKeys();
                         message("Two-minute limit reached");
                     }
                 });
@@ -436,7 +427,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private void displayTake(int id,SpeechMode active){
         recording=new RecordingBar(this,fg(),mod(),primary(),speechName(active),
-            ()->stop(id),terminal==null&&nextTake==null&&enterAfter==null?()->restart(id):null,
+            ()->finishTake(id,false),terminal==null&&nextTake==null&&enterAfter==null?()->restart(id):null,
             inline?null:()->{if(currentBar(id))abort();});
         if(panelOpen()){
             // A tools panel would otherwise freeze without a way to navigate.
@@ -448,12 +439,21 @@ public final class KeyboardService extends InputMethodService {
             freezeKeys();
         }
         showPhase(true);
-        if(nextTake==null)main.post(guard);
+        if(nextTake==null){main.removeCallbacks(guard);main.post(guard);}
     }
-    private void stop(int id){
-        if(!currentBar(id))return;
+    // Stop and Enter share the exact same drain, final decoding and editor commit.
+    // Only the first request can claim the take. An Enter racing Stop cannot turn it into Send.
+    private void finishTake(int id,boolean enter){
+        if(!currentBar(id)||(enter&&terminal!=null))return;
         if(!owns(generation)){abort();return;}
-        if(capturing().state.accept())showPhase(false);
+        LiveDictation take=capturing();
+        if(!take.state.accept())return;
+        if(enter){
+            enterAfter=take;
+            recording.blockRestart();
+        }
+        showPhase(false);
+        freezeKeys();
     }
     private void showPhase(boolean opening){
         DictationState state=capturing().state;
@@ -483,8 +483,6 @@ public final class KeyboardService extends InputMethodService {
         if(draft==null||!owns(nextId)){abort();return;}
         // Refresh the restart action after freeing the one pending slot.
         displayTake(nextId,speech);
-        main.removeCallbacks(guard);
-        main.post(guard);
         decode(live);
     }
     private void result(int id,String words,String error,String diagnostics){
@@ -1235,7 +1233,7 @@ public final class KeyboardService extends InputMethodService {
                 key.cancelLongPress();
                 key.setPressed(false);
                 key.setEnabled(key.getTag() instanceof Page||
-                        (key.getTag()==ENTER&&terminal==null&&enterAfter==null));
+                        (key.getTag()==ENTER&&terminal==null&&capturing().state.phase()==DictationState.Phase.LISTENING));
             }
         }
     }

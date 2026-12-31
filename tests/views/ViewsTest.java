@@ -601,6 +601,46 @@ public class ViewsTest {
         assertEquals(0,sends);
         assertEquals(0,commits);
     }
+    @Test public void finalCorrectionBeforeAction()throws Exception{
+        List<String> events=new ArrayList<>();
+        InputConnection original=ime.getCurrentInputConnection();
+        InputConnection watched=new InputConnectionWrapper(original,false){
+            @Override public boolean commitText(CharSequence value,int position){
+                events.add(value.toString());
+                return super.commitText(value,position);
+            }
+            @Override public boolean performEditorAction(int action){
+                events.add("action "+action);
+                return true;
+            }
+        };
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",watched);
+        java.util.concurrent.CountDownLatch gate=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
+        worker.submit(()->{gate.await();return null;});
+        try{
+            for(boolean enter:new boolean[]{false,true}){
+                start();
+                source("jfk.pcm");
+                tap("Start dictation");
+                LiveDictation take=ReflectionHelpers.getField(ime,"live");
+                LiveDictation.Listener listener=ReflectionHelpers.getField(take,"listener");
+                listener.partial("rough draft");idle(20);
+                View key=button("Enter or editor action");
+                tap(enter?"Enter or editor action":"Stop dictation");
+                key.performClick();
+                assertEquals(0,events.size());
+                listener.partial("late revision");
+                listener.done("Final wording.",null,"");
+                listener.done("duplicate",null,"");
+                idle(20);
+                assertEquals(enter?Arrays.asList(" Final wording.","action "+EditorInfo.IME_ACTION_SEND):
+                        Collections.singletonList(" Final wording."),events);
+                events.clear();
+            }
+            assertEquals("existing Final wording. Final wording.",field.toString());
+        }finally{gate.countDown();}
+    }
     @Test public void enterAfterFinal()throws Exception{
         store.setMode(new SpeechMode(store.speech(),"en"));
         for(boolean newline:new boolean[]{false,true}){
