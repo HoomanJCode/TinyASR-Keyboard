@@ -828,33 +828,78 @@ public final class KeyboardService extends InputMethodService {
         speechChip.setPadding(dp(inset+3),0,dp(inset+3),0);
     }
     private void disable(View v){v.setEnabled(false);v.setAlpha(.38f);}
-    private void expandedTools(int height){
-        LinearLayout r=null;
-        int index=0;
-        for(Shortcut s:Shortcut.values()){
-            if(index++%4==0)r=row();
-            LinearLayout tile=new LinearLayout(this);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER);
-            action(tile,name(s),()->runTool(s));
-            dragSource(tile,s);
-            Glyph icon=new Glyph(this,shortcutIcon(s),fg(),22);
-            icon.setDuplicateParentStateEnabled(true);
-            plate(icon,dark()?0xff393f49:normal(),32,0,0);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
-            params.setMargins(dp(7),dp(4),dp(7),dp(1));
-            tile.addView(icon,params);
-            TextView label=new TextView(this);
-            label.setText(s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setTextColor(fg());
-            label.setMaxLines(1);
-            label.setGravity(Gravity.CENTER);
-            label.setIncludeFontPadding(false);
-            fit(label,9,12);
-            tile.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
-            if(s==Shortcut.PASTE&&clipboardBlocked())disable(tile);
-            r.addView(tile,new LinearLayout.LayoutParams(0,dp(height),1));
+    private void showToolsPage(int target,int count){
+        if(!tools||live!=null||target==toolPage||target<0||target>=count)return;
+        toolPage=target;
+        render();
+        surface.announceForAccessibility("Tools page "+(target+1)+" of "+count);
+    }
+    private void expandedTools(int height,int columns,boolean writingEnabled){
+        // Keep persisted pin order independent of the tile arrangement.
+        ArrayList<Shortcut> items=new ArrayList<>(Arrays.asList(Shortcut.EMOJI,Shortcut.PASTE,
+                Shortcut.EDIT,Shortcut.SETTINGS,Shortcut.VOICE,Shortcut.LAYOUTS,Shortcut.THEME,
+                Shortcut.RESIZE,Shortcut.HAND,Shortcut.LANGUAGE,Shortcut.SPEECH,Shortcut.SYSTEM));
+        if(writingEnabled)items.add(3,null);
+        int size=columns*2,count=(items.size()+size-1)/size;
+        toolPage=Math.min(toolPage,count-1);
+        int direction=getResources().getConfiguration().getLayoutDirection();
+        ToolPager pager=new ToolPager(this,delta->showToolsPage(toolPage+delta,count));
+        pager.setLayoutDirection(direction);
+        surface.addView(pager,new LinearLayout.LayoutParams(-1,-2));
+        int tileHeight=Math.max(60,(height-48)/2);
+        for(int line=0;line<2;line++){
+            LinearLayout strip=new LinearLayout(this);
+            strip.setBaselineAligned(false);
+            strip.setLayoutDirection(direction);
+            pager.addView(strip,-1,dp(tileHeight));
+            for(int col=0;col<columns;col++){
+                int index=toolPage*size+line*columns+col;
+                if(index>=items.size()){pad(strip,1);continue;}
+                Shortcut s=items.get(index);
+                LinearLayout tile=new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                plate(tile,normal(),16,3,3);
+                String title;
+                if(s==null){
+                    title=language.ready(language.selected())?"Writing":"Set up AI";
+                    action(tile,"Open writing tools",()->{closePanels();openWriting();render();});
+                }else{
+                    title=s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label;
+                    if(s==Shortcut.LANGUAGE)title="Language";
+                    if(s==Shortcut.EDIT)title="Edit text";
+                    action(tile,name(s),()->runTool(s));
+                    dragSource(tile,s);
+                    if(s==Shortcut.PASTE&&clipboardBlocked())disable(tile);
+                }
+                tile.addView(new Glyph(this,s==null?"writing":shortcutIcon(s),fg(),25),dp(32),dp(29));
+                TextView label=new TextView(this);
+                label.setText(title);
+                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                label.setTextColor(fg());
+                label.setMaxLines(1);
+                label.setGravity(Gravity.CENTER);
+                label.setIncludeFontPadding(false);
+                label.setPadding(dp(5),0,dp(5),0);
+                fit(label,10,13);
+                tile.addView(label,new LinearLayout.LayoutParams(-1,dp(21)));
+                add(strip,tile,1,tileHeight,0);
+            }
+        }
+        LinearLayout dots=new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER);
+        dots.setLayoutDirection(direction);
+        pager.addView(dots,-1,dp(48));
+        for(int i=0;i<count;i++){
+            int target=i;
+            boolean active=target==toolPage;
+            FrameLayout hit=new FrameLayout(this);
+            View dot=new View(this);
+            dot.setBackground(shape(active?(dark()?primary():0xff225e90):(dark()?0xff77879b:0xff9aaec3),4));
+            hit.addView(dot,new FrameLayout.LayoutParams(dp(active?20:7),dp(7),Gravity.CENTER));
+            hit.setSelected(active);
+            action(hit,"Tools page "+(target+1)+" of "+count,()->showToolsPage(target,count));
+            dots.addView(hit,dp(48),dp(48));
         }
     }
     private LinearLayout row(){
@@ -1868,21 +1913,11 @@ public final class KeyboardService extends InputMethodService {
         }else if(writing!=null)writing.draw(panelH);
         else if(tools){
             boolean ai=languageAllowed(LanguageSettings.ENABLE);
-            int tileH=ai?Math.max(42,panelH-14):panelH;
-            cachedRows(grid,tileH+":"+dark()+":"+page+":"+clipboardBlocked(),()->expandedTools(tileH));
-            if(ai){
-                LinearLayout tile=row();
-                tile.setMinimumHeight(dp(48));
-                plate(tile,mod(),16,6,3);
-                action(tile,"Open writing tools",()->{closePanels();openWriting();render();});
-                tile.addView(new Glyph(this,"writing",fg(),21),dp(32),dp(40));
-                TextView label=new TextView(this);
-                label.setText(language.ready(language.selected())?"Writing":"Set up writing");
-                label.setTextColor(fg());
-                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                tile.addView(label);
-
-            }
+            int columns=width-inset<320?3:4;
+            int height=4*h+(numbers?h-8:0);
+            String key=height+":"+columns+":"+dark()+":"+page+":"+clipboardBlocked()+":"+toolPage+":"+ai+
+                    ":"+(ai&&language.ready(language.selected()));
+            cachedRows(grid,key,()->expandedTools(height,columns,ai));
         }
         else if(clipboard)clipboardPanel(panelH);
         else if(editing)editPanel(panelH);

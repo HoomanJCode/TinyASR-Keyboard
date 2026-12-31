@@ -194,7 +194,7 @@ public class ViewsTest {
                     shot("tools-"+suffix);
                     assertEquals(488,view.getHeight());
                     assertNull(find(view,"Delete"));
-                    assertEquals(4,view.getChildCount());
+                    assertEquals(2,view.getChildCount());
                     tap("Voice pad");
                     assertNotNull(button("Show typing keyboard"));
                 }
@@ -261,6 +261,46 @@ public class ViewsTest {
         scene.layout(0,0,width*2,scene.getMeasuredHeight());
         capture(scene,name);
     }
+    private void swipeTools(int sign,boolean canceled){
+        layout();
+        long t=SystemClock.uptimeMillis();
+        for(int i=0;i<4;i++){
+            int action=i==0?0:i==3?(canceled?3:1):2;
+            float x=view.getWidth()*(.5f+sign*(i-1.5f)*.2f);
+            MotionEvent e=MotionEvent.obtain(t,t+i*30,action,x,155,0);
+            assertTrue(view.dispatchTouchEvent(e));e.recycle();
+        }
+        idle(80);layout();
+    }
+    private void exercisePages(boolean rtl)throws Exception{
+        int next=rtl?1:-1;
+        tap("Open tools");shot(rtl?"tools-rtl":"tools-first");
+        LinearLayout first=(LinearLayout)((ViewGroup)view.getChildAt(1)).getChildAt(0);
+        assertEquals(4,first.getChildCount());
+        assertTrue((first.getChildAt(0).getLeft()>first.getChildAt(1).getLeft())==rtl);
+        for(int i=0;i<4;i++){
+            View tile=first.getChildAt(i);
+            assertTrue(tile.getWidth()>=150&&tile.getHeight()>=140);
+            assertTrue(Math.abs(first.getChildAt(0).getWidth()-tile.getWidth())<=1);
+        }
+        swipeTools(next,true);assertTrue(button("Tools page 1").isSelected());
+        swipeTools(next,false);assertTrue(button("Tools page 2").isSelected());
+        shot(rtl?"tools-rtl-second":"tools-second");
+        assertNull(find(view,"Resize keyboard"));assertNotNull(button("One-handed"));
+        swipeTools(next,false);assertTrue(button("Tools page 2").isSelected());
+        swipeTools(-next,false);assertTrue(button("Tools page 1").isSelected());
+        assertEquals(0,commits);assertEquals(0,sends);
+    }
+    @Test @Config(qualifiers="w300dp-h630dp-xhdpi")
+    public void narrowTools()throws Exception{
+        width=300;layout();tap("Open tools");shot("tools-narrow");
+        assertEquals(3,((ViewGroup)((ViewGroup)view.getChildAt(1)).getChildAt(0)).getChildCount());
+        tap("Tools page 2");assertNotNull(button("Resize keyboard"));
+    }
+    @Test public void snappedTools()throws Exception{exercisePages(false);}
+    @Test @Config(qualifiers="fa-rIR-ldrtl-w393dp-h850dp-xhdpi")
+    public void snappedToolsRtl()throws Exception{exercisePages(true);}
+
     @Test public void dragTargets(){
         tap("Open tools");
         idle(32);
@@ -335,7 +375,7 @@ public class ViewsTest {
         assertFalse(button("Show typing keyboard").isLongClickable());
         tap("Show typing keyboard");
         assertEquals(1,picker.requests);
-        tap("Open tools");tap("Choose system keyboard");
+        tap("Open tools");tap("Tools page 2");tap("Choose system keyboard");
         assertEquals(2,picker.requests);
     }
     @Test public void hiddenBeforeSpaceHold()throws Exception{
@@ -384,9 +424,9 @@ public class ViewsTest {
         tap("Return to letters");
         tap("Open tools");tap("Resize keyboard");tap("Decrease key height");tap("Finish resizing");
         layout();assertEquals(456,view.getHeight());
-        tap("Open tools");tap("One-handed");assertTrue(view.getPaddingRight()>view.getPaddingLeft());
-        tap("Open tools");tap("One-handed");assertTrue(view.getPaddingRight()<view.getPaddingLeft());
-        tap("Open tools");tap("One-handed");assertEquals(view.getPaddingRight(),view.getPaddingLeft());
+        tap("Open tools");tap("Tools page 2");tap("One-handed");assertTrue(view.getPaddingRight()>view.getPaddingLeft());
+        tap("Open tools");tap("Tools page 2");tap("One-handed");assertTrue(view.getPaddingRight()<view.getPaddingLeft());
+        tap("Open tools");tap("Tools page 2");tap("One-handed");assertEquals(view.getPaddingRight(),view.getPaddingLeft());
         tap("Change keyboard theme");tap("Light theme");tap("Finish theme");assertEquals(1,store.prefs.getInt("theme",0));
         tap("Speech,");assertEquals("en",store.speechMode().id);
         tap("Speech,");assertEquals("fa",store.speechMode().id);
@@ -394,7 +434,7 @@ public class ViewsTest {
         tap("Switch typing language");assertTrue(store.speechMode().automatic());
         tap("Open tools");tap("Layouts");tap("Use English");
         tap("Speech,");tap("Switch typing language");assertEquals("fa",store.speechMode().id);
-        tap("Open tools");tap("Next language");assertEquals("en",store.speechMode().id);
+        tap("Open tools");tap("Tools page 2");tap("Next language");assertEquals("en",store.speechMode().id);
         tap("Open tools");tap("Voice pad");
         tap("Insert space");tap("Comma");tap("Full stop");tap("Delete");
         assertEquals("existing ,",field.toString());
