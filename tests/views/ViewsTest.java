@@ -37,6 +37,15 @@ public class ViewsTest {
         int requests;
         @Implementation protected void showInputMethodPicker(){requests++;}
     }
+    @Implements(ClipboardManager.class)
+    public static class CountingClipboard extends org.robolectric.shadows.ShadowClipboardManager {
+        int reads;
+        boolean descriptionUnavailable;
+        @Implementation @Override protected ClipData getPrimaryClip(){reads++;return super.getPrimaryClip();}
+        @Implementation @Override protected ClipDescription getPrimaryClipDescription(){
+            return descriptionUnavailable?null:super.getPrimaryClipDescription();
+        }
+    }
     private PickerShadow picker;
     private KeyboardService ime;
     private ModelStore store;
@@ -1704,18 +1713,114 @@ public class ViewsTest {
         assertNotNull(button("Open tools"));
         recent.performClick();assertEquals(0,commits);
         copyFixture(ClipData.newPlainText("fixture","528941"));
-        assertEquals("Paste text",((TextView)button("Paste recent")).getText().toString());
+        assertEquals("528941",((TextView)button("Paste recent")).getText().toString());
         tap("Paste recent");
         assertEquals(1,commits);assertEquals("existing528941",field.toString());
         assertNotNull(button("Open tools"));
-        ClipData privateClip=ClipData.newPlainText("fixture","hidden words");
-        android.os.PersistableBundle extras=new android.os.PersistableBundle();
-        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
-        privateClip.getDescription().setExtras(extras);
-        copyFixture(privateClip);
-        assertEquals("Paste",((TextView)button("Paste recent")).getText().toString());
+        String longClip="Agenda #3!\nسلام 🌱\r\nWednesday " + "long ".repeat(60);
+        copyFixture(ClipData.newPlainText("fixture",longClip));
+        TextView shortLabel=(TextView)button("Paste recent");
+        String preview=shortLabel.getText().toString();
+        assertTrue(preview,preview.startsWith("Agenda #3! سلام 🌱 Wednesday "));
+        assertTrue(preview,preview.endsWith("…"));
+        assertTrue(preview,preview.codePointCount(0,preview.length())<=33);
+        assertFalse(preview.contains("\n"));
+        layout();
+        touch(shortLabel,MotionEvent.ACTION_DOWN,0,0);
+        touch(shortLabel,MotionEvent.ACTION_UP,0,0);
+        assertEquals("existing528941"+longClip,field.toString());
+        assertEquals(2,commits);
+
+        copyFixture(ClipData.newPlainText("fixture","\r\n  \t"));
+        assertNull(find(view,"Paste recent"));
+        copyFixture(ClipData.newPlainText("fixture","\u200d"));
+        assertNull(find(view,"Paste recent"));
+        copyFixture(ClipData.newPlainText("fixture","A new preview"));
         idle(61000);
         assertNull(find(view,"Paste recent"));assertNotNull(button("Open tools"));
+        assertEquals(2,commits);
+    }
+    private static ClipData markSensitive(ClipData clip){
+        android.os.PersistableBundle extras=new android.os.PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+        clip.getDescription().setExtras(extras);
+        return clip;
+    }
+    @Test @Config(shadows=CountingClipboard.class)
+    public void maskedClipboardRoutesWithoutPreviewReads()throws Exception{
+        ClipboardManager manager=ime.getSystemService(ClipboardManager.class);
+        CountingClipboard clipboard=org.robolectric.shadow.api.Shadow.extract(manager);
+        copyFixture(ClipData.newPlainText("example","One visible sample"));
+        assertTrue(clipboard.reads>0);
+        TextView stale=(TextView)button("Paste recent");
+        int before=clipboard.reads;
+        for(int type:new int[]{0x81,0x12,0xe1,0x91}){
+            info.inputType=type;
+            info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            start();
+            copyFixture(ClipData.newPlainText("private label",type==0x81?"a":"much longer private text"));
+            TextView masked=(TextView)button("Insert masked clipboard");
+            assertEquals("••••",masked.getText().toString());
+            assertEquals("Insert masked clipboard item",masked.getContentDescription());
+            assertNull(find(view,"Paste recent"));
+            assertEquals("",stale.getText().toString());
+            stale.performClick();
+            assertEquals(0,lastAction);
+            assertEquals(0,commits);
+            assertEquals(before,clipboard.reads);
+            layout();
+            touch(masked,MotionEvent.ACTION_DOWN,0,0);
+            touch(masked,MotionEvent.ACTION_UP,0,0);
+            assertEquals(android.R.id.paste,lastAction);
+            assertEquals(0,commits);
+            assertEquals("existing",field.toString());
+            assertEquals(before,clipboard.reads);
+            lastAction=0;
+        }
+
+        clipboard.descriptionUnavailable=true;
+        copyFixture(ClipData.newPlainText("unavailable","masked text"));
+        assertNull(find(view,"Insert masked clipboard"));
+        assertEquals(before,clipboard.reads);
+        clipboard.descriptionUnavailable=false;
+        copyFixture(new ClipData("non-text",new String[]{"image/png"},
+            new ClipData.Item(android.net.Uri.parse("content://fixture/image"))));
+        assertNull(find(view,"Insert masked clipboard"));
+        assertEquals(before,clipboard.reads);
+
+        info.inputType=1;info.imeOptions=0;start();
+        copyFixture(markSensitive(ClipData.newPlainText("sensitive label","synthetic secret")));
+        assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
+        assertEquals(before,clipboard.reads);
+        tap("Insert masked clipboard");
+        assertEquals("existingsynthetic secret",field.toString());
+        assertEquals(1,clipboard.reads-before);
+        assertEquals(1,commits);
+    }
+    @Test public void clipboardChangeWaitsForCandidateTouch()throws Exception{
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",new InputConnectionWrapper(ime.getCurrentInputConnection(),false){
+            @Override public SurroundingText getSurroundingText(int left,int right,int flags){
+                return new SurroundingText(field.toString(),Selection.getSelectionStart(field),
+                    Selection.getSelectionEnd(field),0);
+            }
+        });
+        field.replace(0,field.length(),"hel");
+        Selection.setSelection(field,field.length());
+        store.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        tap("Show typing keyboard");
+        waitFor(()->find(view,"Complete word help")!=null);
+        layout();
+        View candidate=button("Complete word help");
+        touch(candidate,MotionEvent.ACTION_DOWN,0,0);
+        assertTrue(candidate.isPressed());
+        copyFixture(ClipData.newPlainText("new clip","Synthetic clipboard change"));
+        idle(100);
+        assertSame(candidate,button("Complete word help"));
+        assertNull(find(view,"Paste recent"));
+        touch(candidate,MotionEvent.ACTION_UP,0,0);
+        assertEquals("help",field.toString());
+        idle(100);
+        assertEquals("Synthetic clipboard change",((TextView)button("Paste recent")).getText().toString());
         assertEquals(1,commits);
     }
     @Test public void clipPrivacyAndRecording()throws Exception{
@@ -1725,16 +1830,14 @@ public class ViewsTest {
         info.inputType=0x81;start();
         assertEquals("",stale.getText().toString());
         stale.performClick();
-        for(int type:new int[]{0x81,0x12,0xe1,0x91,1}){
-            info.inputType=type;
-            info.imeOptions=type==1?EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING:0;
-            start();copyFixture(ClipData.newPlainText("fixture","ignored words"));
-            assertNull(find(view,"Paste recent"));
-            assertFalse(ReflectionHelpers.getField(ime,"watching"));
-        }
+        info.inputType=1;info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        start();copyFixture(ClipData.newPlainText("fixture","ignored words"));
+        assertNull(find(view,"Paste recent"));
+        assertNull(find(view,"Insert masked clipboard"));
+        assertFalse(ReflectionHelpers.getField(ime,"watching"));
         info.imeOptions=0;info.inputType=2;start();
         copyFixture(ClipData.newPlainText("fixture","189732"));
-        assertEquals("Paste",((TextView)button("Paste recent")).getText().toString());
+        assertEquals("189732",((TextView)button("Paste recent")).getText().toString());
         info.inputType=1;start();
         store.prefs.edit().putBoolean("clipboardActions",false).apply();
         assertNull(find(view,"Paste recent"));
@@ -1772,6 +1875,11 @@ public class ViewsTest {
         assertEquals(0,calls[0]);tap("Paste recent");
         assertEquals(1,calls[0]);assertEquals(0,commits);
         assertNotNull(button("Open tools"));
+        copyFixture(markSensitive(picture));
+        assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
+        assertNull(find(view,"Paste recent"));
+        tap("Insert masked clipboard");
+        assertEquals(2,calls[0]);assertEquals(0,commits);
     }
     @Test public void clipboardActions()throws Exception{
         Clip clip=source("jfk.pcm");

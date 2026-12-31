@@ -384,8 +384,8 @@ public final class SettingsActivity extends Activity {
     }
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
-        g.toggle("clipboard","Clipboard actions","Allow Paste, Copy and Cut from the keyboard. These stay blocked in private fields and the Termux terminal.","clipboardActions",true);
-        g.entry("lock","No clipboard history","A recent copy can appear for one minute while typing. Tap to paste or dismiss it. Private items and codes use a generic label.",null);
+        g.toggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true);
+        g.entry("lock","No clipboard history","A recent copy can appear for one minute. Tap to insert it or dismiss the preview. Sensitive clips are masked.",null);
     }
     private void ai(){
         LanguageSettings config=new LanguageSettings(this,store.prefs);

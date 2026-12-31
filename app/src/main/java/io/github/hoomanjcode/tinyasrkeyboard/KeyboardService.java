@@ -46,6 +46,7 @@ public final class KeyboardService extends InputMethodService {
     private long dismissed;
     private boolean watching;
     private final Runnable expireClip=()->hideClip();
+    private final Runnable pendingClipRefresh=this::refreshClip;
     private final ClipboardManager.OnPrimaryClipChangedListener onClip=this::refreshClip;
     private View microphone;
     // Reuse static key and tool rows only within the same editor. No cache contains user text.
@@ -1281,8 +1282,9 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private boolean canSuggest(){
-        return clipboardManager!=null&&live==null&&visible()&&!clipboardBlocked()&&
-                !terminalConnection()&&getCurrentInputConnection()!=null;
+        return clipboardManager!=null&&live==null&&visible()&&
+                clipboardEnabled()&&!terminalConnection()&&getCurrentInputConnection()!=null&&
+                (!protectedField()||KeyboardLogic.password(inputType()));
     }
     private void watchClips(){
         if(watching||!canSuggest())return;
@@ -1298,12 +1300,25 @@ public final class KeyboardService extends InputMethodService {
             try{clipboardManager.removePrimaryClipChangedListener(onClip);}catch(RuntimeException ignored){}
         }
         main.removeCallbacks(expireClip);
+        main.removeCallbacks(pendingClipRefresh);
         suggestion=null;
         if(clipLabel!=null){clipLabel.setText("");clipLabel=null;}
     }
     private void refreshClip(){
         if(!watching)return;
         if(!canSuggest()){stopClips();return;}
+        // A new clip must not remove a word candidate from under an active finger.
+        main.removeCallbacks(pendingClipRefresh);
+        if(wordStrip!=null){
+            for(int i=0;i<wordStrip.getChildCount();i++){
+                LinearLayout slot=(LinearLayout)wordStrip.getChildAt(i);
+                View candidate=slot.getChildAt(0);
+                if(candidate!=null&&candidate.isPressed()){
+                    main.postDelayed(pendingClipRefresh,60);
+                    return;
+                }
+            }
+        }
         RecentClip next=null;
         try{next=RecentClip.inspect(clipboardManager,getCurrentInputEditorInfo(),dismissed);}
         catch(RuntimeException ignored){/* unavailable or restricted by Android */}
@@ -1325,10 +1340,11 @@ public final class KeyboardService extends InputMethodService {
     private void clipActions(LinearLayout bar){
         EditorInfo editor=getCurrentInputEditorInfo();
         InputConnection target=getCurrentInputConnection();
-        long stamp=suggestion.time;
+        RecentClip item=suggestion;
         TextView label=new TextView(this);
+        if(clipLabel!=null)clipLabel.setText("");
         clipLabel=label;
-        label.setText(suggestion.label);
+        label.setText(item.label);
         label.setTextColor(fg());
         label.setGravity(Gravity.CENTER);
         label.setSingleLine();
@@ -1336,21 +1352,24 @@ public final class KeyboardService extends InputMethodService {
         label.setPadding(dp(14),0,dp(14),0);
         label.setSaveEnabled(false);
         plate(label,normal(),18,4,6);
-        action(label,"Paste recent clipboard item",()->{
+        action(label,item.masked?"Insert masked clipboard item":"Paste recent clipboard item",()->{
             if(!canSuggest()||editor!=getCurrentInputEditorInfo()||target!=getCurrentInputConnection()||
-                    suggestion==null||stamp!=suggestion.time)return;
-            RecentClip item=suggestion;
+                    suggestion!=item)return;
             hideClip();
             try{
                 if(canSuggest()&&editor==getCurrentInputEditorInfo()&&target==getCurrentInputConnection()&&
                         !item.paste(clipboardManager,editor,target))message("Paste unavailable here");
             }catch(RuntimeException ignored){message("Paste unavailable here");}
         });
+        label.setOnTouchListener(LetterRow::release);
         bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
         icon(bar,"close","Dismiss clipboard suggestion",mod(),()->hideClip());
     }
+    private boolean clipboardEnabled(){
+        return store!=null&&store.prefs.getBoolean("clipboardActions",true);
+    }
     private boolean clipboardBlocked(){
-        return protectedField()||store==null||!store.prefs.getBoolean("clipboardActions",true);
+        return protectedField()||!clipboardEnabled();
     }
     private void clipboardPanel(int height){
         boolean restricted=clipboardBlocked();
