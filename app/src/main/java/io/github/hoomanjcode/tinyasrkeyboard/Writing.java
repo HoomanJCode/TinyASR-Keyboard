@@ -31,7 +31,8 @@ final class Writing {
     static String clean(String generated){
         String s=generated.trim();
         if(s.length()>512||s.contains("\ufffd")||s.contains("<|")||s.contains("<think")||
-            s.matches("(?s).*[\\p{Cc}&&[^\\n\\t]\\u202a-\\u202e\\u2066-\\u2069].*"))return "";
+            s.codePoints().anyMatch(c->(Character.isISOControl(c)&&c!='\n'&&c!='\t')||
+                (c>=0x202a&&c<=0x202e)||(c>=0x2066&&c<=0x2069)))return "";
         return s;
     }
     static String proposal(Action action,String input,String output){
