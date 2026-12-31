@@ -82,7 +82,7 @@ public final class KeyboardService extends InputMethodService {
     private int primary(){return dark()?0xffa8d5ff:0xffb4d8fa;}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private final BroadcastReceiver screenOff=new BroadcastReceiver(){
-        @Override public void onReceive(Context context,Intent intent){releaseLanguage();stopClips();abort();}
+        @Override public void onReceive(Context context,Intent intent){if(writing!=null)dismissWriting();releaseLanguage();stopClips();abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if(key==null||key.startsWith("ai.")){
@@ -141,8 +141,8 @@ public final class KeyboardService extends InputMethodService {
                 super.onVisibilityAggregated(visible);
                 if(visible&&surface==this&&showing)post(KeyboardService.this::watchClips);
                 if(!visible&&surface==this&&showing){
+                    boolean hadClip=suggestion!=null||writing!=null;
                     releaseLanguage();
-                    boolean hadClip=suggestion!=null;
                     stopClips();
                     boolean changed=hadClip||page!=Page.VOICE||panelOpen()||mode!=0;
                     page=initialPage();
@@ -389,6 +389,8 @@ public final class KeyboardService extends InputMethodService {
     }
     private void mic(){
         if(live!=null||!visible()||voiceBlocked())return;
+        if(writing!=null)dismissWriting();
+        releaseLanguage();
         if(store==null){message("Model catalog unavailable");return;}
         if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");openSettings("voice");return;}
         SpeechMode active=store.speechMode();
@@ -410,8 +412,6 @@ public final class KeyboardService extends InputMethodService {
                 ||!visible()||needsPermission()||
                 (raw==null?protectedField():!termuxEnabled()||!raw.matches(target)))return;
         stopClips();
-        if(writing!=null)dismissWriting();
-        releaseLanguage();
         owner=c;editorAtStart=target;
         originalAction=target.imeOptions;originalType=target.inputType;originalField=target.fieldId;
         terminal=raw;
@@ -749,7 +749,8 @@ public final class KeyboardService extends InputMethodService {
             if(s==Shortcut.PASTE&&clipboardBlocked())disable(pin);
             bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
         }
-        if(language!=null&&language.enabled(LanguageSettings.PREDICT)&&!back&&pinCount>0){
+        if(language!=null&&language.enabled(LanguageSettings.PREDICT)&&!back&&pinCount>0&&
+                !protectedField()&&!terminalConnection()&&(inputType()&15)==1){
             wordStrip=new LinearLayout(this);
             wordStrip.setVisibility(View.GONE);
             bar.addView(wordStrip,new LinearLayout.LayoutParams(0,dp(48),1));
@@ -889,7 +890,12 @@ public final class KeyboardService extends InputMethodService {
     }
     private WritingPanel writing;
     private void stopWriting(){
-        if(writing!=null){runner.cancel(false);writing=null;}
+        if(writing!=null){
+            runner.cancel(false);
+            writing=null;
+            // Do not retain a detached preview or click closures on the hidden IME.
+            if(surface!=null&&surface.getChildCount()>1)surface.removeViews(1,surface.getChildCount()-1);
+        }
     }
     private void dismissWriting(){
         stopWriting();
@@ -925,11 +931,8 @@ public final class KeyboardService extends InputMethodService {
             runner.submit(prompt,false,result->{
                 if(!valid()){stale();return;}
                 working=false;
-                String answer=Writing.clean(result);
-                if(insert&&answer.startsWith(source.trim()))answer=answer.substring(source.trim().length()).trim();
-                if(answer.isEmpty()||answer.equals(source.trim())||answer.length()>190||
-                        (action==Writing.Action.PERSIAN&&!answer.matches("(?s).*[آ-ی].*"))||
-                        (action==Writing.Action.ENGLISH&&!answer.matches("(?s).*[a-zA-Z].*"))){
+                String answer=Writing.proposal(action,source,result);
+                if(answer.isEmpty()){
                     notice="No usable change. Try a shorter passage or another model.";
                 }else if(insert){
                     proposal=answer.matches("(?s)^[.,!?:،؟].*")?answer:KeyboardLogic.prefix(source,answer);
@@ -1008,7 +1011,7 @@ public final class KeyboardService extends InputMethodService {
                 for(Writing.Action a:Writing.Action.values()){
                     if(a==Writing.Action.ENGLISH)actions=row();
                     boolean translation=a.ordinal()>=Writing.Action.ENGLISH.ordinal();
-                    String label=(translation?"To ":"")+a.label;
+                    String label=(translation?"Translate to ":"")+a.label;
                     tool(actions,label,translation?"Translate to "+a.label:a.label+" text",h,mod(),true,()->generate(a));
                 }
             }
@@ -1041,7 +1044,8 @@ public final class KeyboardService extends InputMethodService {
         if(runner!=null)runner.cancel(true);
     }
     private boolean canPredict(){
-        return page==Page.TYPING&&mode==0&&!panelOpen()&&suggestion==null&&
+        return (inputType()&android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&
+            page==Page.TYPING&&mode==0&&!panelOpen()&&suggestion==null&&
             languageAllowed(LanguageSettings.PREDICT)&&wordStrip!=null&&wordStrip.isAttachedToWindow()
             &&language.ready(language.selected());
     }
@@ -1531,10 +1535,17 @@ public final class KeyboardService extends InputMethodService {
             int tileH=ai?Math.max(42,panelH-14):panelH;
             cachedRows(grid,tileH+":"+dark()+":"+page+":"+clipboardBlocked(),()->expandedTools(tileH));
             if(ai){
-                LinearLayout extra=row();
-                glyph(extra,"writing","Writing",.25f,44,mod(),fg(),21,()->{closePanels();openWriting();render();});
-                tool(extra,language.ready(language.selected())?"Writing":"Set up writing","Open writing tools",44,
-                    mod(),true,()->{closePanels();openWriting();render();});
+                LinearLayout tile=row();
+                tile.setMinimumHeight(dp(48));
+                plate(tile,mod(),16,6,3);
+                action(tile,"Open writing tools",()->{closePanels();openWriting();render();});
+                tile.addView(new Glyph(this,"writing",fg(),21),dp(32),dp(40));
+                TextView label=new TextView(this);
+                label.setText(language.ready(language.selected())?"Writing":"Set up writing");
+                label.setTextColor(fg());
+                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                tile.addView(label);
+
             }
         }
         else if(clipboard)clipboardPanel(panelH);

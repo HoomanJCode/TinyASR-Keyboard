@@ -36,13 +36,13 @@ public class LanguageBench {
             System.out.println("Cold ms "+times.remove(0));
             Collections.sort(times);
             System.out.println("Warm ms "+times);
-            Writing.Action[] actions={CORRECT,CORRECT,CONTINUE,CONTINUE,ENGLISH,PERSIAN,CONCISE,FORMAL};
+            Writing.Action[] actions={CORRECT,CORRECT,CONTINUE,CONTINUE,ENGLISH,SPANISH,ENGLISH,CONCISE,FORMAL};
             String[] samples={"She go to schol every day.","من دیروز به مدرسه رفتمم.","See you tomorrow at",
-                "فردا صبح برای","جلسه ساعت سه شروع می‌شود.","The train leaves at noon.",
+                "فردا صبح برای","جلسه ساعت سه شروع می‌شود.","The train leaves at noon.","El tren sale al mediodía.",
                 "I am writing to let you know that we have completed the work.","hey can you send the file today?"};
             for(int i=0;i<actions.length;i++){
                 long now=System.nanoTime();
-                String output=Writing.clean(lm.infer(file,Writing.prompt(model,actions[i],samples[i]),false,stop));
+                String output=Writing.proposal(actions[i],samples[i],lm.infer(file,Writing.prompt(model,actions[i],samples[i]),false,stop));
                 System.out.println(actions[i]+" | "+samples[i]+" | "+output+" | "+(System.nanoTime()-now)/1000000);
             }
         }
