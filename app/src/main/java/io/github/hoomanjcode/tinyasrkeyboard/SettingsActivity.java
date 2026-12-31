@@ -43,7 +43,8 @@ public final class SettingsActivity extends Activity {
     private boolean setupFilesReady,permissionDenied;
     private List<String> setupLanguages;
     private Switch borderSwitch;
-    private LinearLayout example,developerOptions;
+    private KeyboardPreview example;
+    private LinearLayout developerOptions;
     private Thread operation;
     private String lastError="",progress="";
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -54,8 +55,10 @@ public final class SettingsActivity extends Activity {
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if("keyBorders".equals(key)&&borderSwitch!=null){
             borderSwitch.setChecked(prefs.getBoolean(key,false));
-            drawExample();
         }
+        if(example!=null&&("keyBorders".equals(key)||"theme".equals(key)||"height".equals(key)||
+                "typingActive".equals(key)||"typingLayouts".equals(key)||"numberRow".equals(key)||
+                NumberPad.SHORTCUT.equals(key)))example.refresh();
         if("developerMode".equals(key)){
             boolean enabled=prefs.getBoolean(key,false);
             if(!enabled)prefs.edit().remove("lastCaptureSummary").apply();
@@ -146,7 +149,7 @@ public final class SettingsActivity extends Activity {
         setupProgress=null;
         batteryOptions=null;
         borderSwitch=null;
-        example=developerOptions=null;
+        example=null;developerOptions=null;
         ui=new SettingsUi(this,store.prefs,dark,next.title,next==Page.HOME?null:this::onBackPressed);
         switch(next){
             case HOME:home();break;
@@ -303,7 +306,12 @@ public final class SettingsActivity extends Activity {
         microphone(ui.group("Access"));
         testField();
     }
+    private void preview(){
+        example=new KeyboardPreview(this,store.prefs);
+        ui.block(example,14);
+    }
     private void preferences(){
+        preview();
         SettingsUi.Group group=ui.group("Keys");
         group.toggle("numbers","Number row","Show digits in a separate row instead of small number hints.",
                 "numberRow",false);
@@ -336,13 +344,7 @@ public final class SettingsActivity extends Activity {
         ui.group("Gestures").entry("keyboard","Space","Hold for Android keyboards. Slide on the typing spacebar to move the cursor.",null);
     }
     private void theme(){
-        example=new LinearLayout(this);
-        example.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        example.setPadding(dp(12),dp(16),dp(12),dp(16));
-        example.setBackground(ui.shape(dark?0xff232832:0xffdae4ee,20));
-        example.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        ui.block(example,14);
-        drawExample();
+        preview();
         TextView heading=ui.text("Appearance",13,ui.accent);
         heading.setAccessibilityHeading(true);
         heading.setPaddingRelative(dp(8),0,0,0);
@@ -365,20 +367,6 @@ public final class SettingsActivity extends Activity {
         ui.block(choices,8);
         borderSwitch=ui.group(null).toggle("borders","Key borders","Outline typing and voice pad keys.","keyBorders",false);
         testField();
-    }
-    private void drawExample(){
-        boolean outline=store.prefs.getBoolean("keyBorders",false);
-        example.removeAllViews();
-        boolean persian="fa".equals(store.prefs.getString("typingActive","en"));
-        for(String label:(persian?"ش س ی ب":"A S D F").split(" ")){
-            TextView key=ui.text(label,20,ui.ink);
-            key.setGravity(Gravity.CENTER);
-            KeyFace.LETTER.apply(key,dark,outline);
-            example.addView(key,new LinearLayout.LayoutParams(0,dp(56),1));
-        }
-        Glyph enter=new Glyph(this,"enter",0xff163348,23);
-        KeyFace.ENTER.apply(enter,dark,outline);
-        example.addView(enter,new LinearLayout.LayoutParams(0,dp(56),1));
     }
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");

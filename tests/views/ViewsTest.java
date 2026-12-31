@@ -1040,6 +1040,35 @@ public class ViewsTest {
         }
         return null;
     }
+    @Test public void liveSettingsPreview()throws Exception{
+        Clip clip=source("jfk.pcm");
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Preferences");
+        View root=page.getWindow().getDecorView();
+        KeyboardPreview preview=ReflectionHelpers.getField(page,"example");
+        assertEquals(4,preview.getChildCount());
+        assertEquals(7,((ViewGroup)preview.getChildAt(3)).getChildCount());
+        option(root,"Number row").performClick();
+        assertEquals(5,preview.getChildCount());
+        option(root,"Number pad shortcut").performClick();
+        assertEquals(6,((ViewGroup)preview.getChildAt(4)).getChildCount());
+        store.prefs.edit().putString("typingActive","fa").putInt("height",56).apply();
+        assertEquals(11,((ViewGroup)preview.getChildAt(1)).getChildCount());
+        assertTrue(preview.getContentDescription().toString().contains("56 dp"));
+        settingsFrame(page,"preview-preferences-fa");
+        page.onBackPressed();settingsTap(page,"Theme");
+        preview=ReflectionHelpers.getField(page,"example");
+        option(page.getWindow().getDecorView(),"Key borders").performClick();
+        store.prefs.edit().putInt("theme",2).apply();
+        assertTrue(preview.getContentDescription().toString().contains("dark"));
+        assertTrue(preview.getContentDescription().toString().contains("borders on"));
+        assertNull(testField(preview));
+        for(int i=0;i<preview.getChildCount();i++){
+            ViewGroup row=(ViewGroup)preview.getChildAt(i);
+            for(int j=0;j<row.getChildCount();j++)assertFalse(row.getChildAt(j).isClickable());
+        }
+        assertNull(clip.device);assertEquals(0,commits);
+    }
     @Test public void settingsTestField()throws Exception{
         Clip clip=source("jfk.pcm");
         tap("Keyboard settings");
