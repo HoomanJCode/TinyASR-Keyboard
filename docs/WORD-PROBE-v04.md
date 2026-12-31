@@ -25,3 +25,34 @@ Review of all five proposals found the following.
 2. [WordProbe](../tests/io/github/hoomanjcode/tinyasrkeyboard/WordProbe.java) collects final timed Persian words, honoring replacement events. The C API supplies times, text and optional join markers. It supplies no calibrated word confidence. For up to 12 non-joined spans of 0.20–1.00 seconds, decode English twice with 280 and 620 ms of surrounding audio on each side. Shift both hypotheses back to the source timeline.
 3. Require one aligned English word in each window, with at least 120 ms overlap covering 25% of the Persian span and 60% of the English span. Require identical normalized English spelling of at least four letters, and reject a span followed by a joined piece. No dictionary, reference text or transliteration enters the decision.
 4. [Scoring](../tests/score_words.py) freezes a minimum-edit alignment of the unmodified Persian words to normalized reference tokens. Count a hit only for an exact match at that aligned position. Inspect accepted substitutions and neighbors individually. Alignment is an evaluation proxy, without manually timed reference labels. Only a copy of the word list changes. The probe never edits a field, loads microphone audio or runs in the APK.
+
+## Offline spelling follow-up · 0.9.1
+
+This experiment uses the existing Persian hypotheses, with no second decode. Run
+`python3 -B tests/score_words.py build/probe.jsonl --lexicon` after the original probe.
+The original command still scores the two English windows. The saved probe used here
+had SHA-256 `352f68877822a1e90ffd12e2e72553a54d36758afe78354198500ebf9d1714a0`.
+A new recognition run can vary.
+
+[The host filter](../tests/word_lexicon.py) builds a vocabulary from zero-based
+rows 100–299 of the same pinned [Perle-ai metadata](https://huggingface.co/datasets/Perle-ai/ASR_Code_Switch/tree/main/data/persian_english).
+It rejects overlap with scored rows by filename, audio identifier or exact transcript.
+The vocabulary is specific to this corpus. Words and speakers can recur across splits.
+The old held-out set was already used in prior analyses, so these numbers need independent replication.
+
+The filter compares approximate consonants across scripts. It drops vowels, collapses repeats
+and accepts only one unambiguous English spelling per key. A three-consonant trial on the
+development clips confused “fund” with “find”. Requiring at least four left 145 keys.
+Joined pieces and words preceding them are skipped. The scorer uses the same fixed alignment as above.
+
+| Group | Recovered / targets | False replacements | Word edits before → after |
+| --- | ---: | ---: | ---: |
+| Development | 4 / 25 | 0 | 36 → 32 |
+| Previously held out | 5 / 36 | 0 | 46 → 41 |
+| Persian only | — | 1 | 31 → 32 |
+
+The historical two-window method found 1 of 36. This spelling method found 5 of 36
+(13.9%) but replaced a correct Persian word, «بازنویسی», with “business” on a
+Persian-only clip. It missed 31 of 36 targets. Keep it outside the keyboard.
+This test measures spelling substitutions in Persian output and says nothing about
+speech switching in other language pairs.
