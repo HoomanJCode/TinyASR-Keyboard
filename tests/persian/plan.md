@@ -1,3 +1,9 @@
 # Persian evaluation protocol
 
 Freeze these synthetic prompts before inspecting the new outputs. The earlier small writing study is exploratory. For next words, compare the original raw prefix, a Persian cue before the normalized prefix, and Persian counts where available. Also test an instruction to produce one word on development cases. Use deterministic greedy inference. For correction and translation into Persian, compare the English instruction with a short Persian instruction. Do not enable Persian translation unless meanings, negations, numbers and times survive every held-out case. Count all rows, including misses and abstentions. Score exact final-word top-three after NFC and Persian kaf/yeh normalization, keeping half spaces. Keep model and count results separate. Do not tune on held-out results.
+
+## Decision after development
+
+Both instruction prompts for predicting a word mostly echoed or answered the request. Prefixing a Persian label brought no consistent gain. Keep the raw prefix and the original English correction instruction. Suppress Persian correction proposals that drop the script, change the digit sequence or exceed 20 percent edit distance (at least one edit allowed). Keep Persian output translation disabled. For assessment only, probe the English-to-Persian instruction.
+
+When the Persian layout is active and the prefix ends with an Arabic-script letter, normalize NFC plus Arabic kaf and yeh aliases. For the opt-in table, use up to two leading dictionary candidates from the last two words, falling back to the last word on a miss. Append distinct model suggestions to fill three places. All other layouts use the existing model results. Mixed cases assume the Persian layout. Compare the standalone outputs with the combined list. Keep the aid off by default.

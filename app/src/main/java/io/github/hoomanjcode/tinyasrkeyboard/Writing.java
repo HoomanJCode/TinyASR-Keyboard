@@ -49,7 +49,26 @@ final class Writing {
         if(answer.length()>1&&answer.startsWith("\"")&&answer.endsWith("\"")&&!source.startsWith("\""))
             answer=answer.substring(1,answer.length()-1).trim();
         if(answer.equalsIgnoreCase(source)||answer.endsWith(":")||answer.length()>190)return "";
+        if(action==Action.CORRECT&&source.matches("(?s).*[آ-ی].*")&&!nearCorrection(source,answer))return "";
         return answer;
+    }
+    // Small models sometimes translate or answer a correction request. Decline large edits.
+    private static boolean nearCorrection(String source,String answer){
+        if(!answer.matches("(?s).*[آ-ی].*")||
+            !source.replaceAll("[^\\p{Nd}]","").equals(answer.replaceAll("[^\\p{Nd}]","")))return false;
+        int[] row=new int[answer.length()+1];
+        for(int j=0;j<row.length;j++)row[j]=j;
+        for(int i=1;i<=source.length();i++){
+            int diagonal=row[0];
+            row[0]=i;
+            for(int j=1;j<row.length;j++){
+                int old=row[j];
+                int change=source.charAt(i-1)==answer.charAt(j-1)?0:1;
+                row[j]=Math.min(diagonal+change,1+Math.min(old,row[j-1]));
+                diagonal=old;
+            }
+        }
+        return row[answer.length()]<=Math.max(1,source.length()/5);
     }
     static List<String> chips(String output){
         Set<String> seen=new HashSet<>();
