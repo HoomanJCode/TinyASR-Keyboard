@@ -2,7 +2,7 @@
 
 **Offline voice typing for Android 10 and later.** Tap a text field to open the voice pad. Only a tap on the microphone starts recording. Switch to letters and back without leaving the editor.
 
-See the [manual keyboard and settings study](docs/design/manual-v09.md) for layout targets and the [Android view checklist](tests/views/README.md) for verification. The [0.8.0 report](docs/VALIDATION-v08.md) covers the earlier Termux integration.
+See the [0.9.2 Cloud checks and screenshots](docs/VALIDATION-v092.md), the [manual keyboard and settings study](docs/design/manual-v09.md) for layout targets and the [Android view checklist](tests/views/README.md) for verification. The [0.8.0 report](docs/VALIDATION-v08.md) covers the earlier Termux integration.
 
 ## Install or update
 
