@@ -1,16 +1,17 @@
-# TinyASR Keyboard · 0.9.0
+# TinyASR Keyboard · 0.9.1
 
 **Offline voice typing for Android 10 and later.** Tap a text field to open the voice pad. Only a tap on the microphone starts recording. Switch to letters and back without leaving the editor.
 
-See the [manual keyboard and settings study](docs/design/manual-v09.md) for layout targets and the [Android view checklist](tests/views/README.md) for verification. The [0.8.0 report](docs/VALIDATION-v08.md) covers the previous version.
+See the [manual keyboard and settings study](docs/design/manual-v09.md) for layout targets and the [Android view checklist](tests/views/README.md) for verification. The [0.8.0 report](docs/VALIDATION-v08.md) covers the earlier Termux integration.
 
 ## Install or update
 
-The 0.9.0 build targets ARM64 and x86_64 devices and uses version code 9. After verifying the signature and build, open **TinyASR-Keyboard-v0.9.0.apk** on Android. Local builds go under `build/`. Speech models are separate.
+The 0.9.1 build targets ARM64 and x86_64 devices and uses version code 10. After verifying the signature and build, open **TinyASR-Keyboard-v0.9.1.apk** on Android. Local builds go under `build/`. Speech models are separate.
 
-- **Updating from v0.5 through v0.8** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
-- **First install** — open **TinyASR Keyboard → Keyboard setup**, tap **Enable keyboard**, enable TinyASR in Android’s list, then return and choose it under **Active keyboard**. Tap **Allow microphone** if prompted.
-- **Prepare speech** — open **Languages → Speech languages**, search for a name or code, select one or more and tap **Save**. Check the download size under **Languages** and tap **Download missing files**. When the app says **Ready offline**, open **Voice typing** and tap **Try your keyboard**. Already installed the files? You can do this test offline.
+- **Updating from v0.5 through v0.9.0** — choose **Update** in Android. Keep the existing installation and app data so Android can retain downloaded files, layouts and preferences. If Android reports a signature conflict, stop and check the file and signer. Uninstalling or clearing storage removes the local packs. Keep Play Protect enabled.
+- **First launch** — open the app icon to see **Keyboard setup**. The four steps show your current progress, including any settings and files you already have. Tap **Enable keyboard** and enable TinyASR in Android’s list. Return, tap **Active keyboard** and choose TinyASR. Tap **Allow microphone** if needed.
+- **Prepare speech** — on the same screen, open **Speech languages**, choose one or more and tap **Save**. Check the download size and tap **Download missing files**. Once ready, tap **Try your keyboard** and speak after tapping the microphone. **Finish later** skips setup. You can reopen **Keyboard setup** from the top of settings.
+- **Battery optimization is optional.** If downloads stall while the phone is idle, tap **Battery optimization · Optional** to open [Android’s battery settings](https://developer.android.com/training/monitoring-device-state/doze-standby). You can leave the default in place or find TinyASR Keyboard in the list and exempt it. This may use more battery. The row hides when Android reports an exemption. Android can still reclaim memory. Hiding the keyboard ends recording.
 
 ## Quick start
 
@@ -35,6 +36,8 @@ These steps apply to ordinary text fields. The Termux terminal always requires a
 The terminal can change sessions or prompt state without notifying Android. See [supported input types and limits of the host simulation](docs/VALIDATION-v08.md#supported-input).
 
 ## راهنمای سریع
+
+با اولین اجرای برنامه، صفحهٔ **Keyboard setup** وضعیت فعال‌سازی، انتخاب صفحه‌کلید، دسترسی میکروفون و فایل‌های زبان را نشان می‌دهد. با **Finish later** می‌توانید بعداً از تنظیمات به همین صفحه برگردید. گزینهٔ **Battery optimization** اختیاری است. اگر دانلود در زمان بیکاری گوشی متوقف می‌شود، از این بخش تنظیمات باتری اندروید را باز کنید. پس از معاف کردن برنامه از بهینه‌سازی، این گزینه پنهان می‌شود. ضبط فقط وقتی صفحه‌کلید باز است انجام می‌شود.
 
 برای فارسی، در **Languages → Speech languages** گزینهٔ **Persian (fa)** را انتخاب کنید، **Save** را بزنید و فایل‌های لازم را با **Download missing files** بگیرید. با باز کردن صفحه‌کلید، اول پنل صوتی را می‌بینید. ضبط فقط با زدن میکروفون سمت راست شروع می‌شود. متن هم‌زمان در برنامه نوشته و اصلاح می‌شود. برای مکث و ادامه از دکمه‌های **Ⅱ** و **▶** استفاده کنید. تیک متن را نهایی می‌کند و پیام را نمی‌فرستد.
 
@@ -81,7 +84,7 @@ See [architecture and privacy boundaries](docs/DESIGN.md), the [placement study]
 Linux x86_64 builds use Bash, Python 3, Git, curl, unzip, zip, tar and a host C/C++ toolchain. Audio and view tests also use ffmpeg and Maven. No Android Studio required.
 
 - `scripts/setup-android.sh`: installs verified build tools privately under .deps (JDK17, SDK 34, Build Tools 34.0.0, NDK r29 and Rust 1.101.0).
-- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.9.0.apk` (version code 9). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
+- `scripts/build.sh`: restores 25 pinned TinyASR source files by digest, builds native ARM64 and x86_64 libraries, verifies 16 KiB ELF alignment, builds and signs `build/TinyASR-Keyboard-v0.9.1.apk` (version code 10). The development key stays outside Git. Updates require the matching signing certificate. Keep development keys out of Play releases.
 - `scripts/test.sh`: host typing logic, model planner, layout and catalog/manifest tests.
 - `scripts/test-routing.sh`: deterministic router checks using the same router class as the microphone. With public replay fixtures prepared, `scripts/test-routing.sh .deps/smoke` exercises changes during live drafts. `scripts/benchmark-routing.py` compares fixed and automatic recognition on hash-pinned public speech without adding audio or models to Git.
 - `scripts/test-stream.sh MODEL.tzf VAD.onnx AUDIO.pcm [language [expectedWord]]`: production JNI and transcript classes with public prerecorded 16 kHz PCM16 mono. This tests early drafts, final replay, silence, invalid-language rejection, composing updates and rate conversion. See the [0.8.0 report](docs/VALIDATION-v08.md) for previous results.

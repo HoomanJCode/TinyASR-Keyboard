@@ -1,6 +1,6 @@
-# Android view checks for 0.9
+# Android view checks for 0.9.1
 
-Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog, JNI libraries and signing certificate match 0.8.0, the manifest says 0.9.0 (9), both ABIs are present and `zipalign -c -P 16 4` passes.
+Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog, JNI libraries and signing certificate match 0.9.0, the manifest says 0.9.1 (10), both ABIs are present and `zipalign -c -P 16 4` passes.
 
 ## One view run
 
@@ -17,7 +17,7 @@ frames = render(pitch + """
     pitch-land-en pitch-land-fa hold-a
     type-360-en-dark borders-fa-light type-393-fa-light type-432-en-dark
     compact-fa numbers-fa tools-360-en-dark clipboard clipboard-dark clipboard-rtl
-    settings-home-dark settings-voice-typing-dark settings-theme-light settings-theme-rtl
+    setup-first-launch settings-home-dark settings-voice-typing-dark settings-theme-light settings-theme-rtl
     settings-languages-light settings-models-light settings-missing-files
     settings-clipboard-dark settings-preferences-light settings-about-dark
     voice-360-en-light live-fa paused-en-dark termux-review termux-review-fa
@@ -27,6 +27,9 @@ frames = render(pitch + """
 `frames` maps fixture names to PNG bytes in memory. Inspect locally and discard after review. The optional reader uses a private Linux FIFO. Only the host test process emits fixture frames. It uses generated fields, simulated editor actions and public audio, with no desktop, phone or clipboard capture.
 
 ## What to check
+
+- Launch from the app icon. **Keyboard setup** should reflect the current Android keyboard and microphone state, selected speech languages and missing download size. Check the picker, microphone denial, a language change and a download. **Finish later** should take you to settings and leave setup reachable. Verify the keyboard gear and permission shortcuts still open their intended pages.
+- Tap **Battery optimization · Optional**. Check that Android opens the list with no change made automatically. Return without changing anything, then exempt the app and return. The row should disappear. Revoke the exemption and return to check that it reappears. Repeat on Android 10 and 14 or newer. The optional choice must never affect the four-step progress.
 
 - Compare with the [vector study](../../docs/design/manual-v09.md) using proportions and visual hierarchy. Inspect 320, 360, 393, 420 and 432 dp in English and Persian. Verify number hints, readable glyphs, distinct modifiers, Space, globe, wave, accent Enter and independent borders. Check the smallest one-handed Persian layout. Hold an accented letter to reach both the variant and the digit. With Number row enabled the hints disappear.
 - `pitchAndEdgeHits`, `oneHandHits` and `landscapeLetterHits` measure painted faces and native view rectangles. They dispatch root events at centers, shared boundaries and gutters and check exact editor output. In English, check the visual A/L inset and alignment of Z through M below S through K. In Persian, check eleven columns on every row, with چ and ژ directly before Delete.
