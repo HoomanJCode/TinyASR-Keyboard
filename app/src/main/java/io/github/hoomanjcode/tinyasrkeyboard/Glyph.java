@@ -18,6 +18,7 @@ final class Glyph extends View {
     private void points(Canvas c,float... xy){Path path=new Path();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);c.drawPath(path,p);}
     @Override protected void onDraw(Canvas c){super.onDraw(c);float px=Math.min(size*getResources().getDisplayMetrics().density,Math.min(getWidth(),getHeight())*.7f);c.save();c.translate((getWidth()+getPaddingLeft()-getPaddingRight()-px)/2,(getHeight()-px)/2);c.scale(px/24f,px/24f);p.setColor(tint);p.setStrokeWidth(1.9f);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         switch(shape){
+        case "writing":points(c,4,19,5,14,16,3,20,7,9,18,4,19);points(c,13,6,17,10);c.drawLine(13,20,21,20,p);break;
         case "mic":c.drawRoundRect(9,2,15,15,3,3,p);c.drawArc(5,5,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(8,22,16,22,p);break;
         case "stop":p.setStyle(Paint.Style.FILL);c.drawRoundRect(5,5,19,19,2,2,p);break;
         case "check":points(c,4,12,10,18,20,6);break;

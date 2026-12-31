@@ -24,7 +24,7 @@ import java.util.*;
 
 public final class SettingsActivity extends Activity {
     private enum Page {
-        HOME("TinyASR Keyboard"), VOICE("Voice typing"), LANGUAGES("Languages"),
+        HOME("TinyASR Keyboard"), AI("On-device AI"), VOICE("Voice typing"), LANGUAGES("Languages"),
         FILES("Model files"), PREFERENCES("Preferences"), THEME("Theme"),
         CLIPBOARD("Clipboard"), SETUP("Keyboard setup"), PRIVACY("Privacy"), ABOUT("About");
         final String title;
@@ -111,6 +111,7 @@ public final class SettingsActivity extends Activity {
             });
         }else if("languages".equals(target))show(Page.LANGUAGES);
         else if("voice".equals(target))show(Page.VOICE);
+        else if("ai".equals(target))show(Page.AI);
         else if("clipboard".equals(target))show(Page.CLIPBOARD);
         else if(Intent.ACTION_MAIN.equals(intent.getAction())&&!store.prefs.getBoolean(SETUP_SEEN,false))
             show(Page.SETUP);
@@ -162,6 +163,7 @@ public final class SettingsActivity extends Activity {
         ui=new SettingsUi(this,store.prefs,dark,next.title,next==Page.HOME?null:this::onBackPressed);
         switch(next){
             case HOME:home();break;
+            case AI:ai();break;
             case VOICE:voice();break;
             case LANGUAGES:languages();break;
             case FILES:files();break;
@@ -184,6 +186,7 @@ public final class SettingsActivity extends Activity {
         SettingsUi.Group keys=ui.group("Keyboard");
         link(keys,"sliders",Page.PREFERENCES,"Height, numbers and feedback");
         link(keys,"theme",Page.THEME,"Appearance and key borders");
+        link(keys,"writing",Page.AI,"Optional writing tools and word suggestions");
         link(keys,"clipboard",Page.CLIPBOARD,"Paste and selection controls");
         SettingsUi.Group support=ui.group("Support");
         link(support,"lock",Page.PRIVACY,"Data and permissions");
@@ -383,12 +386,96 @@ public final class SettingsActivity extends Activity {
         g.toggle("clipboard","Clipboard actions","Allow Paste, Copy and Cut from the keyboard. These stay blocked in private fields and the Termux terminal.","clipboardActions",true);
         g.entry("lock","No clipboard history","A recent copy can appear for one minute while typing. Tap to paste or dismiss it. Private items and codes use a generic label.",null);
     }
+    private void ai(){
+        LanguageSettings config=new LanguageSettings(this,store.prefs);
+        LanguageModel model=config.selected();
+        SettingsUi.Group controls=ui.group("Experimental · offline after download");
+        controls.toggle("writing","Writing tools","Review drafts in Tools → Writing. Small models can invent facts or change meaning. Persian and translation are especially unreliable.",LanguageSettings.ENABLE,false);
+        controls.toggle("keyboard","Next-word suggestions","Use recent text after a space. Tap a word to insert. May be slow on some phones.",LanguageSettings.PREDICT,false);
+        controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Uses hundreds of MB. Voice and low memory release it.",LanguageSettings.WARM,false);
+        SettingsUi.Group models=ui.group("Choose one model");
+        for(LanguageModel choice:LanguageModel.values()){
+            String state=config.ready(choice)?"Ready":config.files.any(choice)?"Check required":"Not downloaded";
+            models.entry(choice==model?"check":"files",choice.label,
+                (choice==model?"Selected · ":"")+state+"\n"+choice.bytes+" bytes · "+mib(choice.bytes),busy?null:()->{
+                    store.prefs.edit().putString(LanguageSettings.SELECT,choice.name()).apply();
+                    aiStatus="";
+                    show(Page.AI);
+                });
+        }
+        if(busy){
+            downloadStatus=models.entry("download","Transfer",progress,null);
+            ui.block(ui.pill("Cancel transfer",false,this::stopDownload),10);
+            return;
+        }
+        if(model==null)return;
+        if(!aiStatus.isEmpty())models.entry("info","Model status",aiStatus,null);
+        boolean installed=config.files.any(model);
+        ui.block(ui.pill(installed?"Verify / repair":"Download · "+mib(model.bytes),true,()->{
+            String warning="Download "+model.bytes+" bytes from "+model.source+" if needed. A successful install removes the other AI model.\n\n";
+            new AlertDialog.Builder(this).setTitle(model.label)
+                .setMessage(warning+"By proceeding you agree to "+model.license+
+                    (model==LanguageModel.GEMMA?", including section 3.2 and Google’s Prohibited Use Policy.":"."))
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton(installed?"Agree and verify / repair":"Agree and download",
+                    (d,i)->aiTransfer(config,model,false)).show();
+        }),10);
+        if(installed)ui.block(ui.pill("Remove",false,()->new AlertDialog.Builder(this)
+            .setTitle("Remove "+model.label+"?").setNegativeButton("Keep",null)
+            .setPositiveButton("Remove",(d,i)->aiTransfer(config,model,true)).show()),8);
+        SettingsUi.Group links=ui.group("Open in browser");
+        links.entry("info",model.license,"Read before downloading",()->aiLink(model.terms));
+        if(model==LanguageModel.GEMMA)links.entry("lock","Prohibited Use Policy","Google Gemma",()->
+            aiLink("https://gemma.ai/resources/prohibited_use_policy/"));
+        links.entry("files","Model card",model.label,()->aiLink(model.card));
+        links.entry("download","Quantized file",model.file,()->aiLink(model.source));
+    }
+    private void aiLink(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+        catch(ActivityNotFoundException e){msg("No browser available");}
+    }
+    private String aiStatus="";
+    private void aiTransfer(LanguageSettings config,LanguageModel model,boolean remove){
+        if(busy||model!=config.selected())return;
+        config.checked(model,false);
+        busy=true;
+        progress=remove?"Removing…":"Preparing…";
+        show(Page.AI);
+        operation=new Thread(()->{
+            String status;
+            try{
+                if(remove){
+                    config.files.remove(model);
+                    status="Removed";
+                }else{
+                    config.files.install(model,s->runOnUiThread(()->{
+                        if(!isDestroyed()&&busy)updateProgress(s);
+                    }));
+                    config.checked(model,true);
+                    for(LanguageModel other:LanguageModel.values())if(other!=model){
+                        config.checked(other,false);
+                        config.files.remove(other);
+                    }
+                    status="File verified · ready for local use";
+                }
+            }catch(Exception e){
+                status=Thread.currentThread().isInterrupted()?"Cancelled. Verify again to use this file.":
+                    remove?"Could not remove file. Try again.":"Check connection and free space, then verify or download again.";
+            }
+            final String result=status;
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                aiStatus=result;busy=false;operation=null;refresh();
+            });
+        },"language-files");
+        operation.start();
+    }
     private void privacy(){
         SettingsUi.Group g=ui.group("On this device");
         g.entry("mic","Audio","Listening starts with a tap. Stop ends capture and finishes the text. Hiding the keyboard ends the take.",null);
         g.entry("wave","Text","Live typing shares revisions with the focused app. Turn it off to review first. The app may keep text it receives.",null);
         g.entry("lock","Private fields","Android password and private input flags block dictation. A terminal cannot reliably identify a hidden password prompt.",null);
-        g.entry("download","Network access","Only language files you request are downloaded. Speech recognition runs offline.",null);
+        g.entry("download","Network access","Only files you request are downloaded. Speech and optional AI run locally. Browser links open only on tap.",null);
     }
     private void about(){
         String version;
@@ -460,7 +547,7 @@ public final class SettingsActivity extends Activity {
         else if(missing>0)ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
     }
     private void refresh(){
-        if(page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
+        if(page==Page.AI||page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
     }
     private void updateProgress(String status){
         progress=status;
