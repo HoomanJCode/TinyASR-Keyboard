@@ -465,9 +465,12 @@ public final class SettingsActivity extends Activity {
         }catch(java.io.IOException e){msg("wordfreq · CC BY-SA 4.0");}
     }
     private LanguageModel autoCheckAttempt;
+    private long autoCheckStamp;
     private void autoCheckLanguageFile(LanguageSettings config,LanguageModel model){
-        if(busy||autoCheckAttempt==model)return;
+        long stamp=config.files.path(model).lastModified();
+        if(busy||(autoCheckAttempt==model&&autoCheckStamp==stamp))return;
         autoCheckAttempt=model;
+        autoCheckStamp=stamp;
         getWindow().getDecorView().post(()->{
             if(isDestroyed()||page!=Page.AI||busy||model!=config.selected()||!config.checkNeeded(model)){
                 autoCheckAttempt=null;return;
@@ -479,7 +482,8 @@ public final class SettingsActivity extends Activity {
                 String result;
                 try{
                     boolean good=config.verifyIfNeeded(model,this::postProgress,Thread.currentThread()::isInterrupted);
-                    result=good?"Ready for local use":"Model needs Repair.";
+                    result=good?"Ready for local use":Thread.currentThread().isInterrupted()?
+                        "Check cancelled. The model checks again before use.":"Model needs Repair.";
                 }catch(Exception failed){
                     result=Thread.currentThread().isInterrupted()?"Check cancelled. The model checks again before use.":
                         "Could not check file. Try Repair.";
