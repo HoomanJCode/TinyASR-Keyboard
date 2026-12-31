@@ -35,7 +35,22 @@ final class LiveDictation {
         this.models=store;this.plan=plan;this.listener=listener;
         language=plan.routes.keySet().iterator().next();
     }
-    void cancel(){state.cancel();}
+    // A restart may capture while the preceding decoder is returning its final text.
+    // The IME owns one hardware gate, so two recorders can never overlap.
+    private Thread reader;
+    void start(Object microphone){
+        if(!state.start())throw new IllegalStateException();
+        reader=new Thread(()->{
+            synchronized(microphone){capture();}
+        },"TinyASR-microphone");
+        reader.start();
+    }
+    void cancel(){
+        state.cancel();
+        queue.clear();
+        // An in-flight conversion may still be returning its last block.
+        if(reader!=null&&reader.isAlive())reader.interrupt();
+    }
     private AudioRecord open(int ticket) throws IOException {
         boolean alternate=models.prefs.getBoolean("developerMode",false)&&models.prefs.getBoolean("recognitionMic",false);
         int[] sources=alternate?new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION,MediaRecorder.AudioSource.MIC}:new int[]{MediaRecorder.AudioSource.MIC,MediaRecorder.AudioSource.VOICE_RECOGNITION};
@@ -46,10 +61,13 @@ final class LiveDictation {
             AudioRecord rec=null;
             try{
                 rec=new AudioRecord(source,rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,rate*2/4));
-                if(rec.getState()==AudioRecord.STATE_INITIALIZED && state.recording(ticket)){
-                    rec.startRecording();
-                    if(rec.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING){
-                        captureRate=rec.getSampleRate();sourceId=source;return rec;
+                // Serialize start with Stop just like reads. Construction stays outside the lock.
+                synchronized(state){
+                    if(rec.getState()==AudioRecord.STATE_INITIALIZED && state.recording(ticket)){
+                        rec.startRecording();
+                        if(rec.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING){
+                            captureRate=rec.getSampleRate();sourceId=source;return rec;
+                        }
                     }
                 }
             }catch(SecurityException ex){if(rec!=null)rec.release();throw ex;}
@@ -128,9 +146,7 @@ final class LiveDictation {
                 }
             }
             if(remaining==0){
-                state.limit();
-                listener.limit();
-                state.awaitCapture(); // limit cannot resume. Only accept or cancel can wake it.
+                if(state.accept())listener.limit();
             }
             if(used>0&&state.finishing())queue.offer(Arrays.copyOf(acc,used),350);
         }catch(Exception e){
@@ -138,29 +154,34 @@ final class LiveDictation {
         }finally{
             Arrays.fill(acc,(short)0);
             captureEnded=true;
+            if(state.idle())queue.clear();
         }
     }
     static String message(Throwable t){String s=t.getMessage();return s==null?t.getClass().getSimpleName():s;}
-    void run(){
+    void run(NativeSpeech.Model cache){
         int revisions=0;
         QuietRetry recovery=new QuietRetry();int recoveryGain=0;
-        String error=null,finalText="";short[] batch=new short[1600];int fill=0;Thread reader=null;
+        String error=null,finalText="";short[] batch=new short[1600];int fill=0;
         try{
             if(state.idle())return;
-            // The same verified route, detector, decoder and sub-frame survive every pause.
+            // Never drop a short take stopped during verification. Capture is independent.
+            if(state.finishing()&&captureEnded&&queue.isEmpty()&&captureError==null)return;
             SpeechRoute engine;
             synchronized(ModelStore.LOCK){
                 for(ModelStore.Pack file:plan.files){
-                    if(state.idle()||state.finishing())return;
+                    if(state.idle())return;
                     models.verify(file);
                 }
-                if(state.idle()||state.finishing())return;
+                if(state.idle())return;
                 java.util.Map<String,String> paths=new java.util.LinkedHashMap<>();for(String code:plan.routes.keySet())paths.put(code,models.path(plan.routes.get(code)).toString());
-                engine=new SpeechRoute(paths,models.path(models.vad).toString(),models.path(models.lid).toString(),s->{if(!state.idle()&&!state.finishing())listener.partial(s);});
+                String vad=models.path(models.vad).toString();
+                // For multi-pack Auto, wait for the detector to choose a pack.
+                if(plan.files.size()==(paths.size()==1?2:3))cache.prepare(paths.get(language),vad);
+                engine=new SpeechRoute(paths,vad,models.path(models.lid).toString(),
+                    s->{if(!state.idle()&&!state.finishing())listener.partial(s);},cache);
             }
             try(SpeechRoute owned=engine){
-                if(state.idle()||state.finishing())return;
-                reader=new Thread(this::capture,"TinyASR-microphone");reader.start();
+                if(state.idle())return;
                 while(!state.idle()){
                     short[] block=queue.poll(45);
                     if(block==null){if(captureEnded&&queue.isEmpty())break;continue;}
@@ -178,7 +199,8 @@ final class LiveDictation {
                 if(fill>0){owned.push(batch,fill);deliveredSamples+=fill;}
                 owned.finish();finalText=owned.result();revisions=owned.revisions();
                 if(plan.routes.size()==1&&finalText.isEmpty()&&!silenced&&!state.idle()&&(recoveryGain=recovery.gain())>0){
-                    owned.close(); // keep at most one loaded model; the fallback is local and rare
+                    owned.close();
+                    cache.close(); // the rare offline recovery loads its own copy
                     short[] retry=recovery.amplified(recoveryGain);
                     try{synchronized(ModelStore.LOCK){
                         if(!state.idle())finalText=new StreamingText(language).fileText(NativeSpeech.decode(models.path(plan.routes.get(language)).toString(),models.path(models.vad).toString(),language,retry));
@@ -188,7 +210,7 @@ final class LiveDictation {
             }
         }catch(Exception|LinkageError ex){error=message(ex);}
         finally{
-            if(error!=null)state.cancel();
+            if(error!=null){state.cancel();cache.close();}
             recovery.close();
             if(reader!=null){
                 if(state.idle())reader.interrupt();

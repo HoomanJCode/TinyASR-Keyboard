@@ -290,15 +290,15 @@ public final class SettingsActivity extends Activity {
         input.setGravity(Gravity.TOP|Gravity.START);
         input.setPadding(dp(16),dp(12),dp(16),dp(12));
         ui.block(input,20);
-        TextView note=ui.text("Tap the microphone to speak. Tap ✓ to finish without sending.",13,ui.quiet);
+        TextView note=ui.text("Tap the microphone to speak. Tap Stop to finish without sending.",13,ui.quiet);
         note.setPaddingRelative(dp(8),0,dp(8),0);
         ui.block(note,8);
     }
     private void voice(){
         SettingsUi.Group g=ui.group("Dictation");
-        g.toggle("wave","Live typing","Show and revise words in the app. Turn off to review privately before ✓.",
+        g.toggle("wave","Live typing","Show and revise words in the app. Turn off to review privately until Stop. Hold Stop to discard.",
                 "liveTyping",true);
-        g.toggle("code","Termux voice typing","Tap ✓ to review, then Insert for one line without Enter. Hidden password prompts cannot be detected. Avoid passwords, secrets and interactive or raw prompts. Even one character can trigger an action.",
+        g.toggle("code","Termux voice typing","Tap Stop to review, then Insert for one line without Enter. Hidden password prompts cannot be detected. Avoid passwords, secrets and interactive or raw prompts. Even one character can trigger an action.",
                 TermuxInput.PREFERENCE,false);
         microphone(ui.group("Access"));
         testField();

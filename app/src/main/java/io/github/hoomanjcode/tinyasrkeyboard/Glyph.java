@@ -19,8 +19,7 @@ final class Glyph extends View {
     @Override protected void onDraw(Canvas c){super.onDraw(c);float px=Math.min(size*getResources().getDisplayMetrics().density,Math.min(getWidth(),getHeight())*.7f);c.save();c.translate((getWidth()+getPaddingLeft()-getPaddingRight()-px)/2,(getHeight()-px)/2);c.scale(px/24f,px/24f);p.setColor(tint);p.setStrokeWidth(1.9f);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         switch(shape){
         case "mic":c.drawRoundRect(9,2,15,15,3,3,p);c.drawArc(5,5,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(8,22,16,22,p);break;
-        case "pause":p.setStrokeWidth(3);c.drawLine(8,5,8,19,p);c.drawLine(16,5,16,19,p);break;
-        case "play":p.setStyle(Paint.Style.FILL);points(c,7,4,20,12,7,20,7,4);break;
+        case "stop":p.setStyle(Paint.Style.FILL);c.drawRoundRect(5,5,19,19,2,2,p);break;
         case "check":points(c,4,12,10,18,20,6);break;
         case "return":points(c,20,12,4,12,11,5);points(c,4,12,11,19);break;
         case "forward":points(c,9,6,15,12,9,18);break;
