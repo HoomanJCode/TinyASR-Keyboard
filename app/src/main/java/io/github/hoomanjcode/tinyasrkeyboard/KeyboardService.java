@@ -36,7 +36,9 @@ public final class KeyboardService extends InputMethodService {
                 routedPrivate==protectedField()&&java.util.Objects.equals(routedPackage,e.packageName);
     }
     private int symbolPage(){
-        return (mode==1||mode==2)&&pref("keepSymbols",true)?mode:0;
+        if(!pref("keepSymbols",true))return 0;
+        if(mode==1||mode==2)return mode;
+        return panelOpen()?returnSymbols:0;
     }
     private int inputType(){
         EditorInfo info=getCurrentInputEditorInfo();
@@ -62,7 +64,11 @@ public final class KeyboardService extends InputMethodService {
     private final Runnable expireHistory=this::expireHistory;
     private final ArrayList<TextView> historyLabels=new ArrayList<>();
     private boolean watching;
-    private final Runnable expireClip=()->hideClip();
+    private final Runnable expireClip=this::expireCurrent;
+    private void expireCurrent(){
+        if(pressed(surface)){main.postDelayed(expireClip,60);return;}
+        hideClip();
+    }
     private final Runnable pendingClipRefresh=this::refreshClip;
     private final ClipboardManager.OnPrimaryClipChangedListener onClip=()->{
         clipRevision++;
@@ -126,6 +132,7 @@ public final class KeyboardService extends InputMethodService {
         }
         if("clipboardActions".equals(key)||ClipHistory.KEY.equals(key)){
             if(!clipboardEnabled()||!pref(ClipHistory.KEY,false))clearHistory();
+            if(!clipboardEnabled())clipboard=false;
             stopClips();
             watchClips();
         }
@@ -267,7 +274,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private boolean protectedField(){
         EditorInfo e=getCurrentInputEditorInfo();
-        return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0||
+        return e==null||RecentClip.maskedField(e)||(e.inputType&15)==0||
                 (e.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;
     }
     // This exception is for dictation only. Clipboard, editing and password checks stay intact.
@@ -710,7 +717,7 @@ public final class KeyboardService extends InputMethodService {
     private int toolPage,returnSymbols;
     private void runTool(Shortcut s){
         if(store==null||live!=null)return;
-        int previous=returnSymbols;
+        int previous=symbolPage();
         closePanels();
         returnSymbols=previous;
         switch(s){
@@ -722,7 +729,7 @@ public final class KeyboardService extends InputMethodService {
             case EDIT:editing=true;break;
             case LAYOUTS:chooseLayout=true;break;
             case VOICE:page=page==Page.VOICE?Page.TYPING:Page.VOICE;break;
-            case LANGUAGE:changeLayout();return;
+            case LANGUAGE:mode=previous;changeLayout();return;
             case RESIZE:resizing=true;break;
             case THEME:theming=true;break;
             case HAND:
@@ -766,13 +773,6 @@ public final class KeyboardService extends InputMethodService {
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
         boolean back=panelOpen()||mode==3;
-        if(!back&&suggestion!=null&&canSuggest()){
-            icon(bar,"tools","Open tools",primary(),()->{closePanels();toolPage=0;tools=true;render();});
-            clipActions(bar);
-            microphone=icon(bar,"mic",micLabel(),normal(),this::mic);
-            if(voiceBlocked()||store==null)disable(microphone);
-            return;
-        }
         icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
             int previous=back?returnSymbols:symbolPage();
             closePanels();
@@ -781,6 +781,12 @@ public final class KeyboardService extends InputMethodService {
             tools=!back;
             render();
         });
+        if(!back&&suggestion!=null&&canSuggest()){
+            clipActions(bar);
+            microphone=icon(bar,"mic",micLabel(),normal(),this::mic);
+            if(voiceBlocked()||store==null)disable(microphone);
+            return;
+        }
         // A mode change keeps every touch target in the same place, including the pins.
         int chipWidth=speech==null?0:speech.selected.size()>1||speech.label().length()>4?66:48;
         pinCount=Math.max(0,Math.min(4,(width-96-chipWidth)/48));
@@ -1369,7 +1375,7 @@ public final class KeyboardService extends InputMethodService {
     private boolean canSuggest(){
         return clipboardManager!=null&&live==null&&visible()&&
                 clipboardEnabled()&&!terminalConnection()&&getCurrentInputConnection()!=null&&
-                (!protectedField()||KeyboardLogic.password(inputType()));
+                (!protectedField()||RecentClip.maskedField(getCurrentInputEditorInfo()));
     }
     private void watchClips(){
         if(watching||!canSuggest())return;
@@ -1438,7 +1444,10 @@ public final class KeyboardService extends InputMethodService {
     private void clearHistory(){
         main.removeCallbacks(expireHistory);
         history.clear();clearHistoryLabels();
-        if(suggestion!=null&&suggestion.saved!=null)suggestion=null;
+        if(suggestion!=null&&suggestion.saved!=null){
+            suggestion=null;
+            if(clipLabel!=null){clipLabel.setText("");clipLabel=null;}
+        }
     }
     private void scheduleHistoryExpiry(){
         main.removeCallbacks(expireHistory);
@@ -1498,10 +1507,10 @@ public final class KeyboardService extends InputMethodService {
         return target==getCurrentInputConnection()&&canSuggest()&&historyEnabled()&&history.contains(item)&&
                 RecentClip.compatible(item.value,inputType())&&target.commitText(item.value,1);
     }
-    private void clipboardPanel(int height){
+    private void clipboardPanel(){
         boolean restricted=clipboardBlocked(),enabled=historyEnabled();
         int direction=getResources().getConfiguration().getLayoutDirection();
-        if(restricted)return;
+        if(restricted||!canSuggest())return;
         if(suggestion!=null)clipActions(row());
         if(enabled){
             ArrayList<ClipHistory.Item> items=history.matching(inputType(),suggestion==null?0:suggestion.time);
@@ -1531,7 +1540,7 @@ public final class KeyboardService extends InputMethodService {
             }
         }else{
             TextView note=new TextView(this);
-            note.setText("Keep up to 4 short copies in memory for 3 minutes while typing. Avoid copying secrets.");
+            note.setText("Keep 4 short copies in memory for 3 minutes. Only new copies while visible. Avoid secrets.");
             note.setGravity(Gravity.CENTER);
             note.setMaxLines(3);fit(note,11,14);note.setTextColor(fg());
             note.setPadding(dp(10),0,dp(10),0);
@@ -1649,7 +1658,7 @@ public final class KeyboardService extends InputMethodService {
         String label="Key borders · "+(borders()?"On":"Off");
         tool(controls,label,label,48,borders()?primary():normal(),true,
                 ()->store.prefs.edit().putBoolean("keyBorders",!borders()).apply());
-        tool(controls,"Done","Finish theme",48,mod(),true,()->{theming=false;render();});
+        tool(controls,"Done","Finish theme",48,mod(),true,()->{mode=symbolPage();theming=false;render();});
     }
     private void resizePanel(int h){
         LinearLayout size=row();
@@ -1657,7 +1666,7 @@ public final class KeyboardService extends InputMethodService {
         tool(size,h+" dp","Reset to 48 dp",48,mod(),true,()->height(48));
         tool(size,"+","Increase key height",48,normal(),h<64,()->height(Math.min(64,h+4)));
         LinearLayout confirm=row();
-        tool(confirm,"Done","Finish resizing",48,primary(),true,()->{resizing=false;render();});
+        tool(confirm,"Done","Finish resizing",48,primary(),true,()->{mode=symbolPage();resizing=false;render();});
     }
     private void height(int value){
         store.prefs.edit().putInt("height",value).apply();
@@ -1973,7 +1982,11 @@ public final class KeyboardService extends InputMethodService {
         int panelH=(4*h+(numbers?h-8:0))/3;
         boolean autoPad=page==Page.NUMBERS&&NumberPad.requested(inputType());
         if(autoPad&&suggestion!=null&&canSuggest()&&!clipboard)clipActions(row());
-        if(autoPad&&clipboard)icon(row(),"return","Close panel",primary(),()->{closePanels();render();});
+        if(autoPad&&clipboard){
+            LinearLayout top=row();
+            icon(top,"return","Close panel",primary(),()->{closePanels();render();});
+            pad(top,1);
+        }
         if(!keep&&!autoPad){
             if(live!=null)surface.addView(header,new LinearLayout.LayoutParams(-1,review==null?dp(48):-2));
             else toolbar(width-inset-6);
@@ -2006,7 +2019,7 @@ public final class KeyboardService extends InputMethodService {
                     ":"+(ai&&language.ready(language.selected()));
             cachedRows(grid,key,()->expandedTools(height,columns,ai));
         }
-        else if(clipboard)clipboardPanel(panelH);
+        else if(clipboard)clipboardPanel();
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();

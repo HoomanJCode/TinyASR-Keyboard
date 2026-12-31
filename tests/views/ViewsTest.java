@@ -1649,7 +1649,9 @@ public class ViewsTest {
             if(NumberPad.requested(type))tap("Show typing keyboard");
             tap("Numbers and symbols");tap("1");restart();tap("2");
             tap("Space •");tap("Switch symbol page");restart();
-            tap("Open tools");tap("Close panel");tap("~");tap("Return to letters");
+            tap("Open tools");tap("Close panel");tap("~");
+            tap("Open tools");tap("Change keyboard theme");tap("Finish theme");
+            tap("Return to letters");
             assertNotNull(button("q"));
         }
         info.inputType=1;start();tap("Numbers and symbols");info.fieldId++;restart();
@@ -1861,6 +1863,11 @@ public class ViewsTest {
             lastAction=0;
         }
 
+        info.inputType=InputType.TYPE_CLASS_NUMBER;info.imeOptions=0;info.hintText="Verification code";
+        start();copyFixture(ClipData.newPlainText("example","Not for preview"));
+        assertNull(find(view,"Clipboard"));assertNotNull(button("Insert masked clipboard"));
+        assertEquals(before,clipboard.reads);
+        info.hintText=null;info.inputType=0x81;start();
         clipboard.descriptionUnavailable=true;
         copyFixture(ClipData.newPlainText("unavailable","masked text"));
         assertNull(find(view,"Insert masked clipboard"));
@@ -1974,6 +1981,7 @@ public class ViewsTest {
             assertTrue(RecentClip.compatible(s,decimal|InputType.TYPE_NUMBER_FLAG_SIGNED));
         }
         assertTrue(RecentClip.compatible("+1 (555) 010-0200",3));
+        assertFalse(RecentClip.privateValue("می‌خواهم"));
         for(String s:new String[]{"$100","invoice 12","a-12","۱ ۲ تومان","4..8","12\n34","٤٢٫٧"})
             assertFalse(s,RecentClip.compatible(s,number));
         for(String s:new String[]{"1234","۱۲۳۴۵۶","٤٥٦٧٨٩","1111-2222-3333-4444","Code 888999",

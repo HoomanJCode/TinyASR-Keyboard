@@ -84,6 +84,15 @@ final class RecentClip {
     }
     private static final Pattern SECRET=Pattern.compile(
             "(?iu)(?:\\b(?:otp|pin|cvv2?|cvc|password|passcode|verification code|one.time code|secret|token)\\b|رمز|کد تأیید|کد تایید|گذرواژه|شماره کارت)");
+    private static final Pattern PRIVATE_FIELD=Pattern.compile(
+            "(?iu)(?:\\b(?:otp|pin|cvv2?|cvc|passcode|password)\\b|one.?time.?code|verification.?code|card.?number|رمز|کد تأیید|کد تایید|شماره کارت)");
+    static boolean maskedField(EditorInfo e){
+        if(e==null)return false;
+        return KeyboardLogic.password(e.inputType)||privateHint(e.hintText)||privateHint(e.fieldName);
+    }
+    private static boolean privateHint(CharSequence hint){
+        return hint!=null&&hint.length()<=128&&PRIVATE_FIELD.matcher(hint).find();
+    }
     private static final Pattern PHONE=Pattern.compile("[+]?(?:[0-9]+[ .-]?)?[(][0-9]+[)][ .-]?[0-9]+(?:[ .-][0-9]+)*|[+]?[0-9]+(?:[ .-][0-9]+)*(?:[,;][0-9]+)*");
     private static final Pattern GROUPED=Pattern.compile("[0-9]{1,4}(?:[ -][0-9]{2,4})+");
     private static final Pattern NUMBER=Pattern.compile("(?:[0-9]+|[0-9]{1,3}(?:[,٬ ][0-9]{3})+)(?:[.٫,][0-9]+)?");
@@ -121,10 +130,10 @@ final class RecentClip {
             char c=ascii.charAt(i);
             if(Character.isDigit(c))count++;
             else if(Character.isLetter(c))letters=true;
-            else if(!Character.isWhitespace(c))symbols=true;
+            else if(!Character.isWhitespace(c)&&c!=0x200c&&c!=0x200d)symbols=true;
         }
         // Err on the side of masking PANs, PINs, codes and mixed credential-like tokens.
-        if(count>=12)return true;
+        if(count>=12||ascii.contains("://")&&ascii.contains("?"))return true;
         if(count>=3&&count<=8&&!ascii.matches("[-+]?[0-9]+[.٫,][0-9]{1,2}"))return true;
         if(letters&&count>=3)return true;
         return letters&&ascii.indexOf(' ')<0&&(count>0||symbols&&value.length()>=8);
@@ -135,7 +144,7 @@ final class RecentClip {
                 !fresh(desc.getTimestamp(),System.currentTimeMillis()))return null;
         long stamp=desc.getTimestamp();
         // In a password field even checking whether a text clip is empty would read its payload.
-        if(KeyboardLogic.password(editor.inputType))return text(desc)?masked(stamp,null,true):null;
+        if(maskedField(editor))return text(desc)?masked(stamp,null,true):null;
         if((editor.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return null;
         if(desc.hasMimeType("image/*")){
             String type=accepted(desc,editor);
@@ -159,7 +168,7 @@ final class RecentClip {
         return secret?masked(stamp,null,false):new RecentClip(stamp,label,null,false,false);
     }
     boolean paste(ClipboardManager manager,EditorInfo editor,InputConnection connection){
-        if(password!=KeyboardLogic.password(editor.inputType)||!fresh(time,System.currentTimeMillis()))return false;
+        if(password!=maskedField(editor)||!fresh(time,System.currentTimeMillis()))return false;
         // Use the editor's native paste handler once. Dispatch is not proof of insertion.
         if(image==null){
             ClipDescription desc=manager.getPrimaryClipDescription();
