@@ -392,6 +392,9 @@ public final class SettingsActivity extends Activity {
         SettingsUi.Group controls=ui.group("Experimental · offline after download");
         controls.toggle("writing","Writing tools","Review drafts in Tools → Writing. Small models can invent facts or change meaning. Persian and translation are especially unreliable.",LanguageSettings.ENABLE,false);
         controls.toggle("keyboard","Next-word suggestions","Use recent text after a space. Tap a word to insert. May be slow on some phones.",LanguageSettings.PREDICT,false);
+        controls.toggle("globe","Persian dictionary aid",
+            "With Next-word suggestions and the Persian layout, show up to two offline word pairs marked واژه‌نامه. Best for formal text. No extra download.",
+            LanguageSettings.PAIRS,false);
         controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Uses hundreds of MB. Voice and low memory release it.",LanguageSettings.WARM,false);
         SettingsUi.Group models=ui.group("Choose one model");
         for(LanguageModel choice:LanguageModel.values()){
@@ -408,6 +411,15 @@ public final class SettingsActivity extends Activity {
             ui.block(ui.pill("Cancel transfer",false,this::stopDownload),10);
             return;
         }
+        models.entry("info","Persian dictionary credits","WM Keyboard · Leipzig Corpora Collection · CC BY 4.0",()->{
+            try(java.io.InputStream in=getAssets().open("Persian-NOTICE.txt")){
+                new AlertDialog.Builder(this).setTitle("Persian dictionary credits")
+                    .setMessage(new String(ModelStore.readAll(in),java.nio.charset.StandardCharsets.UTF_8))
+                    .setPositiveButton("Close",null)
+                    .setNeutralButton("License",(dialog,which)->aiLink("https://creativecommons.org/licenses/by/4.0/"))
+                    .show();
+            }catch(java.io.IOException e){msg("WM Keyboard · Leipzig Corpora Collection · CC BY 4.0");}
+        });
         if(model==null)return;
         if(!aiStatus.isEmpty())models.entry("info","Model status",aiStatus,null);
         boolean installed=config.files.any(model);

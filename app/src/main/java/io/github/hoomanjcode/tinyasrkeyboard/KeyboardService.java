@@ -1065,21 +1065,37 @@ public final class KeyboardService extends InputMethodService {
         if(target==null||target.prediction().isEmpty())return;
         releaseWeights();
         predicting=true;
-        runner.submit(target.prediction(),true,output->{
+        String prefix=target.prediction();
+        boolean persian=PersianPairs.applicable(typing,prefix);
+        java.util.List<String> shown=new java.util.ArrayList<>();
+        runner.submit(persian?PersianPairs.normalize(prefix):prefix,true,persian?words->{
+            if(!canPredict()||!matches(target))return;
+            shown.addAll(words);
+            appendWords(target,words,true);
+        }:null,output->{
             predicting=false;
             if(!canPredict()||!matches(target))return;
             java.util.List<String> words=Writing.chips(output);
-            if(words.isEmpty())return;
-            LinearLayout bar=(LinearLayout)wordStrip.getParent();
-            for(int i=1;i<=pinCount;i++)bar.getChildAt(i).setVisibility(View.GONE);
-            wordStrip.setVisibility(View.VISIBLE);
-            for(String word:words){
-                tool(wordStrip,word,"Insert word "+word,48,normal(),true,()->{
-                    if(canPredict()&&matches(target))text(word);
+            appendWords(target,persian?PersianPairs.remaining(shown,words):words,false);
+        },error->predicting=false);
+    }
+    private void appendWords(LanguageEditor target,java.util.List<String> words,boolean dictionary){
+        if(words.isEmpty())return;
+        LinearLayout bar=(LinearLayout)wordStrip.getParent();
+        for(int i=1;i<=pinCount;i++)bar.getChildAt(i).setVisibility(View.GONE);
+        wordStrip.setVisibility(View.VISIBLE);
+        // Reserve fixed slots so a later model callback never moves a chip under a finger.
+        if(wordStrip.getChildCount()==0)wordStrip.setWeightSum(dictionary?3:words.size());
+        for(String word:words){
+            if(wordStrip.getChildCount()>=3)break;
+            String label=dictionary?word+"\nواژه‌نامه":word;
+            tool(wordStrip,label,(dictionary?"Insert dictionary word ":"Insert word ")+word,
+                48,dictionary?mod():normal(),true,()->{
+                    if(canPredict()&&matches(target)&&(!dictionary||language.enabled(LanguageSettings.PAIRS)))
+                        text(word);
                     clearWords();
                 });
-            }
-        },error->predicting=false);
+        }
     }
 
     private boolean canSuggest(){

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 final class LanguageSettings {
     static final String ENABLE="ai.writing", PREDICT="ai.predict", WARM="ai.warm", SELECT="ai.model";
+    static final String PAIRS="ai.persianPairs";
     final SharedPreferences prefs;
     final LanguageFiles files;
     LanguageSettings(Context context,SharedPreferences prefs){
