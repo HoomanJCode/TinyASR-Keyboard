@@ -1,6 +1,6 @@
-# Android view checks for 0.9.1
+# Android view checks for 0.9.2
 
-Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog, JNI libraries and signing certificate match 0.9.0, the manifest says 0.9.1 (10), both ABIs are present and `zipalign -c -P 16 4` passes.
+Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog is unchanged, verify the new JNI libraries, compare the certificate before attempting any update, and check the manifest says 0.9.2 (11), both ABIs are present and `zipalign -c -P 16 4` passes.
 
 ## One view run
 
@@ -17,10 +17,11 @@ frames = render(pitch + """
     pitch-land-en pitch-land-fa hold-a
     type-360-en-dark borders-fa-light type-393-fa-light type-432-en-dark
     compact-fa numbers-fa tools-360-en-dark clipboard clipboard-dark clipboard-rtl
+    number-pin number-signed clipboard-recent preview-preferences-fa
     setup-first-launch settings-home-dark settings-voice-typing-dark settings-theme-light settings-theme-rtl
     settings-languages-light settings-models-light settings-missing-files
     settings-clipboard-dark settings-preferences-light settings-about-dark
-    voice-360-en-light live-fa paused-en-dark termux-review termux-review-fa
+    voice-360-en-light voice-live-en-light live-fa listening-en-dark termux-review termux-review-fa
 """.split())
 ```
 
@@ -36,6 +37,9 @@ frames = render(pitch + """
 - `rapidLetterTouches`, `driftCancelHoldAndDelete`, `rootSpaceGestures` and `persianDirectAndHeldLetters` cover two fingers, Shift, adjacent cells, jitter and cancellation, held variants, repeated deletion, punctuation and mixed letter/Space release order. These are deterministic synthetic coordinates. They do not measure a person's error rate.
 - Check the four-column tray, pin and swap actions, pressed feedback, RTL arrows and Back. Review home groups, the Theme sample and permission and missing-file destinations. Check that navigating pages never starts a recording or download. Check Developer mode on and off.
 - Clipboard opens cards without an editor action. Only an explicit tap requests Paste, Copy or Cut. Test opt-out across the panel and Text editing, plus private fields and Termux. No clipboard contents are needed.
-- Check voice-first reopening, page switches while listening and paused, Space tap, hold, slide and cancel, ordinary composition and review mode, permissions, lock, focus loss and keep-awake cleanup. Termux requires opt-in, an IME-only preview and separate one-line Insert. Check for zero interim writes, no automatic Enter, duplicate suppression and interruption safety.
+- Check voice-first reopening, page switches while listening, Space tap, hold, slide and cancel, ordinary composition and review mode, permissions, lock, focus loss and keep-awake cleanup. Termux requires opt-in, an IME-only preview and separate one-line Insert. Check for zero interim writes, no automatic Enter, duplicate suppression and interruption safety.
+
+- Stop during live corrections and check a single final commit with zero editor actions. Repeat with Enter and verify commit before one action or newline. Switch editors before delivery to check cancellation. Immediately restart recording and confirm a fresh recorder, one model, a distinct composing anchor and no residual reads from the old recorder.
+- Check keyboard and PIN routing, decimal and signed flags, phone and date symbols and the optional 123 shortcut. Change Theme and Preferences and inspect the inert sample. Use only synthetic clips to verify the clipboard toolbar, redaction, expiry, image permissions and private-field suppression.
 
 Report host view timings separately from device behavior. The simulated terminal does not exercise a real shell. Record any inconsistent speech replays separately from visual findings.
