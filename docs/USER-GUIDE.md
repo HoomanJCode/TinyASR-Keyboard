@@ -1,0 +1,55 @@
+# User guide
+
+## Set up speech
+
+On first launch, follow **Keyboard setup**. Enable TinyASR in Android’s input method settings, choose it as the active keyboard, and grant microphone permission when requested. Open **Speech languages**, select one or more languages, save, then review the file sizes and confirm **Download missing files**. Each transfer is checked against its pinned size and digest. You can cancel, verify or repair an installed file, and remove files later under **Languages → Manage model files**. Removing a shared component can make several speech languages unavailable until it is downloaded again.
+
+The catalog contains 38 speech packs and 94 language, script or dialect codes. The available set and model size vary by selection. Selecting a language does not download it. A missing selected pack is reported when you tap the microphone.
+
+## Dictate and type
+
+The voice pad opens first. Tap the microphone to record. Stop finalizes text without calling the editor’s Send action. Enter while recording finalizes and then may call the editor’s configured action. Check the editor before using Enter.
+
+With **Voice typing → Live typing** on, revisions are sent to the focused editor during dictation. Turn it off to keep the draft in the keyboard until Stop. Hold Stop to discard. Hiding the keyboard, locking the screen or switching editors interrupts a take. Text already delivered in live mode can remain in the editor.
+
+Use the keyboard key beside Enter to switch to letters. The wave key returns to the voice pad. Switching views does not stop recording. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Swipe the spacebar to move the cursor. Hold it to open Android’s keyboard picker. Hold the globe for the picker or use **Tools → System**.
+
+Use **Languages → Typing layouts** to choose layouts. Available layouts are defined in `TypingLayouts.java`; the language catalog is separate from the speech packs. Persian has چ and ژ beside Delete, a held ا for hamza, and a held period for نیم‌فاصله. Arabic and Persian remain separate layouts. See [layout details](TYPING-LAYOUTS.md).
+
+## Speech language modes
+
+The speech chip cycles through the selected languages and Auto. Auto recognizes among the selected language packs and uses the shared language detector. A single selected language uses its recognizer directly. Code switching can lag or miss short borrowed words. Results also depend on the microphone, room noise and device. Check the final text.
+
+Downloaded speech models are app-private. They are not included in the APK. The recognizer runs on the device. It is not a cloud speech service.
+
+## Optional writing tools
+
+**Settings → On-device AI** has three switches that start off: writing, next-word suggestions and keeping weights in memory. Choose one model and confirm the terms, then tap Download. There is no automatic download from selecting a model or turning on a feature. The screen gives exact bytes and transfer progress, and supports cancellation, verification, repair and removal. Only one selected AI model is kept.
+
+Next-word suggestions appear after a space on the typing layout. Tap a suggestion to insert it. The keyboard shows up to three words. It may show fewer or none. In the Persian layout, the separate Persian dictionary aid can provide labeled word-pair suggestions. Its data is bundled and does not learn from typing.
+
+Tools → Writing offers continuation, spelling and grammar correction, concise and formal rewrites, and translation into English or Spanish. Select text or use an eligible short line before the cursor. Review the proposal. Use Replace or Insert to apply, or Cancel to leave the field unchanged. Undo is available while the editor snapshot still matches. These models may change meaning, names or numbers. Translation into Persian is disabled after poor evaluation results. Persian correction and casual next-word suggestions remain limited.
+
+AI inference reads eligible editor text only while the feature is active. It does not access SMS or clipboard APIs, save prompts, or send text to a service. It is excluded from password, PIN, numeric, private-learning and Termux fields. The focused editor receives a change only after you tap to apply it and may store the inserted text itself.
+
+Keeping weights in memory can use hundreds of megabytes. It is off by default. Low-memory devices may not run these models. Voice capture cancels AI work and uses the shared decoder worker. New fields, keyboard dismissal, model changes and memory pressure release weights. A model load or cancellation may still take time. See [host measurements and known limits](LOCAL-WRITING.md).
+
+## Termux
+
+Termux voice typing is off by default. It is intended only for a visible, ordinary line prompt that you understand. The keyboard cannot detect a hidden password prompt or interactive program. A printable character may cause an action. Do not use it for passwords, secrets, raw input or interactive confirmation.
+
+Enable **Voice typing → Termux voice typing**. Check the active session and prompt before recording. Stop to review the final line. Check the entire line and confirm that the same prompt is active. Tap Insert to send one line. TinyASR does not press Enter. If insertion status is uncertain, inspect the terminal before acting again. See [the supported terminal input description](VALIDATION-v08.md#supported-input).
+
+## Clipboard and privacy
+
+The keyboard has no clipboard history and does not read SMS. A recent foreground clipboard item can be offered briefly for a manual paste. Turn off **Settings → Clipboard → Clipboard actions** to disable the related actions. Private fields and Termux block clipboard tools.
+
+Android password fields and editors that request no personalized learning disable dictation and clipboard actions. The keyboard requests microphone and internet permissions. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
+
+## Troubleshooting
+
+If a language yields no words, verify that its speech files are installed, test in the built-in field, and check Android’s global microphone access. Developer mode has a local signal summary and an alternate microphone option. Share only a summary, never a private recording or transcript.
+
+A battery optimization exemption is optional. Android may stop transfers while idle, and it can reclaim memory even when the keyboard is open. Removing a required speech file disables its language until reinstalled. A development APK signed with a different key cannot update an existing installation. Avoid uninstalling if you need to retain downloaded packs and settings.
+
+See [privacy architecture](DESIGN.md), [validation reports](VALIDATION-v092.md), and [language-model evaluation](PERSIAN.md).
