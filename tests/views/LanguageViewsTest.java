@@ -132,6 +132,21 @@ public class LanguageViewsTest {
         assertNull(find(view,"Replace text"));
         assertEquals(source,field.toString());
         config.prefs.edit().putBoolean(LanguageSettings.ENABLE,true).apply();
+        start(source);
+        writing();tap("Correct text");waitFor("Replace text");
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",new BaseInputConnection(view,true));
+        tap("Replace text");assertEquals(source,field.toString());
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+        LanguageModel other=LanguageModel.QWEN;
+        Files.copy(Paths.get(".deps",other.file),config.files.path(other).toPath());
+        config.files.install(other,s->{});
+        config.checked(other,true);
+        config.prefs.edit().putString(LanguageSettings.SELECT,other.name()).putBoolean(LanguageSettings.WARM,false).apply();
+        start(source);
+        writing();tap("Correct text");waitFor("Replace text");
+        tap("Replace text");assertEquals("She goes to school every day.",field.toString());
+        tap("Undo writing");assertEquals(source,field.toString());
+        config.files.remove(other);
         int count=reads;
         for(int type:new int[]{0x81,0x91,0xe1,0x12,1}){
             info.inputType=type;

@@ -916,7 +916,10 @@ public final class KeyboardService extends InputMethodService {
         private String proposal,undo,notice;
         private boolean working,insert;
         WritingPanel(LanguageEditor source){target=source;}
-        boolean owns(){return writing==this&&languageAllowed(LanguageSettings.ENABLE)&&language.ready(language.selected());}
+        boolean owns(){
+            return writing==this&&languageAllowed(LanguageSettings.ENABLE)&&language.ready(language.selected())&&
+                target.sameField(getCurrentInputEditorInfo(),getCurrentInputConnection());
+        }
         boolean valid(){return owns()&&matches(target);}
         private void stale(){
             if(writing==this){dismissWriting();message("Editor changed. Open Writing again.");}

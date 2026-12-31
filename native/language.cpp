@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -96,7 +97,8 @@ string generate(Session &s, const char *path, const string &prompt, bool words) 
             t=greedy();
             string next=piece(v,t);
             if (llama_vocab_is_eog(v,t) || (!next.empty() &&
-                    (isspace((unsigned char)next[0]) || ispunct((unsigned char)next[0]) ||
+                    (isspace((unsigned char)next[0]) ||
+                     (ispunct((unsigned char)next[0]) && next[0]!='\'' && next[0]!='-') ||
                      next.find("،")==0 || next.find("؟")==0))) {
                 if (word.find_first_of(" \t\r\n")==string::npos) {
                     result += word+"\n";

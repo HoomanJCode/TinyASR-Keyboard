@@ -1,6 +1,7 @@
 package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.os.Build;
+import android.text.Spanned;
 import android.view.inputmethod.*;
 import java.util.function.BooleanSupplier;
 
@@ -26,22 +27,35 @@ final class LanguageEditor {
             int a,b,offset;
             CharSequence text;
             if(Build.VERSION.SDK_INT>=31){
-                SurroundingText s=c.getSurroundingText(LIMIT,GUARD,0);
-                if(s==null)return null;
+                SurroundingText s=c.getSurroundingText(LIMIT,GUARD,InputConnection.GET_TEXT_WITH_STYLES);
+                if(s==null||s.getOffset()<0)return extracted(e,c);
                 text=s.getText();a=s.getSelectionStart();b=s.getSelectionEnd();offset=s.getOffset();
-            }else{
-                ExtractedTextRequest request=new ExtractedTextRequest();
-                request.hintMaxChars=2*LIMIT+GUARD;
-                ExtractedText s=c.getExtractedText(request,0);
-                if(s==null||s.partialStartOffset>=0||s.startOffset!=0)return null;
-                text=s.text;a=s.selectionStart;b=s.selectionEnd;offset=0;
-            }
-            if(text==null||offset<0||a<0||b<a||b>text.length()||b-a>LIMIT||offset>Integer.MAX_VALUE-b)return null;
-            return new LanguageEditor(e,c,text,a,b,offset);
+            }else return extracted(e,c);
+            return checked(e,c,text,a,b,offset);
         }catch(RuntimeException ignored){return null;}
     }
+    private static LanguageEditor extracted(EditorInfo e,InputConnection c){
+        ExtractedTextRequest request=new ExtractedTextRequest();
+        request.flags=InputConnection.GET_TEXT_WITH_STYLES;
+        request.hintMaxChars=2*LIMIT+GUARD;
+        ExtractedText s=c.getExtractedText(request,0);
+        if(s==null||s.partialStartOffset>=0||s.startOffset!=0)return null;
+        return checked(e,c,s.text,s.selectionStart,s.selectionEnd,0);
+    }
+    private static LanguageEditor checked(EditorInfo e,InputConnection c,CharSequence text,int a,int b,int offset){
+        if(text==null||offset<0||a<0||b<a||b>text.length()||b-a>LIMIT||offset>Integer.MAX_VALUE-b)return null;
+        if(text instanceof Spanned){
+            Spanned spans=(Spanned)text;
+            for(Object span:spans.getSpans(Math.max(0,a-LIMIT),Math.min(text.length(),b+GUARD),Object.class))
+                if((spans.getSpanFlags(span)&Spanned.SPAN_COMPOSING)!=0)return null;
+        }
+        return new LanguageEditor(e,c,text,a,b,offset);
+    }
+    boolean sameField(EditorInfo e,InputConnection c){
+        return e==editor&&c==connection&&e.inputType==type&&e.fieldId==field&&e.imeOptions==options;
+    }
     boolean matches(EditorInfo e,InputConnection c){
-        if(e!=editor||c!=connection||e.inputType!=type||e.fieldId!=field||e.imeOptions!=options)return false;
+        if(!sameField(e,c))return false;
         LanguageEditor now=read(e,c);
         return now!=null&&now.start==start&&now.end==end&&before.equals(now.before)
             &&selected.equals(now.selected)&&after.equals(now.after);
@@ -67,7 +81,7 @@ final class LanguageEditor {
             batch=connection.beginBatchEdit();
             if(!owns.getAsBoolean()||!matches(editor,connection))return false;
             if(from!=start||to!=end){
-                if(!connection.setSelection(from,to))return false;
+                if(!connection.setSelection(from,to)||!owns.getAsBoolean())return false;
                 LanguageEditor check=read(editor,connection);
                 if(check==null||check.start!=from||check.end!=to||!check.after.equals(after)||
                         !check.selected.equals((before+selected).substring(before.length()+selected.length()-(to-from))))return false;

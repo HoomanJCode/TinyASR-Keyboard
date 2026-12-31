@@ -18,21 +18,27 @@ final class NativeLanguage implements AutoCloseable {
     private String path;
 
     synchronized void cancel(){if(ptr!=0)stop(ptr);}
-    @Override public synchronized void close(){
-        if(ptr!=0)destroy(ptr);
-        path=null;
-        ptr=0;
+    @Override public void close(){
+        long old;
+        synchronized(this){
+            old=ptr;
+            path=null;
+            ptr=0;
+        }
+        // Unmapping hundreds of MB must never hold the UI cancellation lock.
+        if(old!=0)destroy(old);
     }
     String infer(String file,String prompt,boolean words,AtomicBoolean cancelled){
         Loader.ensure();
+        if(cancelled.get())return "";
+        if(!file.equals(path)){
+            close();
+            long fresh=create();
+            if(fresh==0)return "";
+            synchronized(this){ptr=fresh;path=file;}
+        }
         synchronized(this){
             if(cancelled.get())return "";
-            if(!file.equals(path)){
-                close();
-                ptr=create();
-                if(ptr==0)return "";
-                path=file;
-            }
             reset(ptr);
         }
         byte[] answer=run(ptr,file,prompt.getBytes(StandardCharsets.UTF_8),words);
