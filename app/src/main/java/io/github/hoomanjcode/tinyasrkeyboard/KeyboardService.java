@@ -82,9 +82,14 @@ public final class KeyboardService extends InputMethodService {
     private int primary(){return dark()?0xffa8d5ff:0xffb4d8fa;}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private final BroadcastReceiver screenOff=new BroadcastReceiver(){
-        @Override public void onReceive(Context context,Intent intent){stopClips();abort();}
+        @Override public void onReceive(Context context,Intent intent){releaseLanguage();stopClips();abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(key==null||key.startsWith("ai.")){
+            releaseLanguage();
+            grid.evictAll();
+            if(live==null&&showing&&surface!=null)render();
+        }
         if(TermuxInput.PREFERENCE.equals(key)){
             if(terminal!=null)abort();
             else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
@@ -105,7 +110,12 @@ public final class KeyboardService extends InputMethodService {
     @Override public void onCreate(){
         super.onCreate();
         clipboardManager=getSystemService(ClipboardManager.class);
-        try{store=new ModelStore(this);store.prefs.registerOnSharedPreferenceChangeListener(changed);}
+        try{
+            store=new ModelStore(this);
+            language=new LanguageSettings(this,store.prefs);
+            runner=new LanguageRunner(this,main,worker,language);
+            store.prefs.registerOnSharedPreferenceChangeListener(changed);
+        }
         catch(Exception e){store=null;}
         IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenOff,filter,Context.RECEIVER_NOT_EXPORTED);
@@ -124,13 +134,14 @@ public final class KeyboardService extends InputMethodService {
                     post(()->{if(surface==this&&isAttachedToWindow())render();});
             }
             @Override protected void onDetachedFromWindow(){
-                if(surface==this){stopClips();clearTake();}
+                if(surface==this){releaseLanguage();stopClips();clearTake();}
                 super.onDetachedFromWindow();
             }
             @Override public void onVisibilityAggregated(boolean visible){
                 super.onVisibilityAggregated(visible);
                 if(visible&&surface==this&&showing)post(KeyboardService.this::watchClips);
                 if(!visible&&surface==this&&showing){
+                    releaseLanguage();
                     boolean hadClip=suggestion!=null;
                     stopClips();
                     boolean changed=hadClip||page!=Page.VOICE||panelOpen()||mode!=0;
@@ -150,7 +161,7 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public void onStartInput(EditorInfo e,boolean restart){
-        stopClips();dismissed=0;
+        releaseLanguage();stopClips();dismissed=0;
         clearTake();
         clearCaches();
         super.onStartInput(e,restart);
@@ -174,7 +185,7 @@ public final class KeyboardService extends InputMethodService {
         render();
         watchClips();
     }
-    private void hidden(){showing=false;stopClips();page=Page.VOICE;closePanels();clearTake();clearCaches();}
+    private void hidden(){showing=false;releaseLanguage();stopClips();page=Page.VOICE;closePanels();clearTake();clearCaches();}
     // InputMethodService defaults can call finishComposingText. Termux flushes that to the PTY.
     private boolean terminalConnection(){
         return terminal!=null||TermuxInput.terminal(getCurrentInputEditorInfo());
@@ -195,8 +206,9 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public void onUnbindInput(){hidden();super.onUnbindInput();}
     @Override public void onConfigurationChanged(Configuration config){hidden();super.onConfigurationChanged(config);}
-    @Override public void onLowMemory(){abort();clearCaches();super.onLowMemory();}
+    @Override public void onLowMemory(){releaseLanguage();abort();clearCaches();super.onLowMemory();}
     @Override public void onTrimMemory(int level){
+        releaseLanguage();
         if(level>=TRIM_MEMORY_RUNNING_LOW){abort();clearCaches();}
         super.onTrimMemory(level);
     }
@@ -209,6 +221,10 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public void onUpdateSelection(int os,int oe,int ns,int ne,int start,int end){
         super.onUpdateSelection(os,oe,ns,ne,start,end);
+        if(live==null){
+            if(start>=0||end>=0)clearWords();
+            else edited();
+        }
         if(terminal!=null&&(ns!=os||ne!=oe||start>=0||end>=0))abort();
         else if(draft!=null&&!draft.selection(ns,ne,start,end))abort();
     }
@@ -351,10 +367,11 @@ public final class KeyboardService extends InputMethodService {
     private void text(String s){
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();
-        if(c!=null)c.commitText(s,1);
+        if(c!=null){c.commitText(s,1);edited();}
         if(page==Page.TYPING&&shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
+        clearWords();
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();if(c==null)return;
         if(protectedField()){sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);return;}
@@ -391,6 +408,7 @@ public final class KeyboardService extends InputMethodService {
                 ||!visible()||needsPermission()||
                 (raw==null?protectedField():!termuxEnabled()||!raw.matches(target)))return;
         stopClips();
+        releaseLanguage();
         owner=c;editorAtStart=target;
         originalAction=target.imeOptions;originalType=target.inputType;originalField=target.fieldId;
         terminal=raw;
@@ -639,6 +657,7 @@ public final class KeyboardService extends InputMethodService {
         return tools||chooseLayout||editing||resizing||theming||clipboard||!altLetters.isEmpty();
     }
     private void closePanels(){
+        clearWords();
         tools=chooseLayout=editing=resizing=theming=clipboard=false;
         altLetters="";
         mode=0;
@@ -694,6 +713,7 @@ public final class KeyboardService extends InputMethodService {
         return v;
     }
     private void toolbar(int width){
+        clearWords();wordStrip=null;
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
         boolean back=panelOpen()||mode==3;
@@ -725,6 +745,11 @@ public final class KeyboardService extends InputMethodService {
             else plate(pin,board(),16,3,6);
             if(s==Shortcut.PASTE&&clipboardBlocked())disable(pin);
             bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        if(language!=null&&language.enabled(LanguageSettings.PREDICT)&&!back&&pinCount>0){
+            wordStrip=new LinearLayout(this);
+            wordStrip.setVisibility(View.GONE);
+            bar.addView(wordStrip,new LinearLayout.LayoutParams(0,dp(48),1));
         }
         if(speech!=null){
             TextView chip=new TextView(this);
@@ -859,6 +884,66 @@ public final class KeyboardService extends InputMethodService {
         cell.setAlpha(enabled?1:.42f);
         add(row,cell,1,height,2);
     }
+    private LanguageSettings language;
+    private LanguageRunner runner;
+    private LinearLayout wordStrip;
+    private final Runnable predictAfterPause=this::predict;
+    private boolean predicting;
+    private boolean languageAllowed(String feature){
+        return language!=null&&language.enabled(feature)&&live==null&&page!=Page.NUMBERS&&
+            !protectedField()&&!terminalConnection()&&(inputType()&15)==1&&visible()&&
+            getCurrentInputConnection()!=null;
+    }
+    private void clearWords(){
+        main.removeCallbacks(predictAfterPause);
+        if(predicting){runner.cancel(false);predicting=false;}
+        if(wordStrip!=null){
+            wordStrip.removeAllViews();
+            wordStrip.setVisibility(View.GONE);
+            LinearLayout bar=(LinearLayout)wordStrip.getParent();
+            if(bar!=null)for(int i=1;i<=pinCount&&i<bar.getChildCount();i++)
+                bar.getChildAt(i).setVisibility(View.VISIBLE);
+        }
+    }
+    private void releaseLanguage(){
+        clearWords();
+        if(runner!=null)runner.cancel(true);
+    }
+    private boolean canPredict(){
+        return page==Page.TYPING&&mode==0&&!panelOpen()&&suggestion==null&&
+            languageAllowed(LanguageSettings.PREDICT)&&wordStrip!=null&&wordStrip.isAttachedToWindow()
+            &&language.ready(language.selected());
+    }
+    private void edited(){
+        clearWords();
+        if(canPredict())main.postDelayed(predictAfterPause,180);
+    }
+    private boolean matches(LanguageEditor target){
+        return target.matches(getCurrentInputEditorInfo(),getCurrentInputConnection());
+    }
+    private void predict(){
+        if(!canPredict())return;
+        LanguageEditor target=LanguageEditor.read(getCurrentInputEditorInfo(),getCurrentInputConnection());
+        if(target==null||target.prediction().isEmpty())return;
+        releaseWeights();
+        predicting=true;
+        runner.submit(target.prediction(),true,output->{
+            predicting=false;
+            if(!canPredict()||!matches(target))return;
+            java.util.List<String> words=Writing.chips(output);
+            if(words.isEmpty())return;
+            LinearLayout bar=(LinearLayout)wordStrip.getParent();
+            for(int i=1;i<=pinCount;i++)bar.getChildAt(i).setVisibility(View.GONE);
+            wordStrip.setVisibility(View.VISIBLE);
+            for(String word:words){
+                tool(wordStrip,word,"Insert word "+word,48,normal(),true,()->{
+                    if(canPredict()&&matches(target))text(word);
+                    clearWords();
+                });
+            }
+        },error->predicting=false);
+    }
+
     private boolean canSuggest(){
         return clipboardManager!=null&&live==null&&visible()&&!clipboardBlocked()&&
                 !terminalConnection()&&getCurrentInputConnection()!=null;
@@ -1021,7 +1106,7 @@ public final class KeyboardService extends InputMethodService {
         if(NumberPad.requested(inputType())&&KeyboardLogic.password(inputType()))return;
         if(live!=null&&!owns(generation)){abort();return;}
         // Toolbar pins can include the reciprocal shortcut. Refresh its icon and label if so.
-        boolean keepToolbar=page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
+        boolean keepToolbar=wordStrip==null&&page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
         page=destination;
         closePanels();
         render(keepToolbar);
