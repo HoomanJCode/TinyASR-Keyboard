@@ -9,7 +9,7 @@ if [[ -f "$previous" && ! -s "$base/test-signing.jks" ]]; then
     exit 1
 fi
 python3 scripts/engine_source.py
-work=build/v091
+work=build/v092
 mkdir -p build/native $work/classes $work/dex $work/package/lib/arm64-v8a
 # Include the desktop-emulator ABI so runtime tests can use the same release APK as ARM64 phones.
 for pair in 'aarch64-linux-android arm64-v8a' 'x86_64-linux-android x86_64'; do
@@ -32,7 +32,7 @@ cp $work/dex/classes.dex $work/package/classes.dex
 "$bt/zipalign" -f 4 $work/unsigned.apk $work/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
-apk=build/TinyASR-Keyboard-v0.9.1.apk
+apk=build/TinyASR-Keyboard-v0.9.2.apk
 "$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$apk" $work/aligned.apk
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/aapt" dump badging "$apk" | head -40
