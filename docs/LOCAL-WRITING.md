@@ -2,6 +2,8 @@
 
 See the [initial wireframe](design/local-writing.md) and [user guide](../README.md#optional-on-device-ai--experimental-work-branch). The input view still starts with voice. The final Writing tile offers two output languages. The proposed Persian target failed smoke testing.
 
+See the [follow-up Persian checks](PERSIAN.md) for the optional word-pair aid, updated correction safeguards and separate held-out results. The original run below used only model predictions.
+
 ## Weights and execution
 
 The APK contains an MIT-licensed [llama.cpp b7300](https://github.com/ggml-org/llama.cpp/tree/b7300) CPU bridge. [Build instructions upstream](https://github.com/ggml-org/llama.cpp/blob/b7300/docs/android.md). Each GGUF contains the corresponding tokenizer. The app uses that vocabulary for actual tokenization and detokenization. Writing uses Qwen chat markers with an empty thinking block or Gemma user/model turns. Untrusted input is kept out of special-token syntax. Word inference uses a plain prefix without a chat template.

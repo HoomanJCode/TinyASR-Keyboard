@@ -1,0 +1,124 @@
+.deps/Qwen3-0.6B-Q4_K_M.gguf: OK
+.deps/gemma-3-270m-it-Q8_0.gguf: OK
+Qwen vocab=151936 bos=0 autoEOS=0 eos=151645
+151644 872 198 10176 14391 89364 141125 45593 16157 45593 125231 27846 35244 126277 10176 13 151645 198 151644 77091 198 151667 271 151668 271
+<|im_start|>user
+می‌روم که کتاب بخوانم.<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+
+Gemma vocab=262144 bos=1 autoEOS=0 eos=1
+2 105 2364 107 13716 237218 236871 5169 8457 15490 222326 236873 236761 106 107 105 4368 107
+<bos><start_of_turn>user
+می‌روم که کتاب بخوانم.<end_of_turn>
+<start_of_turn>model
+
+GEMMA
+Index load us 54443
+casual	سلام خوبی	model=[دوستان, دوست, ممنون]	pairs=[و, الله]	combined=[و, الله, دوستان]	ms=707
+casual	امروز هوا خیلی خوبه	model=[خوب, حلوایتی, خوبی]	pairs=[از, خوب]	combined=[از, خوب, حلوایتی]	ms=323
+casual	تو راه خونه هستم	model=[و, بعد, با]	pairs=[]	combined=[و, بعد, با]	ms=202
+casual	مراقب خودت باش	model=[را, در, هو]	pairs=[را, و]	combined=[را, و, در]	ms=201
+casual	دستت درد نکنه	model=[می‌زد]	pairs=[و, در]	combined=[و, در, می‌زد]	ms=59
+casual	بهت زنگ می‌زنم	model=[زدن, و, زد]	pairs=[خطر, زد]	combined=[خطر, زد, زدن]	ms=104
+casual	فردا ساعت چند میای	model=[ساعت, دقیقه, تومانی]	pairs=[روز, سال]	combined=[روز, سال, ساعت]	ms=100
+casual	یه سوال دارم	model=[دارم, درباره‌ی, پرسیدن]	pairs=[داشتم]	combined=[داشتم, دارم, درباره‌ی]	ms=254
+casual	خسته نباشی	model=[و, بود, به]	pairs=[نباشید, کننده]	combined=[نباشید, کننده, و]	ms=67
+casual	مرسی که خبر دادی	model=[از, خوب, عاجر]	pairs=[داد, دادند]	combined=[داد, دادند, از]	ms=104
+formal	با عرض سلام	model=[هذه, هذا, تقدير]	pairs=[سلام, پوزش]	combined=[سلام, پوزش, هذه]	ms=76
+formal	به دلیل بارش باران	model=[в, شدیدского, и]	pairs=[برف, باران]	combined=[برف, باران, в]	ms=85
+formal	خواهشمند است در اسرع وقت	model=[وقت, زمان, سوار]	pairs=[وقت]	combined=[وقت, زمان, سوار]	ms=95
+formal	به منظور بررسی	model=[از, منложи, اینکه]	pairs=[بررسی, ایجاد]	combined=[بررسی, ایجاد, از]	ms=90
+formal	این موضوع از اهمیت ویژه‌ای برخوردار است	model=[است, بوده, و]	pairs=[است, هستند]	combined=[است, هستند, بوده]	ms=225
+formal	در صورت امکان	model=[به, بروز, داشتن]	pairs=[عدم, نیاز]	combined=[عدم, نیاز, به]	ms=289
+formal	نتیجه بررسی به شرح زیر	model=[زیر, این, حال]	pairs=[زیر, ذیل]	combined=[زیر, ذیل, این]	ms=80
+formal	از همکاری شما سپاسگزاریم	model=[با, برای, در]	pairs=[را, در]	combined=[را, در, با]	ms=87
+formal	به نام خدا	model=[آراست, مدیر]	pairs=[خود, خدا]	combined=[خود, خدا, آراست]	ms=583
+formal	وزارت آموزش و پرورش	model=[پرورش, کارآموز, تربیت]	pairs=[پرورش, پژوهش]	combined=[پرورش, پژوهش, کارآموز]	ms=261
+english	I will be right back	model=[back, here, by]	pairs=[]	combined=[back, here, by]	ms=78
+english	what do you think	model=[mean, think, want]	pairs=[]	combined=[mean, think, want]	ms=70
+english	good morning everyone	model=[everyone, to, and]	pairs=[]	combined=[everyone, to, and]	ms=65
+english	it was nice to meet you	model=[you, with, so]	pairs=[]	combined=[you, with, so]	ms=81
+english	please let us know	model=[know, help, assist]	pairs=[]	combined=[know, help, assist]	ms=116
+english	I am writing to confirm	model=[you, request, ask]	pairs=[]	combined=[you, request, ask]	ms=188
+english	thank you for your attention	model=[kind, help, support]	pairs=[]	combined=[kind, help, support]	ms=71
+english	at the end of the day	model=[day, year, last]	pairs=[]	combined=[day, year, last]	ms=77
+mixed	بیا یه coffee بخوریم	model=[shop, break, with]	pairs=[]	combined=[shop, break, with]	ms=66
+mixed	الان online هستی	model=[هي]	pairs=[]	combined=[هي]	ms=76
+mixed	فایل جدید رو download کن	model=[کنید, کرده‌اید, من]	pairs=[]	combined=[کنید, کرده‌اید, من]	ms=94
+mixed	برام یه email بفرست	model=[de, منبع‌دهی, جدید]	pairs=[]	combined=[de, منبع‌دهی, جدید]	ms=116
+mixed	لطفاً check it out	model=[out, first, in]	pairs=[]	combined=[out, first, in]	ms=66
+mixed	مرسی thank you	model=[you, u]	pairs=[]	combined=[you, u]	ms=60
+mixed	بعداً call me	model=[me, to, on]	pairs=[]	combined=[me, to, on]	ms=62
+mixed	سلام have a nice day	model=[day, evening, night]	pairs=[]	combined=[day, evening, night]	ms=65
+correct	من امروز خیلی خوشحالمم.	من امروز خیلی خوشحالم.	generated=من امروز خیلی خوشحالم.	preview=من امروز خیلی خوشحالم.	ms=152
+correct	دانش‌آموزان به مدرسه رفت.	دانش‌آموزان به مدرسه رفتند.	generated=دانش‌آموزان	preview=	ms=153
+correct	این کتاب را دوست دارم.	این کتاب را دوست دارم.	generated=این کتاب را دوست دارم	preview=این کتاب را دوست دارم	ms=295
+translate	The door is closed.	در بسته است.	generated=The door is closed.	preview=disabled	ms=180
+translate	Please call me tomorrow.	لطفاً فردا با من تماس بگیر.	generated=Dear [Your Name], I call you tomorrow.	preview=disabled	ms=294
+translate	The doctor arrives at six.	پزشک ساعت شش می‌رسد.	generated=The doctor arrives at six.	preview=disabled	ms=199
+translate	Do not send the message.	پیام را نفرست.	generated=	preview=disabled	ms=66
+casual [total, model, dictionary, combined] [10, 1, 0, 1]
+formal [total, model, dictionary, combined] [10, 4, 8, 8]
+english [total, model, dictionary, combined] [8, 6, 0, 6]
+mixed [total, model, dictionary, combined] [8, 4, 0, 4]
+Cold ms 707
+Warm ms [59, 60, 62, 65, 65, 66, 66, 67, 70, 71, 76, 76, 77, 78, 80, 81, 85, 87, 90, 94, 95, 100, 104, 104, 116, 116, 188, 201, 202, 225, 254, 261, 289, 323, 583]
+Lookup us [55, 58, 75, 84, 85, 87, 88, 101, 105, 116, 116, 118, 119, 138, 142, 144, 151, 446, 528, 2647]
+VmHWM:	  391376 kB
+QWEN
+Index load us 29264
+casual	سلام خوبی	model=[]	pairs=[و, الله]	combined=[و, الله]	ms=1251
+casual	امروز هوا خیلی خوبه	model=[دوست, اچیا, سبب]	pairs=[از, خوب]	combined=[از, خوب, دوست]	ms=596
+casual	تو راه خونه هستم	model=[را, بسیله, که]	pairs=[]	combined=[را, بسیله, که]	ms=515
+casual	مراقب خودت باش	model=[از, مسؤولي, بارا]	pairs=[را, و]	combined=[را, و, از]	ms=1438
+casual	دستت درد نکنه	model=[دستت, میخوام, از]	pairs=[و, در]	combined=[و, در, دستت]	ms=1329
+casual	بهت زنگ می‌زنم	model=[دانه, میا, سبز]	pairs=[خطر, زد]	combined=[خطر, زد, دانه]	ms=759
+casual	فردا ساعت چند میای	model=[روز, ماهه, که]	pairs=[روز, سال]	combined=[روز, سال, ماهه]	ms=926
+casual	یه سوال دارم	model=[دارم, که, درباره]	pairs=[داشتم]	combined=[داشتم, دارم, که]	ms=341
+casual	خسته نباشی	model=[دنیا, سال, که]	pairs=[نباشید, کننده]	combined=[نباشید, کننده, دنیا]	ms=336
+casual	مرسی که خبر دادی	model=[انتخابی, داده, روحی]	pairs=[داد, دادند]	combined=[داد, دادند, انتخابی]	ms=640
+formal	با عرض سلام	model=[نموذجية, تفصيلية, فيديو]	pairs=[سلام, پوزش]	combined=[سلام, پوزش, نموذجیة]	ms=837
+formal	به دلیل بارش باران	model=[دانه, از, نامه]	pairs=[برف, باران]	combined=[برف, باران, دانه]	ms=514
+formal	خواهشمند است در اسرع وقت	model=[وقت, میشه, زمان]	pairs=[وقت]	combined=[وقت, میشه, زمان]	ms=812
+formal	به منظور بررسی	model=[المُعهد, معايير, منا]	pairs=[بررسی, ایجاد]	combined=[بررسی, ایجاد, المُعهد]	ms=759
+formal	این موضوع از اهمیت ویژه‌ای برخوردار است	model=[است, بوده, از]	pairs=[است, هستند]	combined=[است, هستند, بوده]	ms=798
+formal	در صورت امکان	model=[از, نامه, متن]	pairs=[عدم, نیاز]	combined=[عدم, نیاز, از]	ms=198
+formal	نتیجه بررسی به شرح زیر	model=[نامناسبی, از, مختبری]	pairs=[زیر, ذیل]	combined=[زیر, ذیل, نامناسبی]	ms=325
+formal	از همکاری شما سپاسگزاریم	model=[در, با, برای]	pairs=[را, در]	combined=[را, در, با]	ms=450
+formal	به نام خدا	model=[ها, خاص, دادن]	pairs=[خود, خدا]	combined=[خود, خدا, ها]	ms=433
+formal	وزارت آموزش و پرورش	model=[تحقیق, اقتصاد, بهبکی]	pairs=[پرورش, پژوهش]	combined=[پرورش, پژوهش, تحقیق]	ms=1424
+english	I will be right back	model=[in, here, there]	pairs=[]	combined=[in, here, there]	ms=508
+english	what do you think	model=[do, think, call]	pairs=[]	combined=[do, think, call]	ms=242
+english	good morning everyone	model=[everyone, to, all]	pairs=[]	combined=[everyone, to, all]	ms=204
+english	it was nice to meet you	model=[you, someone, with]	pairs=[]	combined=[you, someone, with]	ms=352
+english	please let us know	model=[know, see, understand]	pairs=[]	combined=[know, see, understand]	ms=151
+english	I am writing to confirm	model=[inform, the, express]	pairs=[]	combined=[inform, the, express]	ms=116
+english	thank you for your attention	model=[time, help, consideration]	pairs=[]	combined=[time, help, consideration]	ms=171
+english	at the end of the day	model=[year, day, first]	pairs=[]	combined=[year, day, first]	ms=503
+mixed	بیا یه coffee بخوریم	model=[shop, machine, in]	pairs=[]	combined=[shop, machine, in]	ms=165
+mixed	الان online هستی	model=[للعمل, for, and]	pairs=[]	combined=[للعمل, for, and]	ms=204
+mixed	فایل جدید رو download کن	model=[کنیم, نمیشه, رو]	pairs=[]	combined=[کنیم, نمیشه, رو]	ms=362
+mixed	برام یه email بفرست	model=[به, از, من]	pairs=[]	combined=[به, از, من]	ms=154
+mixed	لطفاً check it out	model=[and, for, with]	pairs=[]	combined=[and, for, with]	ms=184
+mixed	مرسی thank you	model=[you, for, the]	pairs=[]	combined=[you, for, the]	ms=134
+mixed	بعداً call me	model=[for, to, me]	pairs=[]	combined=[for, to, me]	ms=134
+mixed	سلام have a nice day	model=[day, problem, idea]	pairs=[]	combined=[day, problem, idea]	ms=147
+correct	من امروز خیلی خوشحالمم.	من امروز خیلی خوشحالم.	generated=من امروز خیلی خوشحالمم.	preview=	ms=893
+correct	دانش‌آموزان به مدرسه رفت.	دانش‌آموزان به مدرسه رفتند.	generated=دانشآموزان به مدرسه رفت.	preview=دانشآموزان به مدرسه رفت.	ms=438
+correct	این کتاب را دوست دارم.	این کتاب را دوست دارم.	generated=این کتاب را دوست دارم.	preview=	ms=667
+translate	The door is closed.	در بسته است.	generated=بستگانچان.	preview=disabled	ms=379
+translate	Please call me tomorrow.	لطفاً فردا با من تماس بگیر.	generated=	preview=disabled	ms=3806
+translate	The doctor arrives at six.	پزشک ساعت شش می‌رسد.	generated=بزرگنم چهارم.	preview=disabled	ms=618
+translate	Do not send the message.	پیام را نفرست.	generated=بیانگا بگم بگم.	preview=disabled	ms=605
+casual [total, model, dictionary, combined] [10, 1, 0, 1]
+formal [total, model, dictionary, combined] [10, 2, 8, 8]
+english [total, model, dictionary, combined] [8, 5, 0, 5]
+mixed [total, model, dictionary, combined] [8, 3, 0, 3]
+Cold ms 1251
+Warm ms [116, 134, 134, 147, 151, 154, 165, 171, 184, 198, 204, 204, 242, 325, 336, 341, 352, 362, 433, 450, 503, 508, 514, 515, 596, 640, 759, 759, 798, 812, 837, 926, 1329, 1424, 1438]
+Lookup us [42, 59, 64, 87, 87, 88, 89, 94, 102, 106, 115, 116, 116, 131, 180, 225, 276, 386, 670, 2454]
+VmHWM:	  754644 kB
