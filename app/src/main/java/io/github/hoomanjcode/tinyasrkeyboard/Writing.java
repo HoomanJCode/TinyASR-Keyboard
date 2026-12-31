@@ -13,6 +13,11 @@ final class Writing {
         final String label,instruction;
         Action(String label,String instruction){this.label=label;this.instruction=instruction;}
     }
+    static NativeLanguage.Mode budget(Action action){
+        if(action==Action.CONTINUE)return NativeLanguage.Mode.CONTINUE;
+        if(action==Action.ENGLISH||action==Action.SPANISH)return NativeLanguage.Mode.TRANSLATE;
+        return NativeLanguage.Mode.WRITING;
+    }
     static String prompt(LanguageModel model,Action action,String input){
         String source=input.replace('<','＜').replace('>','＞');
         String content=action.instruction+"\n"+source;
@@ -69,6 +74,15 @@ final class Writing {
             }
         }
         return row[answer.length()]<=Math.max(1,source.length()/5);
+    }
+    static List<String> completions(String prefix,String output){
+        Character.UnicodeScript script=Character.UnicodeScript.of(prefix.codePointAt(0));
+        StringBuilder complete=new StringBuilder();
+        for(String suffix:output.split("\\n")){
+            if(!suffix.isEmpty()&&suffix.codePoints().allMatch(cp->!Character.isLetter(cp)||
+                    Character.UnicodeScript.of(cp)==script))complete.append(prefix).append(suffix).append('\n');
+        }
+        return chips(complete.toString());
     }
     static List<String> chips(String output){
         Set<String> seen=new HashSet<>();
