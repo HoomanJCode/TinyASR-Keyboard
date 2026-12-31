@@ -18,6 +18,19 @@ public class LanguageBench {
         String file=".deps/"+model.file;
         AtomicBoolean stop=new AtomicBoolean();
         try(NativeLanguage lm=new NativeLanguage()){
+            if(args.length>1&&"--limits".equals(args[1])){
+                for(String context:new String[]{"hel","how are y","she is arriv","سلا","فردا به مدرس","لطفا send the fi"}){
+                    String word=context.substring(context.lastIndexOf(' ')+1);
+                    String output=lm.infer(file,context,NativeLanguage.Mode.PREFIX,stop);
+                    System.out.println(context+" | "+Writing.completions(word,output));
+                }
+                for(String context:new String[]{"جلسه ‌حضور‌ پژوهش‌ علمی‌ فردا‌ احتمالاً‌ برگزار‌ خواهد‌ شد‌ ".repeat(3)+"خبر",
+                      "𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷𐐷 how are"}){
+                    String output=lm.infer(file,context,NativeLanguage.Mode.NEXT_WORD,stop);
+                    System.out.println("Long context | "+Writing.chips(output));
+                }
+                return;
+            }
             ArrayList<Long> times=new ArrayList<>();
             for(String[] group:fixtures){
                 int hits=0;
@@ -42,7 +55,7 @@ public class LanguageBench {
                 "I am writing to let you know that we have completed the work.","hey can you send the file today?"};
             for(int i=0;i<actions.length;i++){
                 long now=System.nanoTime();
-                String output=Writing.proposal(actions[i],samples[i],lm.infer(file,Writing.prompt(model,actions[i],samples[i]),false,stop));
+                String output=Writing.proposal(actions[i],samples[i],lm.infer(file,Writing.prompt(model,actions[i],samples[i]),Writing.budget(actions[i]),stop));
                 System.out.println(actions[i]+" | "+samples[i]+" | "+output+" | "+(System.nanoTime()-now)/1000000);
             }
         }

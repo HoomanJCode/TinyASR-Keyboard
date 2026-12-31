@@ -2,7 +2,7 @@
 
 ## Set up speech
 
-On first launch, follow **Keyboard setup**. Enable TinyASR in Android’s input method settings, choose it as the active keyboard, and grant microphone permission when requested. Open **Speech languages**, select one or more languages, save, then review the file sizes and confirm **Download missing files**. Each transfer is checked against its pinned size and digest. You can cancel, verify or repair an installed file, and remove files later under **Languages → Manage model files**. Removing a shared component can make several speech languages unavailable until it is downloaded again.
+On first launch, follow **Keyboard setup**. Enable TinyASR in Android’s input method settings, choose it as the active keyboard, and grant microphone permission when requested. Open **Speech languages**, select one or more languages, save, then review the file sizes and confirm **Download missing files**. Each transfer is checked against its pinned size and digest. Speech files are also checked before use. Under **Languages → Manage model files**, open an installed file to Repair or Remove it. Repair asks before re-downloading. Removing a shared component can make several speech languages unavailable until it is downloaded again.
 
 The catalog contains 38 speech packs and 94 language, script or dialect codes. The available set and model size vary by selection. Selecting a language does not download it. A missing selected pack is reported when you tap the microphone.
 
@@ -24,9 +24,19 @@ Downloaded speech models are app-private. They are not included in the APK. The 
 
 ## Optional writing tools
 
-**Settings → On-device AI** has three switches that start off: writing, next-word suggestions and keeping weights in memory. Choose one model and confirm the terms, then tap Download. There is no automatic download from selecting a model or turning on a feature. The screen gives exact bytes and transfer progress, and supports cancellation, verification, repair and removal. Only one selected AI model is kept.
+**Settings → On-device AI** lists the two optional writing models. Select one, tap Download, and confirm its terms to start the transfer. The screen shows exact bytes, transfer progress and the result of the automatic integrity check. **Repair** asks before re-downloading. **Remove** deletes the local file. Only one selected AI model is kept.
 
-Next-word suggestions appear after a space on the typing layout. Tap a suggestion to insert it. The keyboard shows up to three words. It may show fewer or none. In the Persian layout, the separate Persian dictionary aid can provide labeled word-pair suggestions. Its data is bundled and does not learn from typing.
+### Typing assistance
+
+Open **Settings → On-device AI** to choose which typing aids you want. Each starts off.
+
+- **Word suggestions** shows up to three candidates on the typing page. Local completions and common letter swaps appear while you type. A verified local model can fill an empty slot with a completion or suggest next words after Space. Tap a candidate to complete the current word or insert the next one. Some contexts have fewer candidates or none.
+- **Word autocorrection** fixes clear letter swaps when you press Space. **Adjacent key correction** can correct an edge tap when the actual neighboring key and current prefix support one common word. Most taps stay literal. Backspace immediately after a correction restores what you typed or the key you tapped.
+- **Persian dictionary aid** adds bundled word pairs labeled **واژه‌نامه** after Space on the Persian layout. It works with Word suggestions even while the model is missing, closing, or too large for available memory.
+
+The local word lists cover the eleven built-in letter layouts. Coverage is limited for rare terms, names, and mixed-language input. Model suggestions and writing quality vary by language. The keyboard does not learn from your typing and excludes private fields and Termux from typing assistance. See the [evaluation and model limits](TYPING-CANDIDATES.md).
+
+### Writing tools
 
 Tools → Writing offers continuation, spelling and grammar correction, concise and formal rewrites, and translation into English or Spanish. Select text or use an eligible short line before the cursor. Review the proposal. Use Replace or Insert to apply, or Cancel to leave the field unchanged. Undo is available while the editor snapshot still matches. These models may change meaning, names or numbers. Translation into Persian is disabled after poor evaluation results. Persian correction and casual next-word suggestions remain limited.
 

@@ -22,6 +22,7 @@ flags=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_S
 if [[ "$abi" == host ]]; then
     cxx=(g++ -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -pthread)
     flags+=(-DGGML_NATIVE=ON)
+    if [[ "${TINYASR_LANGUAGE_PROFILE:-0}" == 1 ]]; then cxx+=(-DTINYASR_LANGUAGE_PROFILE); fi
 else
     ndk=${ANDROID_NDK:-$PWD/.deps/android-tools/sdk/ndk/29.0.14206865}
     flags+=(-DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$abi"

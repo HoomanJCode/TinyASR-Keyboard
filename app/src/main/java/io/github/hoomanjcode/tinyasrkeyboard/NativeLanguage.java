@@ -13,7 +13,8 @@ final class NativeLanguage implements AutoCloseable {
     private static native void stop(long ptr);
     private static native void reset(long ptr);
     private static native void destroy(long ptr);
-    private static native byte[] run(long ptr,String model,byte[] prompt,boolean words);
+    enum Mode { WRITING, NEXT_WORD, PREFIX, CONTINUE, TRANSLATE }
+    private static native byte[] runMode(long ptr,String model,byte[] prompt,int mode);
     private long ptr;
     private String path;
 
@@ -29,6 +30,9 @@ final class NativeLanguage implements AutoCloseable {
         if(old!=0)destroy(old);
     }
     String infer(String file,String prompt,boolean words,AtomicBoolean cancelled){
+        return infer(file,prompt,words?Mode.NEXT_WORD:Mode.WRITING,cancelled);
+    }
+    String infer(String file,String prompt,Mode mode,AtomicBoolean cancelled){
         Loader.ensure();
         if(cancelled.get())return "";
         if(!file.equals(path)){
@@ -41,7 +45,7 @@ final class NativeLanguage implements AutoCloseable {
             if(cancelled.get())return "";
             reset(ptr);
         }
-        byte[] answer=run(ptr,file,prompt.getBytes(StandardCharsets.UTF_8),words);
+        byte[] answer=runMode(ptr,file,prompt.getBytes(StandardCharsets.UTF_8),mode.ordinal());
         return answer==null||cancelled.get()?"":new String(answer,StandardCharsets.UTF_8);
     }
 }

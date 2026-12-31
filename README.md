@@ -4,11 +4,11 @@ TinyASR is an offline, voice-first Android keyboard for Android 10 and later. Th
 
 Speech packs are downloaded only after you select languages and confirm the download. The current catalog has 38 packs covering 94 language, script and dialect codes. **Auto** detects among the selected languages and needs the shared language detector. Accuracy varies by language, accent, noise and device. Short code switches and very quiet speech can be missed. Check the text before using it.
 
-The app also offers optional, on-device writing tools and next-word suggestions. These require a separately selected and downloaded model. Persian word suggestions can use a small bundled dictionary aid. These features start off, can use substantial memory and may produce incorrect text. English-to-Persian output is disabled after poor test results. See [local AI results](docs/LOCAL-WRITING.md) and [Persian evaluation](docs/PERSIAN.md). No feature guarantees support or quality for untested languages.
+Optional word suggestions use bundled dictionaries on the typing page. A separately downloaded local model can add contextual candidates and enable writing tools. The model can use substantial memory and may produce incorrect text. English-to-Persian output is disabled after poor test results. See [local AI results](docs/LOCAL-WRITING.md) and [Persian evaluation](docs/PERSIAN.md). No feature guarantees support or quality for untested languages.
 
 ## Install and set up
 
-The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.0 (version code 12). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
+The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.1 (version code 13). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
 
 1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable it in Android and select it as the active keyboard.
 2. Grant microphone permission when asked.
@@ -19,14 +19,14 @@ With multiple speech languages selected, Auto votes on short audio windows and c
 
 ## Optional on-device writing
 
-Under **Settings → On-device AI**, select one model and confirm its terms before downloading. Selection alone does not download. The UI shows exact artifact bytes, progress, cancellation, verification, repair and removal. Only one AI model is retained.
+Under **Settings → On-device AI**, select one model and confirm its terms before downloading. Selection alone does not download. The UI shows exact artifact bytes, download progress, and integrity status. Files are checked automatically. Use Repair to re-download a file or Remove to free storage. Only one AI model is retained.
 
 | Model | Quantized artifact | Download size | Terms |
 | --- | --- | ---: | --- |
 | Qwen3 0.6B | Q4_K_M GGUF | 396,705,472 bytes | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Gemma 3 270M IT | Q8_0 GGUF | 291,545,600 bytes | [Gemma terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited_use_policy/) |
 
-Writing tools and next-word suggestions are separate off-by-default switches. **Keep model in memory** is also off by default. A small Persian dictionary aid can be enabled for Persian-layout suggestions. It is bundled, needs no extra download, and labels its word-pair suggestions as **واژه‌نامه**. It improves some formal Persian prompts, with little effect on casual text.
+**Word suggestions**, **Word autocorrection**, and **Adjacent key correction** are separate switches and start off. The strip shows up to three words while typing or after Space. Tap a word to apply it. Backspace immediately after an automatic correction restores what you typed. The optional Persian dictionary aid supplies labeled word pairs after Space. See the [typing guide](docs/USER-GUIDE.md#typing-assistance) and [token budgets and evaluation](docs/TYPING-CANDIDATES.md).
 
 Model output can be wrong, incomplete or empty. The models performed poorly on casual Persian next-word prompts and Persian correction. English-to-Persian translation is unavailable. Suggested edits require review and a tap to apply. Password, PIN, numeric, private-learning and Termux fields are excluded. Text stays on device for inference. Voice recording takes priority and cancels language-model work. See the documented [benchmarks, memory use and limitations](docs/LOCAL-WRITING.md).
 
@@ -64,4 +64,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. It covers build
 
 ## License and language data
 
-TinyASR source is Apache-2.0. See the bundled license files and third-party notices. Speech and writing weights remain subject to their respective model terms. The Persian word-pair table is derived from Leipzig counts distributed by WM Keyboard under CC BY 4.0; see [its attribution notice](app/src/main/assets/Persian-NOTICE.txt).
+TinyASR source is Apache-2.0. See the bundled license files and third-party notices. Speech and writing weights remain subject to their respective model terms. The [typing dictionaries](app/src/main/assets/Typing-NOTICE.txt) are derived from wordfreq under CC BY-SA 4.0. The Persian word-pair table is derived from Leipzig counts distributed by WM Keyboard under CC BY 4.0; see [its attribution notice](app/src/main/assets/Persian-NOTICE.txt).

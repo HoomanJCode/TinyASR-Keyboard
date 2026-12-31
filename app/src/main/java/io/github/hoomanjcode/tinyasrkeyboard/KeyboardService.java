@@ -11,7 +11,8 @@ import android.os.*;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
-import java.util.Locale;
+import java.util.*;
+import android.text.InputType;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -85,6 +86,7 @@ public final class KeyboardService extends InputMethodService {
         @Override public void onReceive(Context context,Intent intent){if(writing!=null)dismissWriting();releaseLanguage();stopClips();abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(key!=null&&(key.startsWith("ai.checked.")||key.startsWith("ai.damaged.")))return;
         if(key==null||key.startsWith("ai.")){
             releaseLanguage();
             grid.evictAll();
@@ -206,17 +208,18 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public void onUnbindInput(){hidden();super.onUnbindInput();}
     @Override public void onConfigurationChanged(Configuration config){hidden();super.onConfigurationChanged(config);}
-    @Override public void onLowMemory(){if(writing!=null)dismissWriting();releaseLanguage();abort();clearCaches();super.onLowMemory();}
+    @Override public void onLowMemory(){if(writing!=null)dismissWriting();releaseLanguage();dropTypingData();abort();clearCaches();super.onLowMemory();}
     @Override public void onTrimMemory(int level){
         if(writing!=null)dismissWriting();
         releaseLanguage();
-        if(level>=TRIM_MEMORY_RUNNING_LOW){abort();clearCaches();}
+        if(level>=TRIM_MEMORY_RUNNING_LOW){dropTypingData();abort();clearCaches();}
         super.onTrimMemory(level);
     }
     @Override public void onDestroy(){
         hidden();
         unregisterReceiver(screenOff);
         if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
+        lexiconWorker.shutdownNow();
         worker.shutdown(); // drain cancellation and the final native release on the owning thread
         super.onDestroy();
     }
@@ -225,7 +228,7 @@ public final class KeyboardService extends InputMethodService {
         if(live==null){
             if(writing!=null&&(start>=0||end>=0||!writing.valid()))dismissWriting();
             if(start>=0||end>=0)clearWords();
-            else edited();
+            else if(os!=ns||oe!=ne)queueWords();
         }
         if(terminal!=null&&(ns!=os||ne!=oe||start>=0||end>=0))abort();
         else if(draft!=null&&!draft.selection(ns,ne,start,end))abort();
@@ -365,17 +368,23 @@ public final class KeyboardService extends InputMethodService {
     }
     private void changeLayout(){java.util.List<String> l=layouts();if(l.size()==1){layoutPicker();return;}useLayout(l.get((l.indexOf(typing)+1)%l.size()));}
     private void layoutPicker(){chooseLayout=true;altLetters="";render();}
-    private void cursor(int key){if(!editingAllowed())return;sendDownUpKeyEvents(key);}
+    private void cursor(int key){if(!editingAllowed())return;undoKey=null;clearWords();sendDownUpKeyEvents(key);}
     private void text(String s){
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();
-        if(c!=null){c.commitText(s,1);edited();}
+        undoKey=null;
+        if(c!=null){
+            if(!" ".equals(s)||!correctWordOnSpace())c.commitText(s,1);
+            if(suggestion!=null&&typingField()&&language.enabled(LanguageSettings.PREDICT))hideClip();
+            edited();
+        }
         if(page==Page.TYPING&&shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
         clearWords();
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();if(c==null)return;
+        if(undoLastCorrection()){edited();return;}
         if(protectedField()){sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);return;}
         CharSequence selected=c.getSelectedText(0);if(selected!=null&&selected.length()>0)c.commitText("",1);else{CharSequence before=c.getTextBeforeCursor(192,0);if(before==null||before.length()==0){c.deleteSurroundingTextInCodePoints(1,0);return;}String str=before.toString();android.icu.text.BreakIterator bi=android.icu.text.BreakIterator.getCharacterInstance();bi.setText(str);int end=bi.last(),start=bi.previous();if(start==android.icu.text.BreakIterator.DONE)c.deleteSurroundingTextInCodePoints(1,0);else c.deleteSurroundingText(end-start,0);}
     }
@@ -749,9 +758,13 @@ public final class KeyboardService extends InputMethodService {
             if(s==Shortcut.PASTE&&clipboardBlocked())disable(pin);
             bar.addView(pin,new LinearLayout.LayoutParams(0,dp(48),1));
         }
-        if(language!=null&&language.enabled(LanguageSettings.PREDICT)&&!back&&pinCount>0&&
-                !protectedField()&&!terminalConnection()&&(inputType()&15)==1){
+        if(typingField()&&language.enabled(LanguageSettings.PREDICT)){
             wordStrip=new LinearLayout(this);
+            wordStrip.setWeightSum(3);
+            for(int i=0;i<3;i++){
+                LinearLayout slot=new LinearLayout(this);
+                wordStrip.addView(slot,new LinearLayout.LayoutParams(0,dp(48),1));
+            }
             wordStrip.setVisibility(View.GONE);
             bar.addView(wordStrip,new LinearLayout.LayoutParams(0,dp(48),1));
         }
@@ -931,7 +944,7 @@ public final class KeyboardService extends InputMethodService {
             String prompt=Writing.prompt(language.selected(),action,source.trim());
             render();
             releaseWeights();
-            runner.submit(prompt,false,result->{
+            runner.submit(prompt,Writing.budget(action),result->{
                 if(!valid()){stale();return;}
                 working=false;
                 String answer=Writing.proposal(action,source,result);
@@ -1024,78 +1037,247 @@ public final class KeyboardService extends InputMethodService {
     private LanguageSettings language;
     private LanguageRunner runner;
     private LinearLayout wordStrip;
+    private final ExecutorService lexiconWorker=Executors.newSingleThreadExecutor();
+    private String loadingLayout,loadedLayout;
+    private TypingLexicon lexicon;
+    private PersianPairs pairs;
+    private boolean pairLoadStarted;
+    private final Runnable captureWords=this::requestWords;
     private final Runnable predictAfterPause=this::predict;
+    private WordRequest wordRequest;
     private boolean predicting;
+    private KeyUndo undoKey;
+
+    private static final class WordRequest {
+        final LanguageEditor editor;
+        final String layout, prefix, prompt;
+        final List<String> shown=new ArrayList<>(3);
+        boolean waitingForModel;
+        List<String> extraLocal=Collections.emptyList();
+
+        WordRequest(LanguageEditor editor,String layout){
+            this.editor=editor;
+            this.layout=layout;
+            prefix=editor.currentWord();
+            prompt=prefix.isEmpty()?editor.prediction():editor.prefixPrompt();
+        }
+    }
+
+    private static final class KeyUndo {
+        final LanguageEditor editor;
+        final String removed,added,literal;
+        KeyUndo(LanguageEditor editor,String removed,String added,String literal){
+            this.editor=editor;this.removed=removed;this.added=added;this.literal=literal;
+        }
+    }
+
     private boolean languageAllowed(String feature){
         return language!=null&&language.enabled(feature)&&live==null&&page!=Page.NUMBERS&&
             !protectedField()&&!terminalConnection()&&(inputType()&15)==1&&visible()&&
             getCurrentInputConnection()!=null;
     }
+
+    private boolean typingField(){
+        if(language==null||page!=Page.TYPING||mode!=0||panelOpen()||live!=null||
+                protectedField()||terminalConnection())return false;
+        int type=inputType(), variation=type&InputType.TYPE_MASK_VARIATION;
+        return (type&InputType.TYPE_MASK_CLASS)==InputType.TYPE_CLASS_TEXT&&
+            (type&InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&
+            variation!=InputType.TYPE_TEXT_VARIATION_URI&&variation!=InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS&&
+            variation!=InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS&&variation!=InputType.TYPE_TEXT_VARIATION_FILTER;
+    }
+
     private void clearWords(){
+        main.removeCallbacks(captureWords);
         main.removeCallbacks(predictAfterPause);
+        wordRequest=null;
         if(predicting){runner.cancel(false);predicting=false;}
         if(wordStrip!=null){
-            wordStrip.removeAllViews();
+            for(int i=0;i<3;i++)((LinearLayout)wordStrip.getChildAt(i)).removeAllViews();
             wordStrip.setVisibility(View.GONE);
             LinearLayout bar=(LinearLayout)wordStrip.getParent();
-            if(bar!=null)for(int i=1;i<=pinCount&&i<bar.getChildCount();i++)
-                bar.getChildAt(i).setVisibility(View.VISIBLE);
+            if(bar!=null)for(int i=1;i<=pinCount&&i<bar.getChildCount();i++)bar.getChildAt(i).setVisibility(View.VISIBLE);
         }
     }
     private void releaseLanguage(){
+        undoKey=null;
         stopWriting();clearWords();
         if(runner!=null)runner.cancel(true);
     }
     private boolean canPredict(){
-        return (inputType()&android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0&&
-            page==Page.TYPING&&mode==0&&!panelOpen()&&suggestion==null&&
-            languageAllowed(LanguageSettings.PREDICT)&&wordStrip!=null&&wordStrip.isAttachedToWindow()
-            &&language.ready(language.selected());
+        return typingField()&&language.enabled(LanguageSettings.PREDICT)&&visible()&&
+            wordStrip!=null&&wordStrip.isAttachedToWindow()&&getCurrentInputConnection()!=null;
     }
     private void edited(){
         clearWords();
-        if(canPredict())main.postDelayed(predictAfterPause,180);
+        loadTypingData();
+        queueWords();
+    }
+    private void queueWords(){
+        if(!canPredict())return;
+        main.removeCallbacks(captureWords);
+        main.post(captureWords);
     }
     private boolean matches(LanguageEditor target){
         return target.matches(getCurrentInputEditorInfo(),getCurrentInputConnection());
     }
-    private void predict(){
+    private LanguageEditor typingEditor(){
+        return typingField()&&visible()?LanguageEditor.read(getCurrentInputEditorInfo(),getCurrentInputConnection()):null;
+    }
+    private TypingLexicon activeLexicon(){
+        return typing.equals(loadedLayout)?lexicon:null;
+    }
+    private void dropTypingData(){
+        loadingLayout=loadedLayout=null;
+        lexicon=null;pairs=null;pairLoadStarted=false;
+        typingDataEpoch++;
+    }
+    private int typingDataEpoch;
+    private void loadTypingData(){
+        if(!typingField()||(!language.enabled(LanguageSettings.PREDICT)&&
+                !language.enabled(LanguageSettings.AUTOCORRECT)&&!language.enabled(LanguageSettings.TOUCH)))return;
+        String layout=typing;
+        int epoch=typingDataEpoch;
+        if(!layout.equals(loadedLayout)&&!layout.equals(loadingLayout)){
+            loadingLayout=layout;
+            lexiconWorker.execute(()->{
+                TypingLexicon table=null;
+                try(java.io.InputStream in=getAssets().open("typing/"+layout+".gz")){
+                    table=new TypingLexicon(layout,in);
+                }catch(java.io.IOException|RuntimeException ignored){}
+                TypingLexicon loaded=table;
+                main.post(()->{
+                    if(epoch!=typingDataEpoch||!layout.equals(loadingLayout))return;
+                    loadingLayout=null;loadedLayout=layout;lexicon=loaded;
+                    if(wordRequest!=null&&layout.equals(typing))showLocal(wordRequest);
+                });
+            });
+        }
+        if(layout.equals("fa")&&language.enabled(LanguageSettings.PAIRS)&&!pairLoadStarted){
+            pairLoadStarted=true;
+            lexiconWorker.execute(()->{
+                try(java.io.InputStream in=getAssets().open(PersianPairs.ASSET)){
+                    PersianPairs table=new PersianPairs(in);
+                    main.post(()->{if(epoch!=typingDataEpoch)return;pairs=table;if(wordRequest!=null)showLocal(wordRequest);});
+                }catch(java.io.IOException|RuntimeException ignored){}
+            });
+        }
+    }
+    private boolean current(WordRequest request){
+        return request==wordRequest&&request.layout.equals(typing)&&canPredict()&&matches(request.editor);
+    }
+    private void requestWords(){
         if(!canPredict())return;
-        LanguageEditor target=LanguageEditor.read(getCurrentInputEditorInfo(),getCurrentInputConnection());
-        if(target==null||target.prediction().isEmpty())return;
+        LanguageEditor editor=typingEditor();
+        if(wordRequest!=null&&wordRequest.editor.equivalent(editor))return;
+        clearWords();
+        if(editor==null)return;
+        WordRequest request=new WordRequest(editor,typing);
+        if(request.prompt.isEmpty())return;
+        wordRequest=request;
+        request.waitingForModel=runner.available();
+        if(request.waitingForModel)main.postDelayed(predictAfterPause,150);
+        showLocal(request);
+    }
+    private void showLocal(WordRequest request){
+        if(!current(request))return;
+        boolean pair=request.prefix.isEmpty();
+        List<String> local;
+        if(pair){
+            if(pairs==null||!language.enabled(LanguageSettings.PAIRS)||
+                    !PersianPairs.applicable(request.layout,request.prompt))return;
+            local=pairs.lookup(request.prompt);
+        }else{
+            TypingLexicon table=activeLexicon();
+            if(table==null)return;
+            local=table.suggest(request.prefix);
+        }
+        int limit=request.waitingForModel?2:3;
+        appendWords(request,local,pair?Candidate.PAIR:Candidate.LEXICON,limit);
+        if(request.waitingForModel&&!pair)request.extraLocal=local;
+    }
+    private void predict(){
+        WordRequest request=wordRequest;
+        if(request==null||!current(request))return;
         releaseWeights();
         predicting=true;
-        String prefix=target.prediction();
-        boolean persian=PersianPairs.applicable(typing,prefix);
-        java.util.List<String> shown=new java.util.ArrayList<>();
-        runner.submit(persian?PersianPairs.normalize(prefix):prefix,true,persian?words->{
-            if(!canPredict()||!matches(target))return;
-            shown.addAll(words);
-            appendWords(target,words,true);
-        }:null,output->{
-            predicting=false;
-            if(!canPredict()||!matches(target))return;
-            java.util.List<String> words=Writing.chips(output);
-            appendWords(target,persian?PersianPairs.remaining(shown,words):words,false);
-        },error->predicting=false);
+        String prompt=request.prompt;
+        if("fa".equals(request.layout))prompt=PersianPairs.normalize(prompt);
+        boolean prefix=!request.prefix.isEmpty();
+        runner.submit(prompt,prefix?NativeLanguage.Mode.PREFIX:NativeLanguage.Mode.NEXT_WORD,output->{
+            finishPrediction(request,output);
+        },reason->{
+            if(android.util.Log.isLoggable("TinyASR.Candidates",android.util.Log.DEBUG))
+                android.util.Log.d("TinyASR.Candidates",reason);
+            finishPrediction(request,"");
+        });
     }
-    private void appendWords(LanguageEditor target,java.util.List<String> words,boolean dictionary){
-        if(words.isEmpty())return;
-        LinearLayout bar=(LinearLayout)wordStrip.getParent();
-        for(int i=1;i<=pinCount;i++)bar.getChildAt(i).setVisibility(View.GONE);
-        wordStrip.setVisibility(View.VISIBLE);
-        // Reserve fixed slots so a later model callback never moves a chip under a finger.
-        if(wordStrip.getChildCount()==0)wordStrip.setWeightSum(dictionary?3:words.size());
-        for(String word:words){
-            if(wordStrip.getChildCount()>=3)break;
-            String label=dictionary?word+"\nواژه‌نامه":word;
-            tool(wordStrip,label,(dictionary?"Insert dictionary word ":"Insert word ")+word,
-                48,dictionary?mod():normal(),true,()->{
-                    if(canPredict()&&matches(target)&&(!dictionary||language.enabled(LanguageSettings.PAIRS)))
-                        text(word);
-                    clearWords();
-                });
+    private void finishPrediction(WordRequest request,String output){
+        predicting=false;
+        if(!current(request))return;
+        request.waitingForModel=false;
+        List<String> words;
+        if(request.prefix.isEmpty())words=Writing.chips(output);
+        else{
+            TypingLexicon table=activeLexicon();
+            words=table==null?Collections.emptyList():Writing.completions(request.prefix,output);
+            if(table!=null)words.removeIf(word->!table.attested(word));
         }
+        appendWords(request,words,Candidate.MODEL,3);
+        appendWords(request,request.extraLocal,Candidate.LEXICON,3);
+    }
+    private enum Candidate { LEXICON, PAIR, MODEL }
+    private void appendWords(WordRequest request,List<String> words,Candidate source,int limit){
+        for(String word:words){
+            if(request.shown.size()>=limit)break;
+            String id=("fa".equals(request.layout)?PersianPairs.normalize(word):word)
+                .toLowerCase(Locale.forLanguageTag(request.layout));
+            if(request.shown.contains(id))continue;
+            LinearLayout slot=(LinearLayout)wordStrip.getChildAt(request.shown.size());
+            request.shown.add(id);
+            boolean pair=source==Candidate.PAIR;
+            String label=pair?word+"\nواژه‌نامه":word;
+            String action=pair?"Insert dictionary word ":request.prefix.isEmpty()?"Insert word ":"Complete word ";
+            tool(slot,label,action+word,48,source==Candidate.MODEL?normal():mod(),true,()->{
+                if(!current(request))return;
+                LanguageEditor target=request.editor;
+                int from=target.start-request.prefix.length();
+                if(target.replace(from,target.end,word,()->wordRequest==request&&canPredict()&&
+                        target.sameField(getCurrentInputEditorInfo(),getCurrentInputConnection()))){
+                    undoKey=null;
+                    edited();
+                }
+            });
+            slot.getChildAt(0).setOnTouchListener(LetterRow::release);
+        }
+        if(!request.shown.isEmpty()){
+            LinearLayout bar=(LinearLayout)wordStrip.getParent();
+            for(int i=1;i<=pinCount;i++)bar.getChildAt(i).setVisibility(View.GONE);
+            wordStrip.setVisibility(View.VISIBLE);
+        }
+    }
+    private boolean correctWordOnSpace(){
+        TypingLexicon table=activeLexicon();
+        if(table==null||!typingField()||!language.enabled(LanguageSettings.AUTOCORRECT))return false;
+        LanguageEditor editor=typingEditor();
+        if(editor==null)return false;
+        String word=editor.currentWord(), corrected=table.autocorrect(word);
+        return corrected!=null&&applyKeyCorrection(editor,word,corrected+" ",word);
+    }
+    private boolean applyKeyCorrection(LanguageEditor editor,String removed,String added,String literal){
+        if(!editor.replace(editor.start-removed.length(),editor.end,added,()->typingField()&&visible()&&
+                editor.sameField(getCurrentInputEditorInfo(),getCurrentInputConnection())))return false;
+        undoKey=new KeyUndo(editor,removed,added,literal);
+        return true;
+    }
+    private boolean undoLastCorrection(){
+        KeyUndo undo=undoKey;
+        undoKey=null;
+        if(undo==null)return false;
+        LanguageEditor now=typingEditor();
+        if(now==null||!now.followsEdit(undo.editor,undo.removed,undo.added))return false;
+        return now.replace(now.start-undo.added.length(),now.end,undo.literal,()->typingField()&&visible()&&
+            now.sameField(getCurrentInputEditorInfo(),getCurrentInputConnection()));
     }
 
     private boolean canSuggest(){
@@ -1260,7 +1442,8 @@ public final class KeyboardService extends InputMethodService {
         if(NumberPad.requested(inputType())&&KeyboardLogic.password(inputType()))return;
         if(live!=null&&!owns(generation)){abort();return;}
         // Toolbar pins can include the reciprocal shortcut. Refresh its icon and label if so.
-        boolean keepToolbar=wordStrip==null&&page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
+        boolean keepToolbar=wordStrip==null&&!(destination==Page.TYPING&&language!=null&&
+                language.enabled(LanguageSettings.PREDICT))&&page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
         page=destination;
         closePanels();
         render(keepToolbar);
@@ -1397,6 +1580,85 @@ public final class KeyboardService extends InputMethodService {
         surface.addView(row);
         return row;
     }
+    private final class LetterTap implements View.OnTouchListener {
+        final boolean immediate;
+        float downX,downY;
+        boolean moved;
+        MotionEvent release;
+        LetterTap(boolean immediate){this.immediate=immediate;}
+
+        @Override public boolean onTouch(View key,MotionEvent event){
+            boolean correction=typingField()&&language.enabled(LanguageSettings.TOUCH);
+            if(!correction)return immediate&&LetterRow.release(key,event);
+            float x=event.getX(),y=event.getY();
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:downX=x;downY=y;moved=false;break;
+                case MotionEvent.ACTION_MOVE:
+                case MotionEvent.ACTION_UP:
+                    moved|=Math.hypot(x-downX,y-downY)>Math.min(key.getWidth(),key.getHeight())*.18;
+                    break;
+                case MotionEvent.ACTION_CANCEL:moved=true;break;
+                default:break;
+            }
+            if(event.getActionMasked()!=MotionEvent.ACTION_UP)return false;
+            if(!moved&&event.getPointerCount()==1)release=event;
+            try{return LetterRow.release(key,event);}
+            finally{release=null;}
+        }
+
+        void type(View key,String rendered){
+            if(release==null||!nearbyKey(key,rendered,release.getX(),release.getY()))text(rendered);
+        }
+    }
+
+    private boolean nearbyKey(View key,String literal,float x,float y){
+        TypingLexicon table=activeLexicon();
+        if(table==null||!typingField()||!language.enabled(LanguageSettings.TOUCH)||
+                key.getWidth()<=0||key.getHeight()<=0||x<0||y<0||x>=key.getWidth()||y>=key.getHeight())return false;
+        double edge=Math.min(Math.min(x,key.getWidth()-x)/key.getWidth(),
+                             Math.min(y,key.getHeight()-y)/key.getHeight());
+        if(edge>.14)return false; // Centered taps always retain their literal key.
+        LanguageEditor editor=typingEditor();
+        if(editor==null||editor.start!=editor.end||editor.endsInsideWord())return false;
+        String prefix=editor.currentWord();
+        if(!table.mayCorrectTap(prefix,literal))return false;
+        Rect hit=new Rect();
+        key.getDrawingRect(hit);
+        surface.offsetDescendantRectToMyCoords(key,hit);
+        float px=hit.left+x,py=hit.top+y;
+        Rect neighbor=new Rect();
+        String corrected=null;
+        for(int i=1;i<surface.getChildCount();i++){
+            if(!(surface.getChildAt(i) instanceof LinearLayout))continue;
+            LinearLayout cells=(LinearLayout)surface.getChildAt(i);
+            for(int j=0;j<cells.getChildCount();j++){
+                View candidate=cells.getChildAt(j);
+                if(candidate==key||!(candidate.getTag() instanceof LetterTap)||!candidate.isShown())continue;
+                candidate.getDrawingRect(neighbor);
+                surface.offsetDescendantRectToMyCoords(candidate,neighbor);
+                if(!adjacentAtTouch(hit,neighbor,px,py))continue;
+                String letter=((TextView)candidate).getText().toString();
+                if(!table.strongTapWord(prefix,letter))continue;
+                if(corrected!=null&&!corrected.equals(letter))return false;
+                corrected=letter;
+            }
+        }
+        if(corrected==null||!applyKeyCorrection(editor,"",corrected,literal))return false;
+        edited();
+        return true;
+    }
+
+    static boolean adjacentAtTouch(Rect a,Rect b,float x,float y){
+        if(a.width()<=0||a.height()<=0||b.width()<=0||b.height()<=0)return false;
+        float gapX=Math.max(0,Math.max(a.left,b.left)-Math.min(a.right,b.right));
+        float gapY=Math.max(0,Math.max(a.top,b.top)-Math.min(a.bottom,b.bottom));
+        if(gapX>Math.min(a.width(),b.width())*.15f||gapY>Math.min(a.height(),b.height())*.15f)return false;
+        float dx=Math.max(0,Math.max(b.left-x,x-b.right))/Math.min(a.width(),b.width());
+        float dy=Math.max(0,Math.max(b.top-y,y-b.bottom))/Math.min(a.height(),b.height());
+        // Prefer a shared edge over a corner where multiple neighbors are plausible.
+        return dx+dy<=.17f&&(dx==0||dy==0);
+    }
+
     private void typingRows(int h,boolean numbers){
         boolean english=mode==0&&typing.equals("en");
         boolean persian=mode==0&&typing.equals("fa");
@@ -1434,15 +1696,21 @@ public final class KeyboardService extends InputMethodService {
                 String suffix=extra.isEmpty()?"":" • hold for "+extra;
                 // Reserve the same hint space above Persian ج without inventing an eleventh digit.
                 String hint=persian&&hints&&i==0&&digit==null?"":digit;
+                LetterTap touch=mode==0?new LetterTap(english||persian):null;
                 TextView v=key(r,s,s+suffix,1,h,board(),mode==0?21:mode==3?24:19,hint,KeyFace.LETTER,
                         ()->text(english?TypingLayouts.key(raw,shift,"en"):s));
+                if(touch!=null){
+                    v.setTag(touch);
+                    v.setOnTouchListener(touch);
+                    action(v,s+suffix,()->touch.type(v,english?TypingLayouts.key(raw,shift,"en"):s));
+                }
                 if(english)((LetterRow)r).onShift(()->{
                     String label=TypingLayouts.key(raw,shift,"en");
                     v.setText(label);
                     v.setContentDescription(label+suffix);
                 });
                 if(!extra.isEmpty())v.setOnLongClickListener(held->{
-                    if(english||persian)held.setPressed(false);
+                    if(english||persian||typingField()&&language.enabled(LanguageSettings.TOUCH))held.setPressed(false);
                     if(live!=null||!held.isEnabled()||!held.isShown()||!showing)return true;
                     if(variants.isEmpty())text(digit);
                     else{altLetters=extra;render();}
@@ -1577,6 +1845,7 @@ public final class KeyboardService extends InputMethodService {
                 ()->typingRows(h,numbers));
         else typingRows(h,numbers);
         if(live!=null)freezeKeys();
+        else{loadTypingData();queueWords();}
     }
     private void freezeKeys(){
         // Navigation cannot write text, launch the system picker or start capture.
