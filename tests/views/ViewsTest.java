@@ -1263,6 +1263,11 @@ public class ViewsTest {
         }
         for(int type:new int[]{0x81,0x91,0xe1,0x12,LEGACY|1,0x90,LEGACY|0x1000}){
             info.inputType=type;start();
+            if(type==0x12){
+                assertNull(find(view,"Start dictation"));
+                assertNull(find(view,"Show typing keyboard"));
+                continue;
+            }
             assertFalse(button("Microphone disabled").isEnabled());
             button("Microphone disabled").performClick();
         }
@@ -1491,6 +1496,71 @@ public class ViewsTest {
         tap("Discard Termux preview");
         assertNotNull(button("Show typing keyboard"));
         pty.check();
+    }
+
+    @Test public void numberFields()throws Exception{
+        Clip clip=source("jfk.pcm");
+        info.hintLocales=new android.os.LocaleList(Locale.GERMANY);
+        info.inputType=InputType.TYPE_CLASS_NUMBER;
+        start();
+        assertNull(find(view,"Start dictation"));
+        assertNull(find(view,"-"));
+        assertNull(find(view,","));
+        tap("1");tap("2");tap("0");tap("Delete");
+        assertEquals("existing12",field.toString());
+        tap("Move cursor right");assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT,cursor);
+        tap("Enter or editor action");assertEquals(1,sends);
+        tap("Show typing keyboard");tap("Show number pad");
+        info.inputType|=InputType.TYPE_NUMBER_FLAG_SIGNED|InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        start();tap("-");tap("4");tap(",");tap("5");
+        assertTrue(field.toString().endsWith("-4,5"));
+        shot("number-signed");
+        for(int w:new int[]{320,360,432}){
+            width=w;layout();
+            assertTrue(button("1").getWidth()>=96);
+            assertTrue(button("0").getHeight()>=96);
+        }
+        info.inputType=InputType.TYPE_CLASS_PHONE;
+        start();tap("+");tap("1");tap("*");tap("#");
+        assertTrue(field.toString().endsWith("+1*#"));
+        info.inputType=InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE;
+        start();tap("/");assertNull(find(view,":"));
+        info.inputType=InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_TIME;
+        start();tap(":");assertNull(find(view,"/"));
+        info.inputType=InputType.TYPE_CLASS_DATETIME;
+        start();tap(":");tap("/");
+        assertNull(clip.device);
+    }
+    @Test public void securePadAndShortcut()throws Exception{
+        Clip clip=source("jfk.pcm");
+        layout();assertTrue(button("Show number pad").getLeft()<button("Show typing keyboard").getLeft());
+        tap("Show number pad");tap("Show voice pad");
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Preferences");
+        Switch toggle=option(page.getWindow().getDecorView(),"Number pad shortcut");
+        assertTrue(toggle.isChecked());
+        toggle.performClick();
+        assertNull(find(view,"Show number pad"));
+        info.inputType=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD|
+                InputType.TYPE_NUMBER_FLAG_SIGNED|InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        start();shot("number-pin");
+        for(String label:new String[]{"Show typing keyboard","Show voice pad","Open tools","Clipboard",
+                "Start dictation","-","+",".",","})assertNull(label,find(view,label));
+        tap("4");tap("0");tap("2");tap("8");tap("Delete");
+        assertEquals(KeyEvent.KEYCODE_DEL,cursor);
+        assertNull(find(view,"4028"));
+        toggle.performClick();assertNull(find(view,"Show typing keyboard"));
+        for(int type:new int[]{0x81,0x91,0xe1,1}){
+            info.inputType=type;
+            info.imeOptions=type==1?EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING:0;
+            start();
+            if(type!=1)tap("Show voice pad");
+            tap("Show number pad");tap("Show typing keyboard");
+            assertFalse(button("Clipboard").isEnabled());
+            assertFalse(button("Microphone disabled").isEnabled());
+            button("Microphone disabled").performClick();
+        }
+        assertNull(clip.device);assertEquals(0,lastAction);
     }
 
     @Test public void manualNumberHints()throws Exception{

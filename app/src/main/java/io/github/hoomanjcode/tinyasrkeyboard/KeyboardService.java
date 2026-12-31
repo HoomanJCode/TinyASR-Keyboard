@@ -22,8 +22,21 @@ public final class KeyboardService extends InputMethodService {
     private ModelStore store;
     private LinearLayout surface;
     // A page belongs to the visible editor. It is independent of speech mode and capture.
-    private enum Page { VOICE, TYPING }
+    private enum Page { VOICE, TYPING, NUMBERS }
     private Page page=Page.VOICE;
+    private int routedType;
+    private int inputType(){
+        EditorInfo info=getCurrentInputEditorInfo();
+        return info==null?0:info.inputType;
+    }
+    private Page initialPage(){
+        int type=inputType();
+        if(NumberPad.requested(type))return Page.NUMBERS;
+        return KeyboardLogic.password(type)?Page.TYPING:Page.VOICE;
+    }
+    private boolean padShortcut(){
+        return NumberPad.requested(inputType())||store==null||store.prefs.getBoolean(NumberPad.SHORTCUT,true);
+    }
     private boolean editing,resizing,theming,clipboard;
     private int pinCount;
     private TextView speechChip;
@@ -70,6 +83,11 @@ public final class KeyboardService extends InputMethodService {
             if(terminal!=null)abort();
             else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
         }
+        if(NumberPad.SHORTCUT.equals(key)){
+            rows.evictAll();
+            if(page==Page.NUMBERS&&!padShortcut())page=initialPage();
+            if(showing&&surface!=null)render();
+        }
         if(("keyBorders".equals(key)||"clipboardActions".equals(key))&&live==null&&showing&&surface!=null)render();
         if(key==null||key.startsWith("pack:")||key.startsWith("speech")||
                 key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic"))abort();
@@ -85,7 +103,7 @@ public final class KeyboardService extends InputMethodService {
     @Override public View onCreateInputView(){
         clearTake();
         clearCaches();
-        page=Page.VOICE;
+        page=initialPage();
         closePanels();
         surface=new LinearLayout(this){
             @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
@@ -101,7 +119,7 @@ public final class KeyboardService extends InputMethodService {
                 super.onVisibilityAggregated(visible);
                 if(!visible&&surface==this&&showing){
                     boolean changed=page!=Page.VOICE||panelOpen()||mode!=0;
-                    page=Page.VOICE;
+                    page=initialPage();
                     closePanels();
                     boolean wasActive=live!=null;
                     abort();
@@ -120,7 +138,9 @@ public final class KeyboardService extends InputMethodService {
         clearTake();
         clearCaches();
         super.onStartInput(e,restart);
-        if(!restart||!showing)page=Page.VOICE;
+        if(!restart||!showing||routedType!=inputType()||NumberPad.requested(inputType())||
+                KeyboardLogic.password(inputType()))page=initialPage();
+        routedType=inputType();
         shift=caps=false;
         lastShift=-1000;
         closePanels();
@@ -129,7 +149,7 @@ public final class KeyboardService extends InputMethodService {
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         clearTake();
         super.onStartInputView(e,restart);
-        if(!showing)page=Page.VOICE;
+        if(!showing||NumberPad.requested(inputType())||KeyboardLogic.password(inputType()))page=initialPage();
         showing=true;
         closePanels();
         refreshSpeech();
@@ -184,7 +204,7 @@ public final class KeyboardService extends InputMethodService {
         return store!=null&&store.prefs.getBoolean(TermuxInput.PREFERENCE,false);
     }
     private boolean voiceBlocked(){
-        return protectedField()&&!(termuxEnabled()&&TermuxInput.eligible(getCurrentInputEditorInfo()));
+        return NumberPad.requested(inputType())||protectedField()&&!(termuxEnabled()&&TermuxInput.eligible(getCurrentInputEditorInfo()));
     }
     private boolean visible(){
         return showing&&surface!=null&&surface.isAttachedToWindow()&&surface.isShown()&&
@@ -314,7 +334,7 @@ public final class KeyboardService extends InputMethodService {
         if(!editingAllowed())return;
         InputConnection c=getCurrentInputConnection();
         if(c!=null)c.commitText(s,1);
-        if(shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
+        if(page==Page.TYPING&&shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
         if(!editingAllowed())return;
@@ -534,6 +554,7 @@ public final class KeyboardService extends InputMethodService {
     private String micLabel(){
         if(TermuxInput.eligible(getCurrentInputEditorInfo())&&!termuxEnabled())
             return "Microphone disabled. Enable Termux voice typing under Settings, Voice typing";
+        if(NumberPad.requested(inputType()))return "Microphone disabled for numeric input";
         if(voiceBlocked())return "Microphone disabled in private fields";
         if(needsPermission())return "Open settings to allow microphone";
         if(speech==null||!filesReady)return "Open speech downloads in settings";
@@ -902,14 +923,20 @@ public final class KeyboardService extends InputMethodService {
     }
     private void typingKeyboard(){navigate(Page.TYPING);}
     private void navigate(Page destination){
+        if(NumberPad.requested(inputType())&&KeyboardLogic.password(inputType()))return;
         if(live!=null&&!owns(generation)){abort();return;}
         // Toolbar pins can include the reciprocal shortcut. Refresh its icon and label if so.
-        boolean keepToolbar=!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
+        boolean keepToolbar=page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
         page=destination;
         closePanels();
         render(keepToolbar);
     }
     private void pageKey(LinearLayout row,Page destination,float weight,int height){
+        if(destination==Page.NUMBERS){
+            TextView pad=key(row,"123","Show number pad",weight,height,mod(),15,()->navigate(Page.NUMBERS));
+            pad.setTag(destination);
+            return;
+        }
         boolean letters=destination==Page.TYPING;
         View key=glyph(row,letters?"keyboard":"wave",letters?"Show typing keyboard":"Show voice pad",
                 weight,height,mod(),fg(),letters?22:19,()->navigate(destination));
@@ -951,8 +978,44 @@ public final class KeyboardService extends InputMethodService {
         space.setOnLongClickListener(this::holdSpace);
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
+        if(padShortcut())pageKey(edits,Page.NUMBERS,1,48);
         pageKey(edits,Page.TYPING,1,48);
         glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
+    }
+    private void padSymbol(LinearLayout row,String symbols,int index,int h){
+        if(index>=symbols.length()){pad(row,1);return;}
+        String value=symbols.substring(index,index+1);
+        key(row,value.equals(" ")?"Space":value,value.equals(" ")?"Insert space":value,
+                1,h,normal(),value.equals(" ")?14:22,()->text(value));
+    }
+    private void numberPad(int h){
+        int type=inputType();
+        boolean numeric=NumberPad.requested(type);
+        boolean pin=numeric&&KeyboardLogic.password(type);
+        EditorInfo info=getCurrentInputEditorInfo();
+        Locale locale=info!=null&&info.hintLocales!=null&&!info.hintLocales.isEmpty()?
+                info.hintLocales.get(0):getResources().getConfiguration().getLocales().get(0);
+        String extra=NumberPad.symbols(type,locale);
+        // Keep the familiar four-column pitch. More symbols go in the navigation row.
+        if(!pin){
+            LinearLayout top=row();
+            pageKey(top,Page.TYPING,1,h);
+            if(!numeric)pageKey(top,Page.VOICE,1,h);
+            for(int i=2;i<extra.length();i++)padSymbol(top,extra,i,h);
+            glyph(top,"globe","Choose system keyboard",1,h,mod(),fg(),21,this::picker);
+        }
+        for(int i=0;i<4;i++){
+            LinearLayout cells=row();
+            for(int j=0;j<3;j++){
+                if(i==3&&j!=1){padSymbol(cells,extra,j/2,h);continue;}
+                String digit=Integer.toString(i==3?0:i*3+j+1);
+                key(cells,digit,digit,1,h,normal(),23,()->text(digit));
+            }
+            if(i==0)repeat(glyph(cells,"back","Delete",1,h,mod(),fg(),23,this::erase));
+            if(i==1)glyph(cells,"left","Move cursor left",1,h,mod(),fg(),22,()->cursor(KeyEvent.KEYCODE_DPAD_LEFT));
+            if(i==2)glyph(cells,"right","Move cursor right",1,h,mod(),fg(),22,()->cursor(KeyEvent.KEYCODE_DPAD_RIGHT));
+            if(i==3)glyph(cells,"enter","Enter or editor action",1,h,primary(),0xff163348,22,this::enter);
+        }
     }
     private boolean holdSpace(View key){
         if(key.isEnabled()&&key.isShown()&&visible())picker();
@@ -1060,8 +1123,13 @@ public final class KeyboardService extends InputMethodService {
         }
         LinearLayout bot=row();
         boolean abc=mode!=0;
-        key(bot,abc?"ABC":"?123",abc?"Return to letters":"Numbers and symbols",1.5f,h,mod(),14,()->{
+        TextView symbols=key(bot,abc?"ABC":"?123",abc?"Return to letters":
+                padShortcut()?"Numbers and symbols • hold for number pad":"Numbers and symbols",1.5f,h,mod(),14,()->{
             if(abc)typingKeyboard();else{mode=1;render();}
+        });
+        if(!abc&&padShortcut())symbols.setOnLongClickListener(v->{
+            if(live==null&&v.isShown()&&v.isEnabled()&&padShortcut())navigate(Page.NUMBERS);
+            return true;
         });
         if(mode==1||mode==2){
             key(bot,mode==1?"=\\<":"123","Switch symbol page",1.1f,h,board(),14,()->{mode=mode==1?2:1;render();});
@@ -1076,7 +1144,7 @@ public final class KeyboardService extends InputMethodService {
             "Space • swipe to move cursor • hold for Android keyboard picker",2.84f,h,mod(),14,null,KeyFace.SPACE,()->text(" "));
         spaceGestures(space,english||persian);
         // Together with Space this uses the original 4.2 units. Period and Enter stay put.
-        pageKey(bot,Page.VOICE,1.36f,h);
+        pageKey(bot,NumberPad.requested(inputType())?Page.NUMBERS:Page.VOICE,1.36f,h);
         TextView period=key(bot,".",fa?"Period • hold for Persian half space":"Period • hold for question mark",
                 .9f,h,board(),21,()->text("."));
         if(english||persian)period.setOnTouchListener(LetterRow::release);
@@ -1121,7 +1189,8 @@ public final class KeyboardService extends InputMethodService {
         int h=landscape?Math.min(37,normalH):normalH;
         boolean numbers=store!=null&&store.prefs.getBoolean("numberRow",false);
         int panelH=(4*h+(numbers?h-8:0))/3;
-        if(!keep){
+        boolean autoPad=page==Page.NUMBERS&&NumberPad.requested(inputType());
+        if(!keep&&!autoPad){
             if(live!=null)surface.addView(header,new LinearLayout.LayoutParams(-1,review==null?dp(48):-2));
             else toolbar(width-inset-6);
         }
@@ -1150,6 +1219,7 @@ public final class KeyboardService extends InputMethodService {
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();
+        else if(page==Page.NUMBERS&&mode!=3)numberPad(landscape?h:Math.max(h,48));
         else if(page==Page.VOICE&&mode!=3)cachedRows(rows,"voice:"+fa+":"+dark()+":"+borders(),this::voiceKeys);
         else if(mode==0)cachedRows(rows,typing+":"+shift+":"+caps+":"+h+":"+numbers+":"+dark()+":"+borders(),
                 ()->typingRows(h,numbers));

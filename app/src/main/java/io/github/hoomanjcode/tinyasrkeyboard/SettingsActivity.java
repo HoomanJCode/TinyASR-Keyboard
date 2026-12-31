@@ -307,6 +307,8 @@ public final class SettingsActivity extends Activity {
         SettingsUi.Group group=ui.group("Keys");
         group.toggle("numbers","Number row","Show digits in a separate row instead of small number hints.",
                 "numberRow",false);
+        group.toggle("numbers","Number pad shortcut","Show 123 beside the keyboard key. Numeric fields always open the number pad.",
+                NumberPad.SHORTCUT,true);
         group.toggle("feedback","Key touch feedback","Use the device’s keyboard vibration setting.",
                 "haptic",true);
         LinearLayout height=ui.column();
