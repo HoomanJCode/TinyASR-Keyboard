@@ -43,7 +43,37 @@ public final class PauseTest {
         System.out.println("Pause, ticket invalidation, visible-only awake, limit, finish and cancellation passed.");
     }
 
-    static String run(Path root,String file,String languages,boolean pause) throws Exception {
+    // A strict replay failure must distinguish a changed route from a decoder revision.
+    static final class Replay {
+        final List<String> segments;
+        final String text;
+        Replay(SpeechRoute route) {
+            segments = List.copyOf(route.segments);
+            text = route.result();
+        }
+
+        String difference(Replay other) {
+            if (!segments.equals(other.segments))
+                return "route " + segments + " vs " + other.segments;
+            if (text.equals(other.text)) return "";
+            int i = 0;
+            while (i < Math.min(text.length(), other.text.length()) && text.charAt(i) == other.text.charAt(i)) i++;
+            // Only the four public host fixtures reach this code.
+            String kind = words().equals(other.words()) ? "punctuation/spacing only" : "words differ";
+            return "route " + segments + ", " + kind + ", first text difference at " + i +
+                    " (uninterrupted vs paused): " + excerpt(i) + " vs " + other.excerpt(i);
+        }
+
+        private String words() {
+            return text.replaceAll("[\\p{P}\\p{Z}\\s]+", " ").strip();
+        }
+
+        private String excerpt(int i) {
+            return "'" + text.substring(Math.max(0, i - 12), Math.min(text.length(), i + 20)) + "'";
+        }
+    }
+
+    static Replay run(Path root,String file,String languages,boolean pause) throws Exception {
         ShortBuffer audio=ByteBuffer.wrap(Files.readAllBytes(root.resolve(file))).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
         Map<String,String> packs=new LinkedHashMap<>();
         for (String code:languages.split(",")) packs.put(code,root.resolve("en-fa.tzf").toString());
@@ -78,15 +108,20 @@ public final class PauseTest {
                 System.out.printf(Locale.ROOT,"%s %s route=%s firstPush=%.3fms warm n=%d median=%.3fms max=%.3fms%n",
                     file,languages,route.segments,first/1e6,warm.size(),warm.get(warm.size()/2)/1e6,warm.get(warm.size()-1)/1e6);
             }
-            return route.segments+" "+route.result();
+            return new Replay(route);
         }
     }
     public static void main(String[] args) throws Exception {
         transitions();
         if(args.length==0)return;
         Path root=Paths.get(args[0]);
-        for(String[] a:new String[][]{{"jfk.pcm","en"},{"fa-sample.pcm","fa"},{"92.pcm","fa,en"},{"163.pcm","fa,en"}})
-            check(run(root,a[0],a[1],false).equals(run(root,a[0],a[1],true)));
+        List<String> failures = new ArrayList<>();
+        for(String[] a:new String[][]{{"jfk.pcm","en"},{"fa-sample.pcm","fa"},{"92.pcm","fa,en"},{"163.pcm","fa,en"}}) {
+            Replay baseline = run(root,a[0],a[1],false);
+            String difference = baseline.difference(run(root,a[0],a[1],true));
+            if (!difference.isEmpty()) failures.add(a[0] + " " + difference);
+        }
+        if (!failures.isEmpty()) throw new AssertionError(String.join("\n", failures));
         System.out.println("All paused results and routes match uninterrupted replays.");
     }
 }
