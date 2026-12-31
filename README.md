@@ -8,7 +8,7 @@ The app also offers optional, on-device writing tools and next-word suggestions.
 
 ## Install and set up
 
-A development APK is built at `build/TinyASR-Keyboard-v0.10.0.apk`. Install it on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
+The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.0 (version code 12). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
 
 1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable it in Android and select it as the active keyboard.
 2. Grant microphone permission when asked.

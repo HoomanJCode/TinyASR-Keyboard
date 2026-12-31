@@ -15,7 +15,7 @@ scripts/setup-android.sh
 scripts/build.sh
 ```
 
-The script builds ARM64 and x86_64 native libraries, checks 16 KiB ELF segment alignment, compiles Java for the app’s minimum API 29, packages resources and signs a development APK. The manifest currently targets API 34 and version 0.10.0, code 12. If the local development keystore is absent, the script creates a standard local debug key. Keep it outside Git. This workflow is for development and testing, not Play release signing. Verify signer continuity before installing over an existing app.
+The script builds ARM64 and x86_64 native libraries, checks 16 KiB ELF segment alignment, compiles Java for the app’s minimum API 29, packages resources and signs a development APK at `build/TinyASR-Keyboard-v0.9.2.apk`. The packaged app reports version 0.10.0, code 12, and targets API 34; the output filename is a legacy script name. If the local development keystore is absent, the script creates a standard local debug key. Keep it outside Git. This workflow is for development and testing, not Play release signing. Verify signer continuity before installing over an existing app.
 
 ## Tests
 
