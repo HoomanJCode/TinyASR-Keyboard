@@ -410,8 +410,8 @@ public class ViewsTest {
         tap("Clipboard");
         assertEquals(0,lastAction);
         shot("clipboard");
-        tap("Paste from clipboard");
-        assertEquals(android.R.id.paste,lastAction);
+        assertNotNull(button("Enable recent history"));
+        assertEquals(0,lastAction);
         tap("Close panel");
         tap("Numbers and symbols");tap("Switch symbol page");
         tap("Return to letters");
@@ -1778,7 +1778,8 @@ public class ViewsTest {
         // Robolectric uses uptime for ClipDescription. Android uses wall clock time.
         ReflectionHelpers.callInstanceMethod(data.getDescription(),"setTimestamp",
                 ReflectionHelpers.ClassParameter.from(long.class,System.currentTimeMillis()));
-        ReflectionHelpers.callInstanceMethod(ime,"refreshClip");
+        ClipboardManager.OnPrimaryClipChangedListener listener=ReflectionHelpers.getField(ime,"onClip");
+        listener.onPrimaryClipChanged();
     }
     @Test public void recentPaste()throws Exception{
         assertFalse(RecentClip.fresh(0,1));
@@ -1787,16 +1788,17 @@ public class ViewsTest {
         copyFixture(ClipData.newPlainText("fixture","A short public example"));
         TextView recent=(TextView)button("Paste recent");
         assertEquals("A short public example",recent.getText().toString());
-        assertNull(find(view,"Open tools"));
+        assertNotNull(button("Open tools"));
         assertNotNull(button("Start dictation"));
         shot("clipboard-recent");
         tap("Dismiss clipboard");
         assertNotNull(button("Open tools"));
         recent.performClick();assertEquals(0,commits);
+        editor(false);start();
         copyFixture(ClipData.newPlainText("fixture","528941"));
-        assertEquals("528941",((TextView)button("Paste recent")).getText().toString());
-        tap("Paste recent");
-        assertEquals(1,commits);assertEquals("existing528941",field.toString());
+        assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
+        tap("Insert masked clipboard");
+        assertEquals(0,commits);assertEquals("existing528941",field.toString());
         assertNotNull(button("Open tools"));
         String longClip="Agenda #3!\nسلام 🌱\r\nWednesday " + "long ".repeat(60);
         copyFixture(ClipData.newPlainText("fixture",longClip));
@@ -1810,7 +1812,7 @@ public class ViewsTest {
         touch(shortLabel,MotionEvent.ACTION_DOWN,0,0);
         touch(shortLabel,MotionEvent.ACTION_UP,0,0);
         assertEquals("existing528941"+longClip,field.toString());
-        assertEquals(2,commits);
+        assertEquals(0,commits);
 
         copyFixture(ClipData.newPlainText("fixture","\r\n  \t"));
         assertNull(find(view,"Paste recent"));
@@ -1819,7 +1821,7 @@ public class ViewsTest {
         copyFixture(ClipData.newPlainText("fixture","A new preview"));
         idle(61000);
         assertNull(find(view,"Paste recent"));assertNotNull(button("Open tools"));
-        assertEquals(2,commits);
+        assertEquals(0,commits);
     }
     private static ClipData markSensitive(ClipData clip){
         android.os.PersistableBundle extras=new android.os.PersistableBundle();
@@ -1874,9 +1876,10 @@ public class ViewsTest {
         assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
         assertEquals(before,clipboard.reads);
         tap("Insert masked clipboard");
-        assertEquals("existingsynthetic secret",field.toString());
-        assertEquals(1,clipboard.reads-before);
-        assertEquals(1,commits);
+        assertEquals("existing",field.toString());
+        assertEquals(android.R.id.paste,lastAction);
+        assertEquals(before,clipboard.reads);
+        assertEquals(0,commits);
     }
     @Test public void clipboardChangeWaitsForCandidateTouch()throws Exception{
         ReflectionHelpers.setField(ime,"mStartedInputConnection",new InputConnectionWrapper(ime.getCurrentInputConnection(),false){
@@ -1918,7 +1921,7 @@ public class ViewsTest {
         assertFalse(ReflectionHelpers.getField(ime,"watching"));
         info.imeOptions=0;info.inputType=2;start();
         copyFixture(ClipData.newPlainText("fixture","189732"));
-        assertEquals("189732",((TextView)button("Paste recent")).getText().toString());
+        assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
         info.inputType=1;start();
         store.prefs.edit().putBoolean("clipboardActions",false).apply();
         assertNull(find(view,"Paste recent"));
@@ -1962,17 +1965,128 @@ public class ViewsTest {
         tap("Insert masked clipboard");
         assertEquals(2,calls[0]);assertEquals(0,commits);
     }
+    @Test public void numericCompatibility(){
+        int number=InputType.TYPE_CLASS_NUMBER,decimal=number|InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        for(String s:new String[]{"42","۴۲","٤٢","۱٬۲۳۴","1111-2222-3333-4444"})
+            assertTrue(s,RecentClip.compatible(s,number));
+        for(String s:new String[]{"−۴۲٫۷","-١٢.٥","+23,50"}){
+            assertFalse(RecentClip.compatible(s,decimal));
+            assertTrue(RecentClip.compatible(s,decimal|InputType.TYPE_NUMBER_FLAG_SIGNED));
+        }
+        assertTrue(RecentClip.compatible("+1 (555) 010-0200",3));
+        for(String s:new String[]{"$100","invoice 12","a-12","۱ ۲ تومان","4..8","12\n34","٤٢٫٧"})
+            assertFalse(s,RecentClip.compatible(s,number));
+        for(String s:new String[]{"1234","۱۲۳۴۵۶","٤٥٦٧٨٩","1111-2222-3333-4444","Code 888999",
+                "رمز عبور","Password abc","OTP: XXZZ","aP4!xyz#"})
+            assertTrue(s,RecentClip.privateValue(s));
+    }
+    @Test public void foregroundHistory()throws Exception{
+        ClipHistory history=ReflectionHelpers.getField(ime,"history");
+        copyFixture(ClipData.newPlainText("sample","No automatic history"));
+        assertTrue(history.matching(1,0).isEmpty());
+        tap("Show typing keyboard");
+        assertNull(find(view,"Paste recent"));
+        tap("Clipboard");tap("Enable recent history");
+        assertNull(find(view,"Enable recent history"));
+        assertTrue(history.matching(1,0).isEmpty());
+        tap("Close panel");
+        for(String value:new String[]{"Meeting room","۴۲","Lunch plans"})
+            copyFixture(ClipData.newPlainText("sample",value));
+        assertEquals(3,history.matching(1,0).size());
+        tap("Open tools");tap("Clipboard");shot("history-panel");
+        assertEquals("۴۲",((TextView)button("Insert recent copy")).getText().toString());
+        info.inputType=2;start();shot("numeric-history");
+        assertEquals("۴۲",((TextView)button("Insert recent number")).getText().toString());
+        copyFixture(new ClipData("fixture",new String[]{"image/png"},
+                new ClipData.Item(android.net.Uri.parse("content://fixture/image"))));
+        tap("Insert recent number");assertEquals("existing۴۲",field.toString());
+        info.inputType=1;start();
+        copyFixture(ClipData.newPlainText("sample","+1 (555) 010-0200"));
+        copyFixture(ClipData.newPlainText("sample","Call tomorrow"));
+        info.inputType=3;start();tap("Insert recent number");
+        assertEquals("existing۴۲+1 (555) 010-0200",field.toString());
+        info.inputType=1;start();
+        for(String secret:new String[]{"1234","۱۲۳۴۵۶","1111-2222-3333-4444","Password: foo"}){
+            copyFixture(ClipData.newPlainText("test",secret));
+            assertNotNull(button("Insert masked clipboard"));
+        }
+        copyFixture(markSensitive(ClipData.newPlainText("test","Private sample")));
+        assertEquals(4,history.matching(1,0).size());
+        assertEquals("Call tomorrow",history.matching(1,0).get(0).value);
+        tap("Open tools");tap("Clipboard");tap("Remove recent copy");
+        assertEquals(3,history.matching(1,0).size());
+        tap("Clear clipboard history");assertTrue(history.matching(1,0).isEmpty());
+        tap("Close panel");ime.onWindowHidden();
+        copyFixture(ClipData.newPlainText("sample","Background"));
+        start();assertTrue(history.matching(1,0).isEmpty());
+        info.inputType=0x81;start();copyFixture(ClipData.newPlainText("sample","Masked only"));
+        assertTrue(history.matching(1,0).isEmpty());assertNull(find(view,"Insert recent copy"));
+        info.inputType=1;info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;start();
+        copyFixture(ClipData.newPlainText("sample","Blocked"));
+        assertTrue(history.matching(1,0).isEmpty());assertNull(find(view,"Paste recent"));
+        info.imeOptions=0;start();copyFixture(ClipData.newPlainText("sample","Expires"));
+        assertEquals(1,history.matching(1,0).size());
+        assertEquals(0,history.prune(System.currentTimeMillis()+ClipHistory.TTL));
+        assertTrue(history.matching(1,0).isEmpty());
+        copyFixture(ClipData.newPlainText("sample","Cleared"));
+        store.prefs.edit().putBoolean(ClipHistory.KEY,false).apply();
+        assertTrue(history.matching(1,0).isEmpty());
+        assertEquals(0,sends);
+    }
+    @Test public void staleClipboardTouch(){
+        copyFixture(ClipData.newPlainText("sample","First item"));
+        layout();View old=button("Paste recent");
+        touch(old,MotionEvent.ACTION_DOWN,0,0);
+        copyFixture(ClipData.newPlainText("sample","Second item"));
+        assertSame(old,button("Paste recent"));assertTrue(old.isPressed());
+        touch(old,MotionEvent.ACTION_UP,0,0);idle(150);
+        assertEquals(0,lastAction);assertEquals(0,commits);
+        assertEquals("Second item",((TextView)button("Paste recent")).getText().toString());
+        View changed=button("Paste recent");
+        info.fieldId++;changed.performClick();
+        assertEquals(0,lastAction);
+    }
+    @Test public void groupedNativeAndOtp()throws Exception{
+        editor(false);
+        EditText input=(EditText)scene.getChildAt(0);
+        for(String value:new String[]{"1111-2222-3333-4444","1234","987654"}){
+            input.setFilters(new android.text.InputFilter[0]);input.setText("");
+            input.setInputType(InputType.TYPE_CLASS_TEXT);
+            input.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+            input.setSelection(0);connect(input);start();
+            copyFixture(ClipData.newPlainText("synthetic",value));
+            assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
+            if(value.length()==4)shot("masked-code");
+            tap("Insert masked clipboard");idle(50);
+            assertEquals(value,input.getText().toString());
+            assertEquals(0,commits);assertEquals(0,sends);
+            if(value.length()>6)continue;
+            EditText[] boxes=new EditText[value.length()];
+            for(int i=0;i<boxes.length;i++){
+                boxes[i]=new EditText(input.getContext());
+                boxes[i].setInputType(InputType.TYPE_CLASS_NUMBER);
+                boxes[i].setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1)});
+                scene.addView(boxes[i],0);
+            }
+            connect(boxes[0]);start();
+            copyFixture(ClipData.newPlainText("synthetic",value));tap("Insert masked clipboard");idle(50);
+            assertEquals(value.substring(0,1),boxes[0].getText().toString());
+            for(int i=1;i<boxes.length;i++)assertEquals("",boxes[i].getText().toString());
+            for(EditText box:boxes)scene.removeView(box);
+            assertEquals(0,commits);assertEquals(0,sends);
+        }
+    }
     @Test public void clipboardActions()throws Exception{
         Clip clip=source("jfk.pcm");
         store.prefs.edit().putInt("theme",2).apply();
         start();
-        timed("Clipboard","Paste from clipboard");
+        timed("Clipboard","Enable recent history");
         assertEquals(0,lastAction);
         shot("clipboard-dark");
         tap("Copy selection");assertEquals(android.R.id.copy,lastAction);
         tap("Cut selection");assertEquals(android.R.id.cut,lastAction);
         lastAction=0;
-        View oldPaste=button("Paste from clipboard");
+        View oldPaste=button("Enable recent history");
         tap("Clipboard privacy settings");
         Intent intent=Shadows.shadowOf(ime.getApplication()).getNextStartedActivity();
         assertEquals("clipboard",intent.getStringExtra("page"));
@@ -1994,8 +2108,8 @@ public class ViewsTest {
         tap("Open tools");
         assertTrue(find(view.getChildAt(1),"Clipboard").performClick());
         assertEquals(0,lastAction);
-        tap("Paste from clipboard");
-        assertEquals(android.R.id.paste,lastAction);
+        assertNotNull(button("Enable recent history"));
+        assertEquals(0,lastAction);
         assertEquals(0,commits);
         assertNull(clip.device);
     }

@@ -392,7 +392,9 @@ public final class SettingsActivity extends Activity {
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
         g.toggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true);
-        g.entry("lock","No clipboard history","A recent copy can appear for one minute. Tap to insert it or dismiss the preview. Sensitive clips are masked.",null);
+        g.toggle("copy","Recent history","Remember up to 4 short text copies made while the keyboard is visible for 3 minutes in memory. Turning it off clears them. Unmarked secrets may be hard to detect.",
+                ClipHistory.KEY,false);
+        g.entry("lock","Current copy","One-minute preview. Private items are masked. Tap once to ask the app to paste. History needs Clipboard actions.",null);
     }
     private void ai(){
         LanguageSettings config=new LanguageSettings(this,store.prefs);
