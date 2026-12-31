@@ -25,7 +25,21 @@ public final class KeyboardService extends InputMethodService {
     // A page belongs to the visible editor. It is independent of speech mode and capture.
     private enum Page { VOICE, TYPING, NUMBERS }
     private Page page=Page.VOICE;
-    private int routedType;
+    private int routedType,routedField;
+    private boolean routedPrivate;
+    private String routedPackage;
+    private boolean pref(String key,boolean fallback){
+        return store==null?fallback:store.prefs.getBoolean(key,fallback);
+    }
+    private boolean sameField(EditorInfo e){
+        return e!=null&&showing&&routedField==e.fieldId&&routedType==e.inputType&&
+                routedPrivate==protectedField()&&java.util.Objects.equals(routedPackage,e.packageName);
+    }
+    private int symbolPage(){
+        if(!pref("keepSymbols",true))return 0;
+        if(mode==1||mode==2)return mode;
+        return panelOpen()?returnSymbols:0;
+    }
     private int inputType(){
         EditorInfo info=getCurrentInputEditorInfo();
         return info==null?0:info.inputType;
@@ -33,7 +47,8 @@ public final class KeyboardService extends InputMethodService {
     private Page initialPage(){
         int type=inputType();
         if(NumberPad.requested(type))return Page.NUMBERS;
-        return KeyboardLogic.password(type)?Page.TYPING:Page.VOICE;
+        return KeyboardLogic.password(type)||pref("openTyping",false)||
+                (getCurrentInputEditorInfo()!=null&&protectedField()&&!TermuxInput.terminal(getCurrentInputEditorInfo()))?Page.TYPING:Page.VOICE;
     }
     private boolean padShortcut(){
         return NumberPad.requested(inputType())||store==null||store.prefs.getBoolean(NumberPad.SHORTCUT,true);
@@ -43,10 +58,24 @@ public final class KeyboardService extends InputMethodService {
     private TextView speechChip,clipLabel;
     private ClipboardManager clipboardManager;
     private RecentClip suggestion;
-    private long dismissed;
+    private long dismissed,clipRevision;
+    private boolean collectNext;
+    private final ClipHistory history=new ClipHistory();
+    private final Runnable expireHistory=this::expireHistory;
+    private final ArrayList<TextView> historyLabels=new ArrayList<>();
     private boolean watching;
-    private final Runnable expireClip=()->hideClip();
-    private final ClipboardManager.OnPrimaryClipChangedListener onClip=this::refreshClip;
+    private final Runnable expireClip=this::expireCurrent;
+    private void expireCurrent(){
+        if(pressed(surface)){main.postDelayed(expireClip,60);return;}
+        hideClip();
+    }
+    private final Runnable pendingClipRefresh=this::refreshClip;
+    private final ClipboardManager.OnPrimaryClipChangedListener onClip=()->{
+        clipRevision++;
+        dismissed=0;
+        collectNext=watching&&canSuggest()&&historyEnabled();
+        refreshClip();
+    };
     private View microphone;
     // Reuse static key and tool rows only within the same editor. No cache contains user text.
     private final android.util.LruCache<String,LinearLayout[]> rows=new android.util.LruCache<>(2);
@@ -83,7 +112,7 @@ public final class KeyboardService extends InputMethodService {
     private int primary(){return dark()?0xffa8d5ff:0xffb4d8fa;}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private final BroadcastReceiver screenOff=new BroadcastReceiver(){
-        @Override public void onReceive(Context context,Intent intent){if(writing!=null)dismissWriting();releaseLanguage();stopClips();abort();}
+        @Override public void onReceive(Context context,Intent intent){if(writing!=null)dismissWriting();releaseLanguage();stopClips();clearHistory();abort();}
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if(key!=null&&(key.startsWith("ai.checked.")||key.startsWith("ai.damaged.")))return;
@@ -96,16 +125,18 @@ public final class KeyboardService extends InputMethodService {
             if(terminal!=null)abort();
             else if(live==null&&showing&&TermuxInput.terminal(getCurrentInputEditorInfo()))render();
         }
-        if(NumberPad.SHORTCUT.equals(key)){
+        if(NumberPad.SHORTCUT.equals(key)||"mirrorVoice".equals(key)){
             rows.evictAll();
             if(page==Page.NUMBERS&&!padShortcut())page=initialPage();
             if(showing&&surface!=null)render();
         }
-        if("clipboardActions".equals(key)){
+        if("clipboardActions".equals(key)||ClipHistory.KEY.equals(key)){
+            if(!clipboardEnabled()||!pref(ClipHistory.KEY,false))clearHistory();
+            if(!clipboardEnabled())clipboard=false;
             stopClips();
             watchClips();
         }
-        if(("keyBorders".equals(key)||"clipboardActions".equals(key))&&live==null&&showing&&surface!=null)render();
+        if(("keyBorders".equals(key)||"clipboardActions".equals(key)||ClipHistory.KEY.equals(key))&&live==null&&showing&&surface!=null)render();
         if(key==null||key.startsWith("pack:")||key.startsWith("speech")||
                 key.equals("liveTyping")||key.equals("voiceLanguage")||key.equals("recognitionMic"))abort();
     };
@@ -146,7 +177,7 @@ public final class KeyboardService extends InputMethodService {
                     boolean hadClip=suggestion!=null||writing!=null;
                     releaseLanguage();
                     stopClips();
-                    boolean changed=hadClip||page!=Page.VOICE||panelOpen()||mode!=0;
+                    boolean changed=hadClip||page!=initialPage()||panelOpen()||mode!=0;
                     page=initialPage();
                     closePanels();
                     boolean wasActive=live!=null;
@@ -163,25 +194,33 @@ public final class KeyboardService extends InputMethodService {
     }
     @Override public boolean onEvaluateFullscreenMode(){return false;}
     @Override public void onStartInput(EditorInfo e,boolean restart){
-        releaseLanguage();stopClips();dismissed=0;
+        releaseLanguage();stopClips();if(!restart||!sameField(e))dismissed=0;
         clearTake();
         clearCaches();
         super.onStartInput(e,restart);
-        if(!restart||!showing||routedType!=inputType()||NumberPad.requested(inputType())||
-                KeyboardLogic.password(inputType()))page=initialPage();
+        boolean same=restart&&sameField(e);
+        int symbols=same?symbolPage():0;
+        if(!same)page=initialPage();
         routedType=inputType();
+        routedField=e==null?0:e.fieldId;
+        routedPackage=e==null?null:e.packageName;
+        routedPrivate=protectedField();
         shift=caps=false;
         lastShift=-1000;
         closePanels();
+        mode=symbols;
         // onStartInputView follows for the visible keyboard and performs the layout once.
     }
     @Override public void onStartInputView(EditorInfo e,boolean restart){
         stopClips();
         clearTake();
         super.onStartInputView(e,restart);
-        if(!showing||NumberPad.requested(inputType())||KeyboardLogic.password(inputType()))page=initialPage();
+        boolean same=restart&&sameField(e);
+        int symbols=same?symbolPage():0;
+        if(!same)page=initialPage();
         showing=true;
         closePanels();
+        mode=symbols;
         refreshSpeech();
         syncLayout();
         render();
@@ -216,7 +255,7 @@ public final class KeyboardService extends InputMethodService {
         super.onTrimMemory(level);
     }
     @Override public void onDestroy(){
-        hidden();
+        hidden();clearHistory();
         unregisterReceiver(screenOff);
         if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
         lexiconWorker.shutdownNow();
@@ -235,7 +274,7 @@ public final class KeyboardService extends InputMethodService {
     }
     private boolean protectedField(){
         EditorInfo e=getCurrentInputEditorInfo();
-        return e==null||KeyboardLogic.password(e.inputType)||(e.inputType&15)==0||
+        return e==null||RecentClip.maskedField(e)||(e.inputType&15)==0||
                 (e.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0;
     }
     // This exception is for dictation only. Clipboard, editing and password checks stay intact.
@@ -362,7 +401,7 @@ public final class KeyboardService extends InputMethodService {
         Toast.makeText(this,layoutWarning+" · Keeping "+speech.label(),Toast.LENGTH_SHORT).show();
     }
     private void useLayout(String id){
-        mode=0;caps=shift=chooseLayout=tools=false;altLetters="";
+        mode=symbolPage();caps=shift=chooseLayout=tools=false;altLetters="";
         setLayout(id);
         render();
     }
@@ -375,9 +414,10 @@ public final class KeyboardService extends InputMethodService {
         undoKey=null;
         if(c!=null){
             if(!" ".equals(s)||!correctWordOnSpace())c.commitText(s,1);
-            if(suggestion!=null&&typingField()&&language.enabled(LanguageSettings.PREDICT))hideClip();
+            if(suggestion!=null&&page==Page.TYPING&&!protectedField())hideClip();
             edited();
         }
+        if((mode==1||mode==2)&&!pref("keepSymbols",true)&&" ".equals(s)){typingKeyboard();return;}
         if(page==Page.TYPING&&shift&&!caps){shift=false;lastShift=-1000;refreshCase();}
     }
     private void erase(){
@@ -672,11 +712,14 @@ public final class KeyboardService extends InputMethodService {
         stopWriting();clearWords();
         tools=chooseLayout=editing=resizing=theming=clipboard=false;
         altLetters="";
-        mode=0;
+        mode=0;returnSymbols=0;
     }
+    private int toolPage,returnSymbols;
     private void runTool(Shortcut s){
         if(store==null||live!=null)return;
+        int previous=symbolPage();
         closePanels();
+        returnSymbols=previous;
         switch(s){
             case EMOJI:mode=3;break;
             case SETTINGS:settings();break;
@@ -686,13 +729,14 @@ public final class KeyboardService extends InputMethodService {
             case EDIT:editing=true;break;
             case LAYOUTS:chooseLayout=true;break;
             case VOICE:page=page==Page.VOICE?Page.TYPING:Page.VOICE;break;
-            case LANGUAGE:changeLayout();return;
+            case LANGUAGE:mode=previous;changeLayout();return;
             case RESIZE:resizing=true;break;
             case THEME:theming=true;break;
             case HAND:
                 int side=(store.prefs.getInt("hand",0)+1)%3;
                 store.prefs.edit().putInt("hand",side).apply();break;
         }
+        if(!panelOpen()&&mode==0&&page==Page.TYPING&&s!=Shortcut.VOICE)mode=previous;
         render();
     }
     private void fit(TextView view,int minimum,float preferred){
@@ -729,17 +773,20 @@ public final class KeyboardService extends InputMethodService {
         if(speech==null)refreshSpeech();
         LinearLayout bar=row();
         boolean back=panelOpen()||mode==3;
+        icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
+            int previous=back?returnSymbols:symbolPage();
+            closePanels();
+            if(!back){toolPage=0;returnSymbols=previous;}
+            else if(page==Page.TYPING&&pref("keepSymbols",true))mode=previous;
+            tools=!back;
+            render();
+        });
         if(!back&&suggestion!=null&&canSuggest()){
             clipActions(bar);
             microphone=icon(bar,"mic",micLabel(),normal(),this::mic);
             if(voiceBlocked()||store==null)disable(microphone);
             return;
         }
-        icon(bar,back?"return":"tools",back?"Close panel":"Open tools",primary(),()->{
-            closePanels();
-            tools=!back;
-            render();
-        });
         // A mode change keeps every touch target in the same place, including the pins.
         int chipWidth=speech==null?0:speech.selected.size()>1||speech.label().length()>4?66:48;
         pinCount=Math.max(0,Math.min(4,(width-96-chipWidth)/48));
@@ -798,33 +845,78 @@ public final class KeyboardService extends InputMethodService {
         speechChip.setPadding(dp(inset+3),0,dp(inset+3),0);
     }
     private void disable(View v){v.setEnabled(false);v.setAlpha(.38f);}
-    private void expandedTools(int height){
-        LinearLayout r=null;
-        int index=0;
-        for(Shortcut s:Shortcut.values()){
-            if(index++%4==0)r=row();
-            LinearLayout tile=new LinearLayout(this);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER);
-            action(tile,name(s),()->runTool(s));
-            dragSource(tile,s);
-            Glyph icon=new Glyph(this,shortcutIcon(s),fg(),22);
-            icon.setDuplicateParentStateEnabled(true);
-            plate(icon,dark()?0xff393f49:normal(),32,0,0);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
-            params.setMargins(dp(7),dp(4),dp(7),dp(1));
-            tile.addView(icon,params);
-            TextView label=new TextView(this);
-            label.setText(s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            label.setTextColor(fg());
-            label.setMaxLines(1);
-            label.setGravity(Gravity.CENTER);
-            label.setIncludeFontPadding(false);
-            fit(label,9,12);
-            tile.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
-            if(s==Shortcut.PASTE&&clipboardBlocked())disable(tile);
-            r.addView(tile,new LinearLayout.LayoutParams(0,dp(height),1));
+    private void showToolsPage(int target,int count){
+        if(!tools||live!=null||target==toolPage||target<0||target>=count)return;
+        toolPage=target;
+        render();
+        surface.announceForAccessibility("Tools page "+(target+1)+" of "+count);
+    }
+    private void expandedTools(int height,int columns,boolean writingEnabled){
+        // Keep persisted pin order independent of the tile arrangement.
+        ArrayList<Shortcut> items=new ArrayList<>(Arrays.asList(Shortcut.EMOJI,Shortcut.PASTE,
+                Shortcut.EDIT,Shortcut.SETTINGS,Shortcut.VOICE,Shortcut.LAYOUTS,Shortcut.THEME,
+                Shortcut.RESIZE,Shortcut.HAND,Shortcut.LANGUAGE,Shortcut.SPEECH,Shortcut.SYSTEM));
+        if(writingEnabled)items.add(3,null);
+        int size=columns*2,count=(items.size()+size-1)/size;
+        toolPage=Math.min(toolPage,count-1);
+        int direction=getResources().getConfiguration().getLayoutDirection();
+        ToolPager pager=new ToolPager(this,delta->showToolsPage(toolPage+delta,count));
+        pager.setLayoutDirection(direction);
+        surface.addView(pager,new LinearLayout.LayoutParams(-1,-2));
+        int tileHeight=Math.max(60,(height-48)/2);
+        for(int line=0;line<2;line++){
+            LinearLayout strip=new LinearLayout(this);
+            strip.setBaselineAligned(false);
+            strip.setLayoutDirection(direction);
+            pager.addView(strip,-1,dp(tileHeight));
+            for(int col=0;col<columns;col++){
+                int index=toolPage*size+line*columns+col;
+                if(index>=items.size()){pad(strip,1);continue;}
+                Shortcut s=items.get(index);
+                LinearLayout tile=new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                plate(tile,normal(),16,3,3);
+                String title;
+                if(s==null){
+                    title=language.ready(language.selected())?"Writing":"Set up AI";
+                    action(tile,"Open writing tools",()->{closePanels();openWriting();render();});
+                }else{
+                    title=s==Shortcut.VOICE&&page==Page.VOICE?"Typing":s.label;
+                    if(s==Shortcut.LANGUAGE)title="Language";
+                    if(s==Shortcut.EDIT)title="Edit text";
+                    action(tile,name(s),()->runTool(s));
+                    dragSource(tile,s);
+                    if(s==Shortcut.PASTE&&clipboardBlocked())disable(tile);
+                }
+                tile.addView(new Glyph(this,s==null?"writing":shortcutIcon(s),fg(),25),dp(32),dp(29));
+                TextView label=new TextView(this);
+                label.setText(title);
+                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                label.setTextColor(fg());
+                label.setMaxLines(1);
+                label.setGravity(Gravity.CENTER);
+                label.setIncludeFontPadding(false);
+                label.setPadding(dp(5),0,dp(5),0);
+                fit(label,10,13);
+                tile.addView(label,new LinearLayout.LayoutParams(-1,dp(21)));
+                add(strip,tile,1,tileHeight,0);
+            }
+        }
+        LinearLayout dots=new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER);
+        dots.setLayoutDirection(direction);
+        pager.addView(dots,-1,dp(48));
+        for(int i=0;i<count;i++){
+            int target=i;
+            boolean active=target==toolPage;
+            FrameLayout hit=new FrameLayout(this);
+            View dot=new View(this);
+            dot.setBackground(shape(active?(dark()?primary():0xff225e90):(dark()?0xff77879b:0xff9aaec3),4));
+            hit.addView(dot,new FrameLayout.LayoutParams(dp(active?20:7),dp(7),Gravity.CENTER));
+            hit.setSelected(active);
+            action(hit,"Tools page "+(target+1)+" of "+count,()->showToolsPage(target,count));
+            dots.addView(hit,dp(48),dp(48));
         }
     }
     private LinearLayout row(){
@@ -1281,8 +1373,9 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private boolean canSuggest(){
-        return clipboardManager!=null&&live==null&&visible()&&!clipboardBlocked()&&
-                !terminalConnection()&&getCurrentInputConnection()!=null;
+        return clipboardManager!=null&&live==null&&visible()&&
+                clipboardEnabled()&&!terminalConnection()&&getCurrentInputConnection()!=null&&
+                (!protectedField()||RecentClip.maskedField(getCurrentInputEditorInfo()));
     }
     private void watchClips(){
         if(watching||!canSuggest())return;
@@ -1293,26 +1386,77 @@ public final class KeyboardService extends InputMethodService {
         }catch(RuntimeException unavailable){stopClips();}
     }
     private void stopClips(){
+        collectNext=false;
+        clearHistoryLabels();
         if(watching){
             watching=false;
             try{clipboardManager.removePrimaryClipChangedListener(onClip);}catch(RuntimeException ignored){}
         }
         main.removeCallbacks(expireClip);
+        main.removeCallbacks(pendingClipRefresh);
         suggestion=null;
         if(clipLabel!=null){clipLabel.setText("");clipLabel=null;}
     }
     private void refreshClip(){
         if(!watching)return;
         if(!canSuggest()){stopClips();return;}
+        // Defer clipboard-driven re-layout until UP/CANCEL, including candidate and history taps.
+        main.removeCallbacks(pendingClipRefresh);
+        if(pressed(surface)){
+            main.postDelayed(pendingClipRefresh,60);
+            return;
+        }
         RecentClip next=null;
-        try{next=RecentClip.inspect(clipboardManager,getCurrentInputEditorInfo(),dismissed);}
-        catch(RuntimeException ignored){/* unavailable or restricted by Android */}
-        if(next==null&&suggestion==null)return;
+        EditorInfo editor=getCurrentInputEditorInfo();
+        boolean collect=collectNext&&historyEnabled();
+        collectNext=false;
+        try{
+            next=RecentClip.inspect(clipboardManager,editor,dismissed,collect?history:null);
+            if(collect)scheduleHistoryExpiry();
+            if(next==null&&historyEnabled()&&NumberPad.requested(inputType())&&dismissed==0){
+                ArrayList<ClipHistory.Item> matches=history.matching(inputType(),0);
+                if(!matches.isEmpty())next=new RecentClip(matches.get(0));
+            }
+        }catch(RuntimeException ignored){/* unavailable or restricted by Android */}
+        if(next==null&&suggestion==null&&!clipboard)return;
         if(clipLabel!=null)clipLabel.setText("");
         suggestion=next;
         main.removeCallbacks(expireClip);
-        if(next!=null)main.postDelayed(expireClip,next.time+RecentClip.TTL-System.currentTimeMillis());
-        render();
+        if(next!=null&&next.saved==null)main.postDelayed(expireClip,next.time+RecentClip.TTL-System.currentTimeMillis());
+        if(!panelOpen()||clipboard)render();
+    }
+    private boolean pressed(View v){
+        if(v==null)return false;
+        if(v.isPressed())return true;
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++)if(pressed(group.getChildAt(i)))return true;
+        }
+        return false;
+    }
+    private boolean historyEnabled(){
+        return !clipboardBlocked()&&!terminalConnection()&&pref(ClipHistory.KEY,false);
+    }
+    private void clearHistoryLabels(){
+        for(TextView label:historyLabels)label.setText("");
+        historyLabels.clear();
+    }
+    private void clearHistory(){
+        main.removeCallbacks(expireHistory);
+        history.clear();clearHistoryLabels();
+        if(suggestion!=null&&suggestion.saved!=null){
+            suggestion=null;
+            if(clipLabel!=null){clipLabel.setText("");clipLabel=null;}
+        }
+    }
+    private void scheduleHistoryExpiry(){
+        main.removeCallbacks(expireHistory);
+        long delay=history.prune(System.currentTimeMillis());
+        if(delay>0)main.postDelayed(expireHistory,delay);
+    }
+    private void expireHistory(){
+        scheduleHistoryExpiry();
+        if(clipboard||suggestion!=null&&suggestion.saved!=null)refreshClip();
     }
     private void hideClip(){
         if(suggestion==null)return;
@@ -1325,10 +1469,13 @@ public final class KeyboardService extends InputMethodService {
     private void clipActions(LinearLayout bar){
         EditorInfo editor=getCurrentInputEditorInfo();
         InputConnection target=getCurrentInputConnection();
-        long stamp=suggestion.time;
+        RecentClip item=suggestion;
+        long revision=clipRevision;
+        int field=editor.fieldId,type=editor.inputType;
         TextView label=new TextView(this);
+        if(clipLabel!=null)clipLabel.setText("");
         clipLabel=label;
-        label.setText(suggestion.label);
+        label.setText(item.label);
         label.setTextColor(fg());
         label.setGravity(Gravity.CENTER);
         label.setSingleLine();
@@ -1336,69 +1483,100 @@ public final class KeyboardService extends InputMethodService {
         label.setPadding(dp(14),0,dp(14),0);
         label.setSaveEnabled(false);
         plate(label,normal(),18,4,6);
-        action(label,"Paste recent clipboard item",()->{
+        action(label,item.masked?"Insert masked clipboard item":item.saved!=null?"Insert recent number":"Paste recent clipboard item",()->{
             if(!canSuggest()||editor!=getCurrentInputEditorInfo()||target!=getCurrentInputConnection()||
-                    suggestion==null||stamp!=suggestion.time)return;
-            RecentClip item=suggestion;
+                    suggestion!=item||revision!=clipRevision||editor.fieldId!=field||editor.inputType!=type)return;
             hideClip();
             try{
                 if(canSuggest()&&editor==getCurrentInputEditorInfo()&&target==getCurrentInputConnection()&&
-                        !item.paste(clipboardManager,editor,target))message("Paste unavailable here");
+                        !(item.saved==null?item.paste(clipboardManager,editor,target):pasteSaved(target,item.saved)))
+                    message("Paste unavailable here");
             }catch(RuntimeException ignored){message("Paste unavailable here");}
         });
+        label.setOnTouchListener(LetterRow::release);
         bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
         icon(bar,"close","Dismiss clipboard suggestion",mod(),()->hideClip());
     }
-    private boolean clipboardBlocked(){
-        return protectedField()||store==null||!store.prefs.getBoolean("clipboardActions",true);
+    private boolean clipboardEnabled(){
+        return store!=null&&store.prefs.getBoolean("clipboardActions",true);
     }
-    private void clipboardPanel(int height){
-        boolean restricted=clipboardBlocked();
+    private boolean clipboardBlocked(){
+        return protectedField()||terminalConnection()||!clipboardEnabled();
+    }
+    private boolean pasteSaved(InputConnection target,ClipHistory.Item item){
+        return target==getCurrentInputConnection()&&canSuggest()&&historyEnabled()&&history.contains(item)&&
+                RecentClip.compatible(item.value,inputType())&&target.commitText(item.value,1);
+    }
+    private void clipboardPanel(){
+        boolean restricted=clipboardBlocked(),enabled=historyEnabled();
         int direction=getResources().getConfiguration().getLayoutDirection();
-        LinearLayout top=row();
-        LinearLayout paste=new LinearLayout(this);
-        paste.setGravity(Gravity.CENTER_VERTICAL);
-        paste.setLayoutDirection(direction);
-        Glyph icon=new Glyph(this,"clipboard",fg(),23);
-        paste.addView(icon,dp(32),-1);
-        LinearLayout copy=new LinearLayout(this);
-        copy.setGravity(Gravity.CENTER_VERTICAL);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        TextView title=new TextView(this);
-        title.setText("Paste");
-        title.setTextColor(fg());
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextSize(15);
-        copy.addView(title);
-        if(height>=58){
-            TextView detail=new TextView(this);
-            detail.setText("Handled by the current app");
-            detail.setTextColor(dark()?0xffc4cfdf:0xff526477);
-            detail.setMaxLines(1);
-            fit(detail,10,13);
-            copy.addView(detail,new LinearLayout.LayoutParams(-1,dp(20)));
+        if(restricted||!canSuggest())return;
+        if(suggestion!=null)clipActions(row());
+        if(enabled){
+            ArrayList<ClipHistory.Item> items=history.matching(inputType(),suggestion==null?0:suggestion.time);
+            LinearLayout heading=row();
+            heading.setLayoutDirection(direction);
+            TextView title=new TextView(this);
+            title.setText("Recent · 3 min");
+            title.setTextColor(fg());
+            title.setGravity(Gravity.CENTER);
+            add(heading,title,1.6f,48,0);
+            tool(heading,"Clear","Clear clipboard history",48,mod(),true,()->{
+                if(historyEnabled()){clearHistory();render();}
+            });
+            if(!items.isEmpty()){
+                ScrollView scroll=new ScrollView(this);
+                scroll.setSaveEnabled(false);
+                LinearLayout list=new LinearLayout(this);
+                list.setOrientation(LinearLayout.VERTICAL);
+                scroll.addView(list,-1,-2);
+                surface.addView(scroll,-1,dp(Math.min(items.size(),suggestion==null?2:1)*48));
+                for(ClipHistory.Item item:items)historyRow(list,item,direction);
+            }else if(suggestion==null){
+                TextView empty=new TextView(this);
+                empty.setText("No compatible recent copies");
+                empty.setTextColor(fg());empty.setGravity(Gravity.CENTER);
+                add(row(),empty,1,48,0);
+            }
+        }else{
+            TextView note=new TextView(this);
+            note.setText("Keep 4 short copies in memory for 3 minutes. Only new copies while visible. Avoid secrets.");
+            note.setGravity(Gravity.CENTER);
+            note.setMaxLines(3);fit(note,11,14);note.setTextColor(fg());
+            note.setPadding(dp(10),0,dp(10),0);
+            add(row(),note,1,56,0);
+            tool(row(),"Enable recent history","Enable recent history",48,mod(),true,()->{
+                if(canSuggest()&&!clipboardBlocked())store.prefs.edit().putBoolean(ClipHistory.KEY,true).apply();
+            });
         }
-        paste.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        Glyph arrow=new Glyph(this,"forward",fg(),18);
-        if(direction==View.LAYOUT_DIRECTION_RTL)arrow.setScaleX(-1);
-        paste.addView(arrow,dp(24),-1);
-        action(paste,"Paste from clipboard",()->editorAction(android.R.id.paste));
-        plate(paste,normal(),18,3,3);
-        paste.setPaddingRelative(dp(12),0,dp(12),0);
-        if(restricted)disable(paste);
-        add(top,paste,1,height+8,0);
-
         LinearLayout actions=row();
         actions.setLayoutDirection(direction);
-        clipboardCard(actions,"copy","Copy","Copy selection",height,restricted,()->editorAction(android.R.id.copy));
-        clipboardCard(actions,"cut","Cut","Cut selection",height,restricted,()->editorAction(android.R.id.cut));
-        clipboardCard(actions,"lock","Privacy","Clipboard privacy settings",height,false,()->openSettings("clipboard"));
-        TextView note=new TextView(this);
-        note.setText("No clipboard history");
-        note.setTextColor(fg());
-        note.setGravity(Gravity.CENTER);
-        fit(note,10,13);
-        row().addView(note,new LinearLayout.LayoutParams(-1,dp(height-8)));
+        clipboardCard(actions,"copy","Copy","Copy selection",56,false,()->editorAction(android.R.id.copy));
+        clipboardCard(actions,"cut","Cut","Cut selection",56,false,()->editorAction(android.R.id.cut));
+        clipboardCard(actions,"lock","Privacy","Clipboard privacy settings",56,false,()->openSettings("clipboard"));
+    }
+    private void historyRow(LinearLayout list,ClipHistory.Item item,int direction){
+        EditorInfo editor=getCurrentInputEditorInfo();
+        InputConnection target=getCurrentInputConnection();
+        int field=editor.fieldId,type=editor.inputType;
+        LinearLayout bar=new LinearLayout(this);
+        bar.setLayoutDirection(direction);
+        TextView text=new TextView(this);
+        text.setText(item.label);text.setGravity(Gravity.CENTER);text.setTextColor(fg());
+        text.setSingleLine();text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.setPadding(dp(12),0,dp(12),0);text.setSaveEnabled(false);
+        historyLabels.add(text);
+        plate(text,normal(),14,4,3);
+        action(text,"Insert recent copy",()->{
+            if(editor!=getCurrentInputEditorInfo()||editor.fieldId!=field||editor.inputType!=type)return;
+            try{if(!pasteSaved(target,item))message("Paste unavailable here");}
+            catch(RuntimeException ignored){message("Paste unavailable here");}
+        });
+        add(bar,text,1,48,0);
+        icon(bar,"close","Remove recent copy",mod(),()->{
+            if(historyEnabled()){history.remove(item);scheduleHistoryExpiry();render();}
+        });
+        list.addView(bar,-1,dp(48));
     }
     private void clipboardCard(LinearLayout row,String symbol,String label,String description,int height,
                                boolean restricted,Runnable click){
@@ -1441,6 +1619,14 @@ public final class KeyboardService extends InputMethodService {
     private void navigate(Page destination){
         if(NumberPad.requested(inputType())&&KeyboardLogic.password(inputType()))return;
         if(live!=null&&!owns(generation)){abort();return;}
+        // Switching from a visible preview to letters must free the word strip immediately.
+        if(destination==Page.TYPING&&page==Page.VOICE&&suggestion!=null&&!protectedField()){
+            dismissed=suggestion.time;
+            suggestion=null;
+            main.removeCallbacks(expireClip);
+            if(clipLabel!=null){clipLabel.setText("");clipLabel=null;}
+            page=destination;closePanels();render();return;
+        }
         // Toolbar pins can include the reciprocal shortcut. Refresh its icon and label if so.
         boolean keepToolbar=wordStrip==null&&!(destination==Page.TYPING&&language!=null&&
                 language.enabled(LanguageSettings.PREDICT))&&page!=Page.NUMBERS&&destination!=Page.NUMBERS&&!panelOpen()&&mode!=3&&!Shortcut.pins(savedPins()).contains(Shortcut.VOICE);
@@ -1472,7 +1658,7 @@ public final class KeyboardService extends InputMethodService {
         String label="Key borders · "+(borders()?"On":"Off");
         tool(controls,label,label,48,borders()?primary():normal(),true,
                 ()->store.prefs.edit().putBoolean("keyBorders",!borders()).apply());
-        tool(controls,"Done","Finish theme",48,mod(),true,()->{theming=false;render();});
+        tool(controls,"Done","Finish theme",48,mod(),true,()->{mode=symbolPage();theming=false;render();});
     }
     private void resizePanel(int h){
         LinearLayout size=row();
@@ -1480,7 +1666,7 @@ public final class KeyboardService extends InputMethodService {
         tool(size,h+" dp","Reset to 48 dp",48,mod(),true,()->height(48));
         tool(size,"+","Increase key height",48,normal(),h<64,()->height(Math.min(64,h+4)));
         LinearLayout confirm=row();
-        tool(confirm,"Done","Finish resizing",48,primary(),true,()->{resizing=false;render();});
+        tool(confirm,"Done","Finish resizing",48,primary(),true,()->{mode=symbolPage();resizing=false;render();});
     }
     private void height(int value){
         store.prefs.edit().putInt("height",value).apply();
@@ -1489,12 +1675,13 @@ public final class KeyboardService extends InputMethodService {
     }
     private void voiceKeys(){
         LinearLayout edits=row();
-        View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
-        repeat(del);
-        TextView space=key(edits,"Space","Insert space • hold for Android keyboard picker",1.5f,48,normal(),14,()->text(" "));
+        edits.setLayoutDirection(pref("mirrorVoice",false)?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        TextView space=key(edits,"Space","Insert space • hold for Android keyboard picker",1.25f,48,normal(),14,()->text(" "));
         space.setOnLongClickListener(this::holdSpace);
         key(edits,fa?"،":",","Comma",1,48,mod(),20,()->text(fa?"،":","));
         key(edits,".","Full stop",1,48,mod(),20,()->text("."));
+        View del=glyph(edits,"back","Delete",1,48,mod(),fg(),21,this::erase);
+        repeat(del);
         if(padShortcut())pageKey(edits,Page.NUMBERS,1,48);
         pageKey(edits,Page.TYPING,1,48);
         glyph(edits,"enter","Enter or editor action",1,48,mod(),fg(),21,this::enter);
@@ -1518,6 +1705,7 @@ public final class KeyboardService extends InputMethodService {
             LinearLayout top=row();
             pageKey(top,Page.TYPING,1,h);
             if(!numeric)pageKey(top,Page.VOICE,1,h);
+            else if(!clipboardBlocked())glyph(top,"clipboard","Clipboard",1,h,mod(),fg(),21,()->runTool(Shortcut.PASTE));
             for(int i=2;i<extra.length();i++)padSymbol(top,extra,i,h);
             glyph(top,"globe","Choose system keyboard",1,h,mod(),fg(),21,this::picker);
         }
@@ -1775,6 +1963,7 @@ public final class KeyboardService extends InputMethodService {
     private void render(){render(false);}
     private void render(boolean keepToolbar){
         if(surface==null)return;
+        clearHistoryLabels();
         // Keep the same attached recording bar, including its live PCM history and controls.
         View header=review==null?recording:review;
         boolean keep=live==null?keepToolbar:surface.getChildAt(0)==header;
@@ -1792,7 +1981,12 @@ public final class KeyboardService extends InputMethodService {
         boolean numbers=store!=null&&store.prefs.getBoolean("numberRow",false);
         int panelH=(4*h+(numbers?h-8:0))/3;
         boolean autoPad=page==Page.NUMBERS&&NumberPad.requested(inputType());
-        if(autoPad&&suggestion!=null&&canSuggest())clipActions(row());
+        if(autoPad&&suggestion!=null&&canSuggest()&&!clipboard)clipActions(row());
+        if(autoPad&&clipboard){
+            LinearLayout top=row();
+            icon(top,"return","Close panel",primary(),()->{closePanels();render();});
+            pad(top,1);
+        }
         if(!keep&&!autoPad){
             if(live!=null)surface.addView(header,new LinearLayout.LayoutParams(-1,review==null?dp(48):-2));
             else toolbar(width-inset-6);
@@ -1819,23 +2013,13 @@ public final class KeyboardService extends InputMethodService {
         }else if(writing!=null)writing.draw(panelH);
         else if(tools){
             boolean ai=languageAllowed(LanguageSettings.ENABLE);
-            int tileH=ai?Math.max(42,panelH-14):panelH;
-            cachedRows(grid,tileH+":"+dark()+":"+page+":"+clipboardBlocked(),()->expandedTools(tileH));
-            if(ai){
-                LinearLayout tile=row();
-                tile.setMinimumHeight(dp(48));
-                plate(tile,mod(),16,6,3);
-                action(tile,"Open writing tools",()->{closePanels();openWriting();render();});
-                tile.addView(new Glyph(this,"writing",fg(),21),dp(32),dp(40));
-                TextView label=new TextView(this);
-                label.setText(language.ready(language.selected())?"Writing":"Set up writing");
-                label.setTextColor(fg());
-                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                tile.addView(label);
-
-            }
+            int columns=width-inset<320?3:4;
+            int height=4*h+(numbers?h-8:0);
+            String key=height+":"+columns+":"+dark()+":"+page+":"+clipboardBlocked()+":"+toolPage+":"+ai+
+                    ":"+(ai&&language.ready(language.selected()));
+            cachedRows(grid,key,()->expandedTools(height,columns,ai));
         }
-        else if(clipboard)clipboardPanel(panelH);
+        else if(clipboard)clipboardPanel();
         else if(editing)editPanel(panelH);
         else if(resizing)resizePanel(normalH);
         else if(theming)themePanel();

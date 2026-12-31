@@ -60,7 +60,7 @@ public final class SettingsActivity extends Activity {
         }
         if(example!=null&&("keyBorders".equals(key)||"theme".equals(key)||"height".equals(key)||
                 "typingActive".equals(key)||"typingLayouts".equals(key)||"numberRow".equals(key)||
-                NumberPad.SHORTCUT.equals(key)))example.refresh();
+                NumberPad.SHORTCUT.equals(key)||"mirrorVoice".equals(key)||"openTyping".equals(key)))example.refresh();
         if("height".equals(key)&&heightSlider!=null){
             int value=prefs.getInt(key,48);
             heightSlider.setProgress(value);
@@ -325,7 +325,14 @@ public final class SettingsActivity extends Activity {
     }
     private void preferences(){
         preview();
-        SettingsUi.Group group=ui.group("Keys");
+        SettingsUi.Group group=ui.group("Opening surface");
+        group.toggle("keyboard","Open on Keyboard","Off opens Voice. The microphone waits for a tap. Numeric and private fields use their own layout.",
+                "openTyping",false);
+        group.toggle("hand","Left-handed voice row","Mirror the voice shortcuts only. Letter keys stay in place.",
+                "mirrorVoice",false);
+        group.toggle("numbers","Keep ?123 open","Stay on symbols until you switch. Turn off to return to letters after Space.",
+                "keepSymbols",true);
+        group=ui.group("Keys");
         group.toggle("numbers","Number row","Show digits in a separate row instead of small number hints.",
                 "numberRow",false);
         group.toggle("numbers","Number pad shortcut","Show 123 beside the keyboard key. Numeric fields always open the number pad.",
@@ -384,8 +391,10 @@ public final class SettingsActivity extends Activity {
     }
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
-        g.toggle("clipboard","Clipboard actions","Allow Paste, Copy and Cut from the keyboard. These stay blocked in private fields and the Termux terminal.","clipboardActions",true);
-        g.entry("lock","No clipboard history","A recent copy can appear for one minute while typing. Tap to paste or dismiss it. Private items and codes use a generic label.",null);
+        g.toggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true);
+        g.toggle("copy","Recent history","Remember up to 4 short text copies made while the keyboard is visible for 3 minutes in memory. Turning it off clears them. Unmarked secrets may be hard to detect.",
+                ClipHistory.KEY,false);
+        g.entry("lock","Current copy","One-minute preview. Private items are masked. Tap once to ask the app to paste. History needs Clipboard actions.",null);
     }
     private void ai(){
         LanguageSettings config=new LanguageSettings(this,store.prefs);

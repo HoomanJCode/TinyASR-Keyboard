@@ -1,6 +1,6 @@
-# Android view checks for 0.9.2
+# Android view checks for 0.10.2
 
-Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog is unchanged, verify the new JNI libraries, compare the certificate before attempting any update, and check the manifest says 0.9.2 (11), both ABIs are present and `zipalign -c -P 16 4` passes.
+Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog is unchanged, verify the new JNI libraries, compare the certificate before attempting any update, and check the manifest says 0.10.2 (14), both ABIs are present and `zipalign -c -P 16 4` passes.
 
 ## One view run
 
@@ -43,3 +43,5 @@ frames = render(pitch + """
 - Check keyboard and PIN routing, decimal and signed flags, phone and date symbols and the optional 123 shortcut. Change Theme and Preferences and inspect the inert sample. Use only synthetic clips to verify the clipboard toolbar, redaction, expiry, image permissions and private-field suppression.
 
 Report host view timings separately from device behavior. The simulated terminal does not exercise a real shell. Record any inconsistent speech replays separately from visual findings.
+
+Run `python3 tests/views/web_paste.py` with Python Playwright and Chromium to check grouped numbers and four- and six-digit codes in ordinary, paste-aware and restrictive web inputs. This isolated receiving-app fixture uses synthetic data. Test actual Android browser dispatch and OEM behavior separately.

@@ -356,7 +356,9 @@ public class LanguageViewsTest {
 
         Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
         root=openAI();
-        for(int i=0;i<200&&!config.ready(model);i++){idle(50);Thread.sleep(25);}
+        // The verifier updates preferences before posting the UI refresh. Advancing the
+        // paused looper once cannot guarantee the worker has posted its last callback.
+        for(int i=0;i<200&&(!config.ready(model)||!hasText(root,"Ready"));i++){idle(50);Thread.sleep(25);}
         idle(100);
         assertTrue(config.ready(model));
         assertTrue(hasText(root,"Ready"));
@@ -371,7 +373,7 @@ public class LanguageViewsTest {
         assertTrue(config.files.path(model).setLastModified(stamp+5000));
         assertFalse(config.ready(model));
         root=openAI();
-        for(int i=0;i<200&&!config.damaged(model);i++){idle(50);Thread.sleep(25);}
+        for(int i=0;i<200&&(!config.damaged(model)||!hasText(root,"File damaged"));i++){idle(50);Thread.sleep(25);}
         idle(100);
         assertTrue(config.damaged(model));
         assertTrue(hasText(root,"File damaged"));
