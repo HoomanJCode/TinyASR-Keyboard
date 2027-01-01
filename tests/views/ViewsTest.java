@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.media.AudioRecord;
 import android.os.SystemClock;
 import android.text.*;
+import android.text.InputFilter;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -31,6 +32,15 @@ import static org.junit.Assert.*;
 @Config(sdk=34,qualifiers="w360dp-h800dp-xhdpi",shadows=ViewsTest.PickerShadow.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class ViewsTest {
+    private WritingService writingService;
+    @Before public void connectWritingService(){
+        android.app.Application app=RuntimeEnvironment.getApplication();
+        writingService=Robolectric.buildService(WritingService.class).create().get();
+        Intent intent=new Intent(app,WritingService.class);
+        Shadows.shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(intent,
+                intent.getComponent(),writingService.onBind(intent));
+    }
+    @After public void disconnectWritingService(){writingService.onDestroy();}
     // Robolectric 4.14 does not track requests to show Android's input-method picker.
     @Implements(InputMethodManager.class)
     public static class PickerShadow extends ShadowInputMethodManager {
@@ -83,7 +93,10 @@ public class ViewsTest {
     }
     @Before public void open()throws Exception{
         org.robolectric.shadows.ShadowApplication.getInstance().grantPermissions(android.Manifest.permission.RECORD_AUDIO);
-        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        openWith(VoiceTypingService.class);
+    }
+    private void openWith(Class<? extends KeyboardService> component)throws Exception{
+        ime=Robolectric.buildService(component).create().get();
         picker=org.robolectric.shadow.api.Shadow.extract(ime.getSystemService(Context.INPUT_METHOD_SERVICE));
         store=new ModelStore(ime);
         store.selectSpeech(Arrays.asList("en","fa"));
@@ -180,7 +193,7 @@ public class ViewsTest {
                     start();
                     String suffix=w+"-"+language+"-"+(theme==1?"light":"dark");
                     shot("voice-"+suffix);
-                    assertEquals(200,view.getHeight());
+                    assertEquals(312,view.getHeight());
                     View bar=view.getChildAt(0);
                     tap("Show typing keyboard");
                     assertSame(bar,view.getChildAt(0));
@@ -329,7 +342,7 @@ public class ViewsTest {
     private void spaceTapCancelHold(String name){
         idle(32);
         View space=button(name);
-        assertTrue(space.getContentDescription().toString().contains("hold for Android keyboard picker"));
+        assertTrue(space.getContentDescription().toString().contains("swipe horizontally"));
         int timeout=ViewConfiguration.getLongPressTimeout()+50;
         touch(space,MotionEvent.ACTION_DOWN,0,0);
         touch(space,MotionEvent.ACTION_UP,0,40);
@@ -343,12 +356,12 @@ public class ViewsTest {
         assertEquals(1,commits);
         touch(space,MotionEvent.ACTION_DOWN,0,0);
         idle(timeout);
-        assertEquals(1,picker.requests);
+        assertEquals(0,picker.requests);
         assertNull(find(view,"Use English"));
         touch(space,MotionEvent.ACTION_MOVE,34,20);
         touch(space,MotionEvent.ACTION_UP,34,20);
         idle(100);
-        assertEquals(1,picker.requests);
+        assertEquals(0,picker.requests);
         assertEquals(0,cursor);
         assertEquals(1,commits);
         assertEquals("existing ",field.toString());
@@ -365,18 +378,18 @@ public class ViewsTest {
         assertEquals(KeyEvent.KEYCODE_DPAD_LEFT,cursor);
         touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
         idle(100);
-        assertEquals(1,picker.requests);
+        assertEquals(0,picker.requests);
         assertEquals(1,commits);
         assertTrue(button("Switch typing language").performLongClick());
-        assertEquals(2,picker.requests);
+        assertEquals(1,picker.requests);
     }
     @Test public void voiceSpace(){
         spaceTapCancelHold("Insert space");
         assertFalse(button("Show typing keyboard").isLongClickable());
         tap("Show typing keyboard");
-        assertEquals(1,picker.requests);
+        assertEquals(0,picker.requests);
         tap("Open tools");tap("Tools page 2");tap("Choose system keyboard");
-        assertEquals(2,picker.requests);
+        assertEquals(1,picker.requests);
     }
     @Test public void hiddenBeforeSpaceHold()throws Exception{
         tap("Show typing keyboard");
@@ -516,11 +529,7 @@ public class ViewsTest {
         tap("Start dictation");
         waitFor(()->clip.samples>=84800);
         shot("voice-listening-fa-dark");
-        blockedSpace("Insert space");
-        switchDuringTake(true,true);
-        switchDuringTake(false,true);
-        blockedSpace("Insert space");
-        tap("Stop dictation");
+        tap("Insert space");
         ime.onWindowHidden();
         assertFalse(view.getKeepScreenOn());
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
@@ -530,19 +539,7 @@ public class ViewsTest {
         assertEquals("existing",field.toString());
     }
 
-    private void blockedSpace(String name){
-        View space=button(name);
-        String before=field.toString();
-        assertFalse(space.isEnabled());
-        touch(space,MotionEvent.ACTION_DOWN,0,0);
-        touch(space,MotionEvent.ACTION_UP,0,ViewConfiguration.getLongPressTimeout()+50);
-        idle(32);
-        assertEquals(0,picker.requests);
-        assertEquals(0,commits);
-        if(revisions==0)assertEquals(before,field.toString());
-    }
 
-    // Dispatch through the root, including hit testing, Android click posting and the resulting draw.
     private long timed(String action,String next){
         idle(100);
         layout();
@@ -619,38 +616,6 @@ public class ViewsTest {
         assertEquals("existing"+sequence,field.toString());
         assertEquals(sequence.length(),commits);
     }
-    private void switchDuringTake(boolean letters,boolean listening){
-        AudioRecord recorder=activeClip.device;
-        assertNotNull(recorder);
-        LiveDictation take=ReflectionHelpers.getField(ime,"live");
-        EditorDraft owned=ReflectionHelpers.getField(ime,"draft");
-        View bar=view.getChildAt(0);
-        assertNotNull(take);
-        if(TermuxInput.terminal(info))assertNull(owned);else assertNotNull(owned);
-        DictationState.Phase phase=listening?DictationState.Phase.LISTENING:DictationState.Phase.PAUSED;
-        assertEquals(phase,take.state.phase());
-        String toLetters="Show typing keyboard",toVoice="Show voice pad";
-        timed(letters?toLetters:toVoice,letters?toVoice:toLetters);
-        assertSame(bar,view.getChildAt(0));
-        assertSame(recorder,activeClip.device);
-        assertSame(take,ReflectionHelpers.getField(ime,"live"));
-        assertSame(owned,ReflectionHelpers.getField(ime,"draft"));
-        assertEquals(phase,take.state.phase());
-        assertEquals(listening,view.getKeepScreenOn());
-        assertEquals(0,commits);assertEquals(0,sends);assertEquals(0,picker.requests);
-        for(int i=1;i<view.getChildCount();i++){
-            ViewGroup row=(ViewGroup)view.getChildAt(i);
-            for(int j=0;j<row.getChildCount();j++){
-                View key=row.getChildAt(j);
-                assertEquals(key==button(letters?toVoice:toLetters)||key==find(view,"Show number pad")||
-                        (key==button("Enter or editor action")&&!TermuxInput.terminal(info)),key.isEnabled());
-            }
-        }
-        // Even an accessibility click on a disabled editor action must not send.
-        if(TermuxInput.terminal(info))button("Enter or editor action").performClick();
-        assertEquals(0,sends);
-        assertEquals(0,commits);
-    }
     @Test public void finalCorrectionBeforeAction()throws Exception{
         List<String> events=new ArrayList<>();
         InputConnection original=ime.getCurrentInputConnection();
@@ -675,12 +640,12 @@ public class ViewsTest {
                 tap("Start dictation");
                 LiveDictation take=ReflectionHelpers.getField(ime,"live");
                 LiveDictation.Listener listener=ReflectionHelpers.getField(take,"listener");
-                listener.partial("rough draft");idle(20);
+                listener.partial(0,"en","rough draft");idle(20);
                 View key=button("Enter or editor action");
                 tap(enter?"Enter or editor action":"Stop dictation");
-                key.performClick();
+                if(enter)key.performClick();
                 assertEquals(0,events.size());
-                listener.partial("late revision");
+                listener.partial(0,"en","late revision");
                 listener.done("Final wording.",null,"");
                 listener.done("duplicate",null,"");
                 idle(20);
@@ -691,6 +656,221 @@ public class ViewsTest {
             assertEquals("existing Final wording. Final wording.",field.toString());
         }finally{gate.countDown();}
     }
+    private AutoCloseable holdDecode() {
+        java.util.concurrent.CountDownLatch gate=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
+        worker.submit(()->{gate.await();return null;});
+        return ()->{ime.onWindowHidden();gate.countDown();};
+    }
+    private LiveDictation.Listener updates() {
+        LiveDictation take=ReflectionHelpers.getField(ime,"live");
+        return ReflectionHelpers.getField(take,"listener");
+    }
+
+    @Test public void keysAfterFinalCommitAndTimeout()throws Exception{
+        editor(false);
+        info.imeOptions=EditorInfo.IME_ACTION_SEND;
+        start();tap("Show typing keyboard");
+        try(AutoCloseable unused=holdDecode()){
+            source("jfk.pcm");tap("Start dictation");
+            LiveDictation.Listener events=updates();
+            events.partial(0,"en","Draft");idle(40);
+            assertEquals("existing Draft",field.toString());
+            tap("q");tap("Space •");tap("Period");tap("Delete");
+            tap("Enter or editor action");tap("Enter or editor action");
+            assertEquals("existing Draft",field.toString());
+            assertEquals(0,sends);assertEquals(0,commits);
+            events.segment(0,"en","Final",0);
+            events.done("",null,"");events.done("duplicate",null,"");
+            idle(60);
+            assertEquals("existing Finalq ",field.toString());
+            assertEquals(1,sends);
+            assertEquals(-1,BaseInputConnection.getComposingSpanStart(field));
+
+            source("jfk.pcm");tap("Start dictation");
+            events=updates();
+            events.partial(0,"en","reliable");idle(40);
+            tap("Period");
+            idle(5000);
+            assertEquals("existing Finalq reliable.",field.toString());
+            assertNull(ReflectionHelpers.getField(ime,"live"));
+            events.done("late completion",null,"");idle(80);
+            assertEquals("existing Finalq reliable.",field.toString());
+        }
+    }
+
+    @Test public void rollingCompositionAndEditorRejection()throws Exception{
+        editor(false);
+        start();
+        try(AutoCloseable unused=holdDecode()){
+            source("jfk.pcm");tap("Start dictation");
+            LiveDictation.Listener events=updates();
+            String prefix="existing";
+            for(int part=0;part<25;part++){
+                String lang=part%2==0?"en":"fa";
+                String segment=part%2==0?"stable chunk "+part+".":"بخش پایدار "+part+"،";
+                events.partial(part,lang,"transient draft");idle(25);
+                assertEquals(prefix.length(),BaseInputConnection.getComposingSpanStart(field));
+                assertTrue(field.length()-prefix.length()<30);
+                events.segment(part,lang,segment,0);idle(25);
+                prefix+=" "+segment;
+                assertEquals(prefix,field.toString());
+                assertEquals(-1,BaseInputConnection.getComposingSpanStart(field));
+                events.partial(part,lang,"late");idle(25);
+                assertEquals(prefix,field.toString());
+            }
+
+            // The receiving app accepts commitText but truncates the characters.
+            field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(field.length()+2)});
+            tap("Full stop");
+            events.segment(25,"en","Too much",0);
+            idle(80);
+            assertEquals(prefix+" T",field.toString());
+            assertNull(ReflectionHelpers.getField(ime,"live"));
+            assertEquals(0,sends);
+            assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("editor"));
+
+            field.setFilters(new InputFilter[0]);
+            source("jfk.pcm");tap("Start dictation");
+            events=updates();
+            tap("Full stop");
+            info.fieldId++;
+            start();
+            events.segment(0,"en","Stale",0);events.done("",null,"");idle(60);
+            assertEquals(prefix+" T",field.toString());
+        }
+    }
+
+    @Test public void legacyAcronymPreferenceDoesNotAlterSpeech()throws Exception{
+        editor(false);
+        store.setMode(new SpeechMode(store.speech(),"auto"));
+        try(AutoCloseable unused=holdDecode()){
+            for(boolean inline:new boolean[]{false,true}){
+                for(boolean enabled:new boolean[]{false,true}){
+                    field.replace(0,field.length(),"existing");
+                    Selection.setSelection(field,field.length());
+                    store.prefs.edit().putBoolean("liveTyping",inline).putBoolean("persianSpeechAcronyms",enabled).apply();
+                    start();source("jfk.pcm");tap("Start dictation");
+                    LiveDictation.Listener events=updates();
+                    String alias="یوآی را عوض کن";
+                    String expected="existing "+alias;
+                    if(inline){
+                        events.segment(0,"en",alias,0);idle(30);
+                        assertEquals(expected,field.toString());
+                    }else{
+                        events.partial(0,"fa",alias);idle(30);
+                        assertEquals("existing",field.toString());
+                    }
+                    tap("Stop dictation");
+                    events.done(inline?"":alias,null,"");idle(30);
+                    assertEquals(expected,field.toString());
+                    assertEquals(0,sends);
+                }
+            }
+        }
+    }
+
+    @Test public void continuousNativeReplayBeyondTwoMinutes()throws Exception{
+        rollingNativeReplay(false);
+    }
+
+    @Test public void termuxNativeReplayBeyondTwoMinutes()throws Exception{
+        rollingNativeReplay(true);
+    }
+
+    private void rollingNativeReplay(boolean termux)throws Exception{
+        boolean bilingual=Files.exists(ROOT.resolve("163.pcm"));
+        store.setMode(new SpeechMode(store.speech(),bilingual?"auto":"en"));
+        Pty pty=null;
+        if(termux){
+            store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).apply();
+            pty=terminal(InputType.TYPE_NULL);
+        }else{
+            editor(false);
+            start();
+        }
+        ShortBuffer sample=ByteBuffer.wrap(Files.readAllBytes(ROOT.resolve(bilingual?"163.pcm":"jfk.pcm")))
+                .order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+        final int speech=sample.limit();
+        final int cycle=speech+(bilingual?0:24000);
+        final int rounds=(130*16000+cycle-1)/cycle;
+        final int output=termux?126*16000:rounds*cycle+18*16000;
+        java.util.concurrent.atomic.AtomicInteger frames=new java.util.concurrent.atomic.AtomicInteger();
+        Set<AudioRecord> recorders=Collections.synchronizedSet(
+                Collections.newSetFromMap(new IdentityHashMap<>()));
+
+        java.util.concurrent.atomic.AtomicBoolean dead=new java.util.concurrent.atomic.AtomicBoolean();
+        ShadowAudioRecord.setSourceProvider(rec->{
+            recorders.add(rec);
+            return new ShadowAudioRecord.AudioRecordSource(){
+                public int readInShortArray(short[] dst,int offset,int size,boolean blocking){
+                    if(frames.get()>48000&&dead.compareAndSet(false,true))return AudioRecord.ERROR_DEAD_OBJECT;
+                    int first=frames.getAndAdd(size);
+                    for(int i=0;i<size;i++){
+                        int frame=first+i, within=frame%cycle;
+                        dst[offset+i]=frame<rounds*cycle&&within<speech?sample.get(within):0;
+                    }
+                    // Let native verification/load catch up during the first real-time seconds.
+                    boolean spoken=first<rounds*cycle&&first%cycle<speech;
+                    long nanosPerSample=first<56000?62500L:spoken?46000L:10500L;
+                    try{Thread.sleep(Math.max(1,size*nanosPerSample/1000000));}
+                    catch(InterruptedException stopped){Thread.currentThread().interrupt();return 0;}
+                    return size;
+                }
+            };
+        });
+        tap("Start dictation");
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(170);
+        int longest=0;
+        while(frames.get()<output&&System.nanoTime()<until){
+            Thread.sleep(20);idle(20);
+            LiveDictation active=ReflectionHelpers.getField(ime,"live");
+            String status="Recorder at "+frames.get()+"/"+output+" samples. "+
+                    org.robolectric.shadows.ShadowToast.getTextOfLatestToast();
+            assertNotNull(status,active);
+            assertEquals(status,DictationState.Phase.LISTENING,active.state.phase());
+            if(pty!=null)pty.check();
+            else{
+                int pending=BaseInputConnection.getComposingSpanStart(field);
+                if(pending>=0)longest=Math.max(longest,field.length()-pending);
+            }
+        }
+        assertTrue("Timed out at "+frames.get()+"/"+output+" replay samples",frames.get()>=output);
+        assertTrue(view.getKeepScreenOn());
+        assertEquals(2,recorders.size());
+        LiveDictation take=ReflectionHelpers.getField(ime,"live");
+        RollingPcm ring=ReflectionHelpers.getField(take,"pcm");
+        assertTrue("The PCM ring wrapped repeatedly",ring.wraps()>=4);
+        assertTrue("PCM stayed bounded",ring.highWater()<=LanguageRouter.MAX_ROLL
+                +2*LanguageRouter.WINDOW+LanguageRouter.HOP+6*AudioPipeline.OUT);
+        if(pty!=null){
+            tap("Stop dictation");
+            waitFor(()->find(view,"Insert one line")!=null);
+            String line=review().line();
+            assertTrue("Reviewed chunks preserve both languages",bilingual
+                    ? line.split("framework",-1).length>=4&&line.matches("(?s).*[آ-ی].*")
+                    : line.split("my fellow",-1).length>=8);
+            pty.check();
+            View confirm=button("Insert one line");
+            confirm.performClick();
+            confirm.performClick();
+            pty.check(line);
+            return;
+        }
+        assertTrue("Composing text stays bounded",longest>0&&longest<420);
+        assertTrue("Stable chunks committed while listening",commits>=8);
+        String text=field.toString();
+        assertTrue("Original text and native recognition retained",text.startsWith("existing "));
+        assertTrue("Repeated language content was preserved",bilingual
+                ? text.split("framework",-1).length>=4&&text.matches("(?s).*[آ-ی].*")
+                : text.split("my fellow",-1).length>=8);
+        tap("Full stop");
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        assertTrue(field.toString().endsWith("."));
+        assertEquals(-1,BaseInputConnection.getComposingSpanStart(field));
+        assertEquals(0,sends);
+    }
+
     @Test public void enterAfterFinal()throws Exception{
         store.setMode(new SpeechMode(store.speech(),"en"));
         for(boolean newline:new boolean[]{false,true}){
@@ -745,19 +925,16 @@ public class ViewsTest {
         assertTrue("inline revisions "+revisions,revisions>=2);
         assertEquals(8,BaseInputConnection.getComposingSpanStart((Spannable)field));
         shot("voice-live-en-light");
-        switchDuringTake(true,true);
         shot("listening-en-light");
         editorShot("live-en");
         System.out.printf(Locale.ROOT,"start to first test PCM %.3fms%n",(clip.firstSample-cold)/1e6);
         assertNull(find(view,"Pause dictation"));
         assertNull(find(view,"Accept dictation"));
-        blockedSpace("Space •");
         waitFor(()->clip.samples>=112000);
-        switchDuringTake(false,true);
         assertTrue(view.getKeepScreenOn());
         assertTrue(field.toString().startsWith("existing And"));
         View stop=button("Stop dictation");
-        timed("Stop dictation","Start dictation");
+        timed("Stop dictation","Finishing dictation");
         int reads=clip.reads;
         stop.performClick();
         assertFalse(view.getKeepScreenOn());
@@ -792,9 +969,10 @@ public class ViewsTest {
             }
         });
         tap("Start dictation");
-        waitFor(()->!view.getKeepScreenOn());
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        assertFalse(view.getKeepScreenOn());
         assertEquals(0,commits);
-        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().toString().contains("read failed"));
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("read failed"));
         org.robolectric.shadows.ShadowApplication.getInstance().denyPermissions(android.Manifest.permission.RECORD_AUDIO);
         start();
         tap("Open settings to allow microphone");
@@ -839,7 +1017,6 @@ public class ViewsTest {
         waitFor(()->revisions>=2);
         shot("listening-fa-light");
         editorShot("live-fa");
-        switchDuringTake(false,true);
         tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
         waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
@@ -866,7 +1043,8 @@ public class ViewsTest {
         int reads=first.reads;
         Clip second=source("jfk.pcm");
         long warm=System.nanoTime();
-        tap("Start dictation"); // no idle, sleep or decoder drain
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        tap("Start dictation");
         View restarted=button("Stop dictation");
         assertTrue(view.getKeepScreenOn());
         waitFor(()->second.samples>=640);
@@ -897,6 +1075,7 @@ public class ViewsTest {
         tap("Start dictation");
         tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
         tap("Start dictation");
         waitFor(()->clip.samples>0);
         info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD;
@@ -906,7 +1085,6 @@ public class ViewsTest {
         idle(300);
         assertEquals(reads,clip.reads);
         assertNull(ReflectionHelpers.getField(ime,"live"));
-        assertNull(ReflectionHelpers.getField(ime,"nextTake"));
         assertEquals("existing",field.toString());
         assertEquals(0,commits);
     }
@@ -950,7 +1128,6 @@ public class ViewsTest {
         Clip clip=source("jfk.pcm");
         tap("Start dictation");
         waitFor(()->clip.samples>=56000);
-        switchDuringTake(true,true);
         assertTrue(button("Stop dictation").isLongClickable());
         assertEquals(0,revisions);
         assertEquals("existing",field.toString());
@@ -1044,17 +1221,67 @@ public class ViewsTest {
         Clip clip=source("163.pcm");
         tap("Start dictation");
         waitFor(()->clip.samples>=48000);
-        switchDuringTake(true,true);
         waitFor(()->clip.samples>=128000);
-        switchDuringTake(false,true);
         assertTrue(store.speechMode().automatic());
         waitFor(()->clip.samples>=clip.pcm.limit());
         assertTrue(revisions>1);
         tap("Stop dictation");
         waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
-        assertEquals(1,commits);assertEquals(0,sends);
+        assertTrue(commits>=1);assertEquals(0,sends);
         String value=field.toString();
         assertTrue(value,value.startsWith("existing ")&&value.contains("framework")&&value.matches(".*[آ-ی].*"));
+    }
+    @Test public void blueThemeFollowsApprovedLayout()throws Exception {
+        editor(false);
+        start();
+        tap("Open tools");tap("Change keyboard theme");tap("Blue theme");tap("Finish theme");
+        assertEquals(BlueKeyboardTheme.ID,store.prefs.getInt("theme",0));
+        assertFalse(store.prefs.getBoolean("keyBorders",false));
+        layout();
+        View back=button("Delete"), enter=button("Enter or editor action");
+        assertEquals(enter.getLeft(),back.getLeft(),1);
+        assertEquals(enter.getWidth(),back.getWidth(),1);
+        assertTrue(button("Speech,").getWidth()<=140);
+        assertTrue(button("Speech,").getContentDescription().toString().contains("English"));
+        assertTrue(button("Voice Compose").isEnabled());
+        assertTrue(button("Insert space").getWidth()>button("Show typing keyboard").getWidth()*2);
+        shot("blue-voice");
+
+        store.prefs.edit().putBoolean("keyBorders",true).apply();
+        tap("Show typing keyboard");
+        store.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        tap("Space •");tap("h");tap("e");tap("l");
+        waitFor(()->find(view,"Complete word help")!=null);
+        shot("blue-qwerty");
+        assertEquals("existing hel",field.toString());
+        tap("Show voice pad");
+        Clip clip=source("jfk.pcm");tap("Start dictation");
+        waitFor(()->clip.samples>=52000);
+        shot("blue-listening");
+        tap("Stop dictation");
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        assertEquals(0,sends);
+
+        layout();
+        int wider=button("Insert space").getWidth();
+        store.prefs.edit().putBoolean(NumberPad.SHORTCUT,false).putBoolean("quickSwitch",false).apply();
+        layout();
+        assertNull(find(view,"Show number pad"));
+        assertNull(find(view,"Show typing keyboard"));
+        assertTrue(button("Insert space").getWidth()>wider);
+        store.prefs.edit().putBoolean("mirrorVoice",true).apply();
+        layout();
+        assertEquals(button("Enter or editor action").getLeft(),button("Delete").getLeft(),1);
+        assertTrue(button("Full stop").getLeft()>button("Enter or editor action").getLeft());
+
+        info.inputType=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        start();
+        assertNull(find(view,"Voice Compose"));
+        assertNull(find(view,"Switch speech language"));
+        assertTrue(button("1").isEnabled());
+        store.prefs.edit().putInt("theme",2).apply();
+        assertTrue(store.prefs.getBoolean("keyBorders",false));
+        assertTrue(button("1").isEnabled());
     }
     @Test public void keyBorders()throws Exception{
         Switch borders=setting("Key borders");
@@ -1071,7 +1298,7 @@ public class ViewsTest {
                 assertEquals(488,view.getHeight());
                 tap("Open tools");tap("Voice pad");
                 shot("voice-borders-"+suffix);
-                assertEquals(200,view.getHeight());
+                assertEquals(312,view.getHeight());
                 tap("Show typing keyboard");
             }
         }
@@ -1098,12 +1325,12 @@ public class ViewsTest {
         settingsTap(page,"Preferences");
         View root=page.getWindow().getDecorView();
         KeyboardPreview preview=ReflectionHelpers.getField(page,"example");
-        assertEquals(5,preview.getChildCount());
-        assertEquals(7,((ViewGroup)preview.getChildAt(4)).getChildCount());
-        option(root,"Number row").performClick();
         assertEquals(6,preview.getChildCount());
+        assertEquals(5,((ViewGroup)preview.getChildAt(4)).getChildCount());
+        option(root,"Number row").performClick();
+        assertEquals(7,preview.getChildCount());
         option(root,"Number pad shortcut").performClick();
-        assertEquals(6,((ViewGroup)preview.getChildAt(5)).getChildCount());
+        assertEquals(4,((ViewGroup)preview.getChildAt(5)).getChildCount());
         store.prefs.edit().putString("typingActive","fa").putInt("height",56).apply();
         assertEquals(11,((ViewGroup)preview.getChildAt(1)).getChildCount());
         assertTrue(preview.getContentDescription().toString().contains("56 dp"));
@@ -1121,6 +1348,58 @@ public class ViewsTest {
         }
         assertNull(clip.device);assertEquals(0,commits);
     }
+    @Test public void dedicatedKeyboardTestUsesActualIme()throws Exception {
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Try your keyboard");
+        View root=page.getWindow().getDecorView();
+        EditText fieldView=root.findViewWithTag("Try your keyboard input");
+        assertNotNull(fieldView);
+        assertFalse(fieldView.isSaveEnabled());
+        assertEquals(SettingsActivity.KEYBOARD_TEST_EDITOR,fieldView.getPrivateImeOptions());
+        assertTrue(fieldView.performClick()||fieldView.requestFocus());
+        connect(fieldView);
+        info.packageName=ime.getPackageName();
+        store.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        start();tap("Show typing keyboard");
+        for(char ch:"hello world ".toCharArray())tap(ch==' '?"Space •":String.valueOf(ch));
+        assertEquals("hello world ",fieldView.getText().toString());
+        assertFalse(store.prefs.contains(PersonalWords.DATA));
+        tap("h");tap("e");tap("l");
+        waitFor(()->find(view,"Complete word help")!=null);
+        tap("Complete word help");
+        assertEquals("hello world help",fieldView.getText().toString());
+        View clear=root.findViewWithTag("Clear");
+        assertNotNull(clear);assertTrue(clear.performClick());
+        assertEquals(0,fieldView.length());
+        page.onBackPressed();settingsTap(page,"Try your keyboard");
+        assertEquals(0,((EditText)page.getWindow().getDecorView()
+                .findViewWithTag("Try your keyboard input")).length());
+    }
+
+    @Test public void launcherIconRendersAtHomeScreenSizes()throws Exception {
+        int id=ime.getResources().getIdentifier("launcher","mipmap",ime.getPackageName());
+        assertTrue(id!=0);
+        android.graphics.drawable.Drawable loaded=ime.getDrawable(id);
+        assertTrue(loaded instanceof android.graphics.drawable.AdaptiveIconDrawable);
+        android.graphics.drawable.AdaptiveIconDrawable icon=(android.graphics.drawable.AdaptiveIconDrawable)loaded;
+        assertNotNull(icon.getMonochrome());
+        for(int size:new int[]{40,48,72}){
+            Bitmap image=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+            try{
+                icon.setBounds(0,0,size,size);
+                icon.draw(new Canvas(image));
+                int white=0,blue=0;
+                for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                    int value=image.getPixel(x,y);
+                    if(value==android.graphics.Color.WHITE)white++;
+                    if(value==0xff1385df)blue++;
+                }
+                assertTrue("Recognizable mark at "+size,white>size*size/8);
+                assertTrue("Visible blue surround at "+size,blue>size*size/4);
+            }finally{image.recycle();}
+        }
+    }
+
     @Test public void settingsTestField()throws Exception{
         Clip clip=source("jfk.pcm");
         tap("Keyboard settings");
@@ -1224,7 +1503,7 @@ public class ViewsTest {
             assertTrue(button("Space •").isEnabled());
             timed("Show voice pad","Show typing keyboard");
             assertSame(bar,view.getChildAt(0));
-            assertEquals(200,view.getHeight());
+            assertEquals(312,view.getHeight());
         }
         System.out.println("idle navigation end");
         View key=button("Show typing keyboard");
@@ -1417,8 +1696,6 @@ public class ViewsTest {
         assertTrue(rolling().getText().toString().startsWith("And"));
         shot("termux-listening");
         pty.check();
-        switchDuringTake(true,true);
-        switchDuringTake(false,true);
         waitFor(()->clip.samples>=112000);
         pty.check();
         View finish=button("Stop dictation");
@@ -1449,6 +1726,9 @@ public class ViewsTest {
     // invalid text, delivery errors and stale callbacks deterministically.
     private AutoCloseable scriptedTermux(){
         store.prefs.edit().putBoolean(TermuxInput.PREFERENCE,true).apply();
+        ShadowAudioRecord.setSourceProvider(rec->new ShadowAudioRecord.AudioRecordSource(){
+            public int readInShortArray(short[] dst,int offset,int size,boolean blocking){return 0;}
+        });
         java.util.concurrent.CountDownLatch gate=new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.ExecutorService worker=ReflectionHelpers.getField(ime,"worker");
         worker.submit(()->{gate.await();return null;});
@@ -1458,17 +1738,37 @@ public class ViewsTest {
         tap("Start dictation");
         LiveDictation take=ReflectionHelpers.getField(ime,"live");
         LiveDictation.Listener updates=ReflectionHelpers.getField(take,"listener");
-        updates.partial("Draft");idle(20);
+        updates.partial(0,"en","Draft");idle(20);
         assertEquals("Draft",rolling().getText().toString());
-        updates.partial("Corrected preview");idle(300);
+        updates.partial(0,"en","Corrected preview");idle(300);
         assertEquals("Corrected preview",rolling().getText().toString());
         tap("Stop dictation");
         assertFalse(view.getKeepScreenOn());
-        updates.partial("Late preview");
+        updates.partial(0,"en","Late preview");
         updates.done(finalText,null,"");
         idle(50);
         return updates;
     }
+    @Test public void termuxReviewLimitPreservesWholeChunks()throws Exception{
+        try(AutoCloseable gate=scriptedTermux()){
+            Pty pty=terminal(InputType.TYPE_NULL);
+            tap("Start dictation");
+            LiveDictation take=ReflectionHelpers.getField(ime,"live");
+            LiveDictation.Listener updates=ReflectionHelpers.getField(take,"listener");
+            String first="word ".repeat(740).trim();
+            updates.segment(0,"en",first,0);
+            idle(20);
+            updates.segment(1,"en","discard ".repeat(100),0);
+            idle(20);
+            updates.done("late words",null,"");
+            idle(20);
+            assertEquals(first,review().line());
+            pty.check();
+            tap("Insert one line");
+            pty.check(first);
+        }
+    }
+
     @Test public void termuxExactlyOnce()throws Exception{
         try(AutoCloseable gate=scriptedTermux()){
             for(int failure=0;failure<=2;failure++){
@@ -1480,7 +1780,7 @@ public class ViewsTest {
                 TextView displayed=ReflectionHelpers.getField(review(),"preview");
                 assertEquals(expected,displayed.getText().toString());
                 updates.done("Changed after review",null,"");
-                updates.partial("Late");idle(100);
+                updates.partial(0,"en","Late");idle(100);
                 assertEquals(expected,review().line());
                 pty.check();
                 pty.failure=failure;
@@ -1554,7 +1854,7 @@ public class ViewsTest {
                 org.robolectric.shadows.ShadowApplication.getInstance()
                         .grantPermissions(android.Manifest.permission.RECORD_AUDIO);
                 Pty fresh=terminal(0);
-                stale.partial("late");stale.done("late",null,"");
+                stale.partial(0,"en","late");stale.done("late",null,"");
                 insert.performClick();idle(250);
                 assertNull(find(view,"Insert one line"));
                 pty.check();other.check();fresh.check();
@@ -1619,29 +1919,147 @@ public class ViewsTest {
         pty.check();
     }
 
+    @Test public void pinyinConversion()throws Exception{
+        store.prefs.edit().putString("typingLayouts","zh-Hans,en").putString("typingActive","zh-Hans").apply();
+        editor(false);field.clear();Selection.setSelection(field,0);start();tap("Show typing keyboard");
+        tap("n");tap("i");idle(100);shot("pinyin");
+        tap("Convert to 你");tap("h");tap("a");tap("o");idle(100);tap("Convert to 好");
+        assertEquals("你好",field.toString());
+        tap("n");tap("i");idle(100);tap("More characters");
+        View stale=button("Convert to ");Selection.setSelection(field,0);stale.performClick();
+        assertEquals("你好ni",field.toString());
+        assertFalse(store.prefs.contains(PersonalWords.DATA));
+    }
+    @Test public void learnedSuggestions()throws Exception{
+        store.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).putBoolean("developerMode",true).apply();
+        editor(false);field.clear();Selection.setSelection(field,0);start();tap("Show typing keyboard");
+        for(char c:"hello world hello".toCharArray())tap(c==' '?"Space":String.valueOf(c));
+        idle(80);assertNotNull(button("Insert word world, learned pair"));
+        tap("Period");idle(80);shot("memory");
+        tap("Insert word world, learned pair");
+        assertEquals("hello world hello. world",field.toString());
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(settings,"Preferences");
+        View root=settings.getWindow().getDecorView();
+        assertTrue(option(root,"Learn word pairs").isChecked());
+        option(root,"Learn word pairs").performClick();
+        assertTrue(new PersonalWords(store.prefs).next("en","hello").isEmpty());
+        root.findViewWithTag("Clear learned words").performClick();
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle(80);
+        assertFalse(store.prefs.contains(PersonalWords.DATA));
+        option(root,"Learn word pairs").performClick();
+        for(int type:new int[]{0x81,0x91,0xe1,1}){
+            info.inputType=type;info.imeOptions=type==1?EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING:0;start();
+            if(find(view,"Show typing keyboard")!=null)tap("Show typing keyboard");
+            for(char c:"hello world ".toCharArray())tap(c==' '?"Space":String.valueOf(c));
+            assertFalse(store.prefs.contains(PersonalWords.DATA));
+        }
+    }
+    @Test public void personalizedAcrossServices()throws Exception{
+        store.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        editor(true);field.clear();Selection.setSelection(field,0);
+        store.prefs.edit().putString("typingActive","fa").apply();start();tap("Show typing keyboard");
+        for(char c:"سلام دوست ".toCharArray())tap(c==' '?"Space":String.valueOf(c));
+        KeyboardService previous=ime;
+        try{
+            openWith(KeyboardService.class);
+            assertNull(find(view,"Voice Compose"));
+            for(char c:"سلام".toCharArray())tap(String.valueOf(c));
+            idle(80);String previousLabel=button("Insert word دوست").getContentDescription().toString();tap("Insert word دوست");
+            assertEquals("سلام دوست سلام دوست",field.toString());
+            assertEquals("Insert word دوست",previousLabel);
+        }finally{previous.onDestroy();}
+    }
+    @Test public void developerOrigins()throws Exception{
+        Assume.assumeTrue(Files.exists(ROOT.resolve("command.pcm")));
+        LanguageSettings config=new LanguageSettings(ime,store.prefs);
+        LanguageModel model=LanguageModel.GEMMA;
+        Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
+        config.files.install(model,s->{});
+        config.checked(model,true);
+        android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();
+        mem.totalMem=mem.availMem=8L<<30;
+        Shadows.shadowOf(ime.getSystemService(android.app.ActivityManager.class)).setMemoryInfo(mem);
+        store.prefs.edit().putString(LanguageSettings.SELECT,model.name())
+                .putBoolean(LanguageSettings.PREDICT,true).putBoolean("developerMode",true).apply();
+        editor(false);field.clear();Selection.setSelection(field,0);start();tap("Show typing keyboard");
+        for(char c:"thank alice ".toCharArray())tap(c==' '?"Space":String.valueOf(c));
+        field.clear();Selection.setSelection(field,0);start();tap("Show typing keyboard");
+        for(char c:"thank ".toCharArray())tap(c==' '?"Space":String.valueOf(c));
+        idle(60);View local=button("Insert word alice, learned pair");
+        waitFor(()->find(view,"Insert word you, model")!=null);
+        assertSame(local,button("Insert word alice, learned pair"));
+        shot("sources");
+        local.performClick();assertEquals("thank alice ",field.toString());
+    }
+    @Test public void spokenCommand()throws Exception{
+        Assume.assumeTrue(Files.exists(ROOT.resolve("command.pcm")));
+        store.setMode(new SpeechMode(store.speech(),"en"));
+        Clip audio=source("command.pcm");
+        editor(false);start();tap("Voice Compose");assertNull(audio.device);
+        LanguageSettings config=new LanguageSettings(ime,store.prefs);
+        LanguageModel model=LanguageModel.GEMMA;
+        Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
+        config.files.install(model,s->{});
+        config.checked(model,true);
+        store.prefs.edit().putString(LanguageSettings.SELECT,model.name()).putBoolean(LanguageSettings.ENABLE,true).apply();
+        android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();
+        mem.totalMem=mem.availMem=8L<<30;
+        Shadows.shadowOf(ime.getSystemService(android.app.ActivityManager.class)).setMemoryInfo(mem);
+        tap("Voice Compose");waitFor(()->audio.samples>=audio.pcm.limit());
+        assertTrue(button("Enter or editor action").isEnabled());
+        assertEquals(0,revisions);assertEquals("existing",field.toString());
+        tap("Stop dictation");
+        waitFor(()->find(view,"Insert composed draft")!=null||
+                find(view,"Voice Compose")!=null&&ReflectionHelpers.getField(ime,"live")==null);
+        assertNotNull("Compose status: "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),find(view,"Insert composed draft"));
+        assertEquals("existing",field.toString());shot("compose-draft");
+        tap("Insert composed draft");assertTrue(field.length()>8);tap("Undo writing");
+        assertEquals("existing",field.toString());assertEquals(0,sends);
+        assertFalse(store.prefs.contains(PersonalWords.DATA));
+        info.inputType=0x81;start();assertNull(find(view,"Voice Compose"));
+        assertEquals(0,sends);
+    }
+    @Test public void independentSpeechAndLayoutSets()throws Exception{
+        List<String> codes=Arrays.asList("en","fa","ar","de");
+        store.selectSpeech(codes);
+        store.prefs.edit().putString("typingLayouts",String.join(",",TypingLayouts.all.keySet())).apply();
+        start();assertEquals(Arrays.asList("en","fa"),store.speechMode().routes());
+        tap("Open tools");tap("Layouts");tap("More layouts");tap("Previous layouts");
+        tap("Use Polski");
+        assertEquals(codes,store.speech());
+        assertEquals(Arrays.asList("en","fa"),store.speechMode().routes());
+        assertEquals("pl",store.prefs.getString("typingActive",""));
+        assertEquals(TypingLayouts.all.size(),TypingLayouts.sanitize(store.prefs.getString("typingLayouts","")).size());
+    }
     @Test public void openingAndSymbols()throws Exception{
         Clip clip=source("jfk.pcm");
         SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
         settingsTap(settings,"Preferences");
         View root=settings.getWindow().getDecorView();
-        assertFalse(option(root,"Open on Keyboard").isChecked());
+        assertNull(option(root,"Open on Keyboard"));
         assertTrue(option(root,"Keep ?123 open").isChecked());
         for(boolean left:new boolean[]{false,true}){
-            if(left)option(root,"Left-handed voice row").performClick();
+            if(left)option(root,"Left-handed voice panel").performClick();
             shot(left?"voice-left":"voice-right");
             int direction=left?-1:1;
             View del=button("Delete");
             assertTrue((del.getLeft()-button("Full stop").getLeft())*direction>0);
-            assertTrue((button("Show number pad").getLeft()-del.getLeft())*direction>0);
-            assertTrue(Math.abs(button("Enter or editor").getLeft()-del.getLeft())>del.getWidth()*2);
+            assertTrue((del.getLeft()-button("Show number pad").getLeft())*direction>0);
+            assertEquals(button("Enter or editor").getLeft(),del.getLeft());
             assertTrue(del.getWidth()>=96&&del.getHeight()>=96);
             touch(del,MotionEvent.ACTION_DOWN,0,0);touch(del,MotionEvent.ACTION_UP,0,10);
             idle(40);assertEquals(0,sends);
         }
         assertEquals("existi",field.toString());
-        option(root,"Open on Keyboard").performClick();
+        option(root,"Quick switch").performClick();layout();
+        assertNull(find(view,"Show typing keyboard"));
+        tap("Open tools");tap("Typing keyboard");
+        assertNull(find(view,"Show voice pad"));
+        option(root,"Quick switch").performClick();
         settingsFrame(settings,"opening-preferences");
-        start();layout();
+        ime.onDestroy();
+        openWith(KeyboardService.class);layout();
         assertTrue(button("q").getLeft()<button("p").getLeft());
         tap("Show voice pad");restart();assertNotNull(button("Show typing keyboard"));
         for(int type:new int[]{1,2,3,0x81}){
@@ -2483,7 +2901,7 @@ public class ViewsTest {
         idle(ViewConfiguration.getLongPressTimeout()+80);
         rootEvent(MotionEvent.ACTION_UP,340,432);
         idle(80);
-        assertEquals(1,picker.requests);
+        assertEquals(0,picker.requests);
         assertEquals("existinga s.,l",field.toString());
         assertEquals(6,commits);
     }

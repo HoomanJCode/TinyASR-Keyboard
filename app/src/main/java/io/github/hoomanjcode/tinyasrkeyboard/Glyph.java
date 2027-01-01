@@ -16,7 +16,7 @@ final class Glyph extends View {
         invalidate();
     }
     private void points(Canvas c,float... xy){Path path=new Path();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);c.drawPath(path,p);}
-    @Override protected void onDraw(Canvas c){super.onDraw(c);float px=Math.min(size*getResources().getDisplayMetrics().density,Math.min(getWidth(),getHeight())*.7f);c.save();c.translate((getWidth()+getPaddingLeft()-getPaddingRight()-px)/2,(getHeight()-px)/2);c.scale(px/24f,px/24f);p.setColor(tint);p.setStrokeWidth(1.9f);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
+    @Override protected void onDraw(Canvas c){super.onDraw(c);float px=Math.min(size*getResources().getDisplayMetrics().density,Math.min(getWidth(),getHeight())*.7f);c.save();c.translate((getWidth()+getPaddingLeft()-getPaddingRight()-px)/2,(getHeight()-px)/2);c.scale(px/24f,px/24f);p.setColor(tint);p.setStrokeWidth(1.75f);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         switch(shape){
         case "writing":points(c,4,19,5,14,16,3,20,7,9,18,4,19);points(c,13,6,17,10);c.drawLine(13,20,21,20,p);break;
         case "mic":c.drawRoundRect(9,2,15,15,3,3,p);c.drawArc(5,5,19,18,0,180,false,p);c.drawLine(12,18,12,22,p);c.drawLine(8,22,16,22,p);break;
@@ -84,7 +84,23 @@ final class Glyph extends View {
         case "switch":points(c,3,8,20,8,16,4);points(c,21,16,4,16,8,20);break;
         case "keyboard":c.drawRoundRect(2,5,22,19,2,2,p);for(int x=6;x<21;x+=4)c.drawPoint(x,9,p);c.drawLine(7,15,17,15,p);break;
         case "close":points(c,6,6,18,18);points(c,18,6,6,18);break;
-        case "settings":c.drawCircle(12,12,7,p);c.drawCircle(12,12,2.4f,p);for(int i=0;i<8;i++){c.drawLine(12,2,12,5,p);c.rotate(45,12,12);}break;
+        case "settings":
+            Path gear=new Path();
+            for(int i=0;i<8;i++){
+                for(int k=0;k<4;k++){
+                    double angle=Math.PI*(i*45+new int[]{-17,-11,11,17}[k])/180;
+                    float radius=k==0||k==3?7.8f:10;
+                    float x=12+radius*(float)Math.cos(angle),y=12+radius*(float)Math.sin(angle);
+                    if(i==0&&k==0)gear.moveTo(x,y);else gear.lineTo(x,y);
+                }
+            }
+            gear.close();c.drawPath(gear,p);c.drawCircle(12,12,3.1f,p);break;
+        case "compose":
+            c.drawRoundRect(5,3,11,15,3,3,p);c.drawArc(2,5,14,18,0,180,false,p);
+            points(c,8,18,8,22);points(c,5,22,11,22);
+            p.setStyle(Paint.Style.FILL);
+            points(c,18,1,19.5f,5,23,6,19.5f,7.5f,18,11,16.6f,7.5f,13,6,16.6f,5,18,1);
+            points(c,20,12,21,14,23,15,21,16,20,18,19,16,17,15,19,14,20,12);break;
         case "wave":int i=0;for(int v:new int[]{5,10,17,10,5}){int x=4+i++*4;c.drawLine(x,12-v/2f,x,12+v/2f,p);}break;
         }
         c.restore();

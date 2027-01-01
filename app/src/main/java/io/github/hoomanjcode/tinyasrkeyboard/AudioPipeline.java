@@ -3,10 +3,18 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 /** Continuous area resampler for mono PCM. Keeps fractional phase and signal across AudioRecord reads. */
 final class AudioPipeline {
     static final int OUT = 16000;
+    static final String PREPROCESS="speech.preprocess";
+    // One pole at ~25 Hz for the shared 16 kHz stream. Unity gain at Nyquist.
+    private static final double POLE=0.99023;
+    private final boolean filter;
+    private int prior;
+    private double state;
     private final int inputRate;
     private int filled;
     private long area;
-    AudioPipeline(int inputRate) {
+    AudioPipeline(int inputRate) {this(inputRate,false);}
+    AudioPipeline(int inputRate,boolean filter) {
+        this.filter=filter;
         if (inputRate<OUT || inputRate>192000) throw new IllegalArgumentException("Invalid capture rate");
         this.inputRate=inputRate;
     }
@@ -21,6 +29,12 @@ final class AudioPipeline {
                 area+=(long)input[i]*take;filled+=take;left-=take;
                 if(filled==inputRate){output[index++]=(short)(area/inputRate);filled=0;area=0;}
             }
+        }
+        if(filter)for(int i=0;i<output.length;i++){
+            int sample=output[i];
+            state=POLE*state+((1.0+POLE)*0.5)*(sample-prior);
+            prior=sample;
+            output[i]=(short)Math.max(Short.MIN_VALUE,Math.min(Short.MAX_VALUE,Math.round(state)));
         }
         return output;
     }

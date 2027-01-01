@@ -21,16 +21,22 @@ import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.util.*;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 public final class SettingsActivity extends Activity {
     private enum Page {
-        HOME("TinyASR Keyboard"), AI("On-device AI"), VOICE("Voice typing"), LANGUAGES("Languages"),
+        HOME("TinyASR Keyboard"), AI("On-device AI"), AI_INFO("Writing information"), VOICE("Voice typing"), LANGUAGES("Languages"),
         FILES("Model files"), PREFERENCES("Preferences"), THEME("Theme"),
-        CLIPBOARD("Clipboard"), SETUP("Keyboard setup"), PRIVACY("Privacy"), ABOUT("About");
+        CLIPBOARD("Clipboard"), SETUP("Keyboard setup"), TRY("Try your keyboard"), PRIVACY("Privacy"), ABOUT("About");
         final String title;
         Page(String title){this.title=title;}
     }
 
+    static final String KEYBOARD_TEST_EDITOR="io.github.hoomanjcode.tinyasrkeyboard.test-editor";
+    private static final int EXPORT_BACKUP=21, IMPORT_BACKUP=22;
+    private boolean includeBackupWords,backupBusy;
+    private Page testReturn=Page.HOME;
     private ModelStore store;
     private SettingsUi ui;
     private Page page;
@@ -46,8 +52,51 @@ public final class SettingsActivity extends Activity {
     private SeekBar heightSlider;
     private TextView heightLabel;
     private KeyboardPreview example;
+    private String previewLanguage;
     private LinearLayout developerOptions;
+    // Only verification/removal are activity jobs. The service owns all network transfers.
     private Thread operation;
+    private final SharedPreferences.OnSharedPreferenceChangeListener transferListener=(prefs,key)->syncTransfer();
+    private void syncTransfer(){
+        if(isDestroyed()||store==null||operation!=null)return;
+        boolean wasBusy=busy;
+        busy=DownloadService.busy();
+        if(busy)updateProgress(DownloadService.status(this));
+        else if(wasBusy){
+            lastError=aiStatus=DownloadService.status(this);
+        }
+        if(page!=null&&wasBusy!=busy)refresh();
+    }
+    private void beginTransfer(String request){
+        if(busy||DownloadService.busy())return;
+        aiStatus=lastError="";
+        DownloadService.start(this,request);
+        syncTransfer();
+        if(!busy){refresh();msg(DownloadService.status(this));return;}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
+                &&!DownloadService.state(this).getBoolean("asked",false)){
+            DownloadService.state(this).edit().putBoolean("asked",true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);
+        }
+    }
+    private void resumeControls(boolean writing){
+        String pending=DownloadService.pending(this);
+        if(busy||pending.isEmpty()||DownloadService.ai(pending)!=writing)return;
+        String status=DownloadService.status(this);
+        String label="Previously selected speech files";
+        if(writing){
+            try{label=LanguageModel.valueOf(pending.substring(pending.indexOf(':')+1)).label;}
+            catch(IllegalArgumentException outdated){return;}
+        }
+        ui.group("Interrupted transfer").entry("download","Resume download",label+" · "+
+                (status.startsWith("Downloading")||status.contains("%")?"Saved progress":status),
+                ()->beginTransfer(pending));
+        ui.block(ui.pill("Cancel · keep partial files",false,()->{
+            DownloadService.forget(this,pending);
+            aiStatus=lastError="";
+            refresh();
+        }),8);
+    }
     private String lastError="",progress="";
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
@@ -60,7 +109,13 @@ public final class SettingsActivity extends Activity {
         }
         if(example!=null&&("keyBorders".equals(key)||"theme".equals(key)||"height".equals(key)||
                 "typingActive".equals(key)||"typingLayouts".equals(key)||"numberRow".equals(key)||
-                NumberPad.SHORTCUT.equals(key)||"mirrorVoice".equals(key)||"openTyping".equals(key)))example.refresh();
+                KeyboardDesign.LAYOUT.equals(key)||KeyboardDesign.STYLE.equals(key)||
+                NumberPad.SHORTCUT.equals(key)||"mirrorVoice".equals(key)||"quickSwitch".equals(key)))example.refresh();
+        if(page==Page.THEME&&(KeyboardDesign.LAYOUT.equals(key)||KeyboardDesign.STYLE.equals(key))){
+            View value=getWindow().getDecorView().findViewWithTag(key);
+            if(value instanceof TextView)((TextView)value).setText(KeyboardDesign.LAYOUT.equals(key)
+                    ?KeyboardDesign.geometry(prefs).label:KeyboardDesign.style(prefs).label);
+        }
         if("height".equals(key)&&heightSlider!=null){
             int value=prefs.getInt(key,48);
             heightSlider.setProgress(value);
@@ -90,11 +145,17 @@ public final class SettingsActivity extends Activity {
             return;
         }
         store.prefs.registerOnSharedPreferenceChangeListener(changed);
-        if(saved!=null)show(Page.valueOf(saved.getString("section","HOME")));
+        DownloadService.state(this).registerOnSharedPreferenceChangeListener(transferListener);
+        syncTransfer();
+        if(saved!=null){
+            includeBackupWords=saved.getBoolean("includeBackupWords",false);
+            show(Page.valueOf(saved.getString("section","HOME")));
+        }
         else open(getIntent());
     }
     @Override protected void onSaveInstanceState(Bundle out){
         if(page!=null)out.putString("section",page.name());
+        out.putBoolean("includeBackupWords",includeBackupWords);
         super.onSaveInstanceState(out);
     }
     @Override protected void onNewIntent(Intent intent){
@@ -121,7 +182,7 @@ public final class SettingsActivity extends Activity {
         if(page==null||page==Page.HOME)super.onBackPressed();
         else{
             if(page==Page.SETUP)store.prefs.edit().putBoolean(SETUP_SEEN,true).apply();
-            show(page==Page.FILES?Page.LANGUAGES:Page.HOME);
+            show(page==Page.FILES?Page.LANGUAGES:page==Page.TRY?testReturn:page==Page.AI_INFO?Page.AI:Page.HOME);
         }
     }
     @Override public void onResume(){
@@ -147,6 +208,7 @@ public final class SettingsActivity extends Activity {
     }
     @Override public void onDestroy(){
         if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
+        DownloadService.state(this).unregisterOnSharedPreferenceChangeListener(transferListener);
         if(operation!=null)operation.interrupt();
         super.onDestroy();
     }
@@ -165,11 +227,13 @@ public final class SettingsActivity extends Activity {
         switch(next){
             case HOME:home();break;
             case AI:ai();break;
+            case AI_INFO:aiInformation();break;
             case VOICE:voice();break;
             case LANGUAGES:languages();break;
             case FILES:files();break;
             case PREFERENCES:preferences();break;
             case THEME:theme();break;
+            case TRY:tryKeyboard();break;
             case CLIPBOARD:clipboard();break;
             case SETUP:setup();break;
             case PRIVACY:privacy();break;
@@ -185,6 +249,8 @@ public final class SettingsActivity extends Activity {
         link(speech,"mic",Page.VOICE,"Live typing and Termux");
         link(speech,"globe",Page.LANGUAGES,busy?"Download in progress":"Speech, layouts and model files");
         SettingsUi.Group keys=ui.group("Keyboard");
+        keys.entry("keyboard","Try your keyboard","Practice typing, voice and on-device AI with sample text.",
+                ()->openTest(Page.HOME));
         link(keys,"sliders",Page.PREFERENCES,"Height, numbers and feedback");
         link(keys,"theme",Page.THEME,"Appearance and key borders");
         link(keys,"writing",Page.AI,"Optional writing tools and word suggestions");
@@ -268,21 +334,23 @@ public final class SettingsActivity extends Activity {
         return power!=null&&SetupStatus.offerBatterySettings(Build.VERSION.SDK_INT,
                 ()->power.isIgnoringBatteryOptimizations(getPackageName()));
     }
+    private boolean ours(ComponentName name){
+        return new ComponentName(this,KeyboardService.class).equals(name)||
+                new ComponentName(this,VoiceTypingService.class).equals(name);
+    }
     private boolean enabled(){
         InputMethodManager imm=getSystemService(InputMethodManager.class);
-        ComponentName keyboard=new ComponentName(this,KeyboardService.class);
         for(InputMethodInfo info:imm.getEnabledInputMethodList())
-            if(keyboard.equals(info.getComponent()))return true;
+            if(ours(info.getComponent()))return true;
         return false;
     }
     private boolean selected(){
-        ComponentName keyboard=new ComponentName(this,KeyboardService.class);
         if(Build.VERSION.SDK_INT>=34){
             InputMethodInfo active=getSystemService(InputMethodManager.class).getCurrentInputMethodInfo();
-            if(active!=null)return keyboard.equals(active.getComponent());
+            if(active!=null)return ours(active.getComponent());
         }
         String id=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
-        return id!=null&&keyboard.equals(ComponentName.unflattenFromString(id));
+        return id!=null&&ours(ComponentName.unflattenFromString(id));
     }
     private void updateSetup(){
         boolean enabled=enabled();
@@ -295,9 +363,59 @@ public final class SettingsActivity extends Activity {
         batteryOptions.setVisibility(offerBatterySettings()?View.VISIBLE:View.GONE);
         setupDone.setText(status.ready()?"Continue to settings":"Finish later");
     }
+    private void openTest(Page back){
+        testReturn=back;
+        show(Page.TRY);
+    }
+    private void tryKeyboard(){
+        SettingsUi.Group controls=ui.group(null);
+        controls.entry("switch","Choose Android keyboard",
+                selected()?"TinyASR is selected":"Choose a TinyASR input method or enable it in Android.",
+                ()->{
+                    if(enabled())getSystemService(InputMethodManager.class).showInputMethodPicker();
+                    else openSystem(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+                });
+        EditText input=newTestEditor();
+        ui.block(input,16);
+        LinearLayout buttons=new LinearLayout(this);
+        Button sample=ui.pill("Use sample text",false,()->{
+            String text="She go to school every day.";
+            input.setText(text);
+            input.setSelection(text.length());
+            openTestIme(input);
+        });
+        Button clear=ui.pill("Clear",false,()->input.setText(""));
+        clear.setTag("Clear");
+        buttons.addView(sample,new LinearLayout.LayoutParams(0,-2,1));
+        buttons.addView(clear,new LinearLayout.LayoutParams(0,-2,1));
+        ui.block(buttons,8);
+        ui.block(ui.pill("Open keyboard",true,()->openTestIme(input)),8);
+        ui.block(ui.text("Try typing or tap the microphone. For local AI, try Tools → Writing. This page clears its text when you leave.",13,ui.quiet),10);
+    }
+    private void openTestIme(EditText input){
+        input.requestFocus();
+        input.post(()->{
+            if(page==Page.TRY&&input.isAttachedToWindow()&&input.hasFocus())
+                getSystemService(InputMethodManager.class).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
     private void testField(){
+        EditText input=newTestEditor();
+        ui.block(input,20);
+        TextView note=ui.text("Tap the microphone to speak. Tap Stop to finish without sending.",13,ui.quiet);
+        note.setPaddingRelative(dp(8),0,dp(8),0);
+        ui.block(note,8);
+    }
+    private EditText newTestEditor(){
         EditText input=new EditText(this);
         input.setSaveEnabled(false);
+        input.setSaveFromParentEnabled(false);
+        input.setFreezesText(false);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        input.setPrivateImeOptions(KEYBOARD_TEST_EDITOR);
+        input.setTag("Try your keyboard input");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
         input.setHint("Try your keyboard");
         input.setTextColor(ui.ink);
         input.setHintTextColor(ui.quiet);
@@ -305,14 +423,19 @@ public final class SettingsActivity extends Activity {
         input.setMinLines(2);
         input.setGravity(Gravity.TOP|Gravity.START);
         input.setPadding(dp(16),dp(12),dp(16),dp(12));
-        ui.block(input,20);
-        TextView note=ui.text("Tap the microphone to speak. Tap Stop to finish without sending.",13,ui.quiet);
-        note.setPaddingRelative(dp(8),0,dp(8),0);
-        ui.block(note,8);
+        return input;
     }
     private void voice(){
         SettingsUi.Group g=ui.group("Dictation");
-        g.toggle("wave","Live typing","Show and revise words in the app. Turn off to review privately until Stop. Hold Stop to discard.",
+        g.toggle("wave","Parallel speech recognition",
+                "Experimental. In Auto, use Persian and English speech models and local Gemma together. "
+                +"Choose two or three languages, download their speech files and select Gemma in On-device AI. "
+                +"Uses more battery, RAM and CPU. Falls back to Auto when unavailable.",
+                ParallelSpeech.PREF,false);
+        g.toggle("sliders","Audio preprocessing",
+                "Reduce DC offset and very low rumble before recognition. Applies to the next recording. "
+                +"Turn off to compare the original signal.",AudioPipeline.PREPROCESS,false);
+        g.toggle("wave","Live typing","Commit chunks as you speak. Turn off to review privately until Stop. Hold Stop to discard.",
                 "liveTyping",true);
         g.toggle("code","Termux voice typing","Tap Stop to review, then Insert for one line without Enter. Hidden password prompts cannot be detected. Avoid passwords, secrets and interactive or raw prompts. Even one character can trigger an action.",
                 TermuxInput.PREFERENCE,false);
@@ -325,20 +448,31 @@ public final class SettingsActivity extends Activity {
     }
     private void preferences(){
         preview();
-        SettingsUi.Group group=ui.group("Opening surface");
-        group.toggle("keyboard","Open on Keyboard","Off opens Voice. The microphone waits for a tap. Numeric and private fields use their own layout.",
-                "openTyping",false);
-        group.toggle("hand","Left-handed voice row","Mirror the voice shortcuts only. Letter keys stay in place.",
+        SettingsUi.Group group=ui.group("Keyboard switching");
+        group.entry("keyboard","Android keyboard picker","Enable both in Android settings. Keyboard opens letters. Voice Typing opens the voice panel. Neither starts recording.",()->getSystemService(InputMethodManager.class).showInputMethodPicker());
+        group.toggle("switch","Quick switch","Show the other panel key. Switching panels leaves the Android keyboard selection unchanged.",
+                "quickSwitch",true);
+        group.toggle("hand","Left-handed voice panel","Mirror the voice shortcuts only. Letter keys stay in place.",
                 "mirrorVoice",false);
         group.toggle("numbers","Keep ?123 open","Stay on symbols until you switch. Turn off to return to letters after Space.",
                 "keepSymbols",true);
         group=ui.group("Keys");
         group.toggle("numbers","Number row","Show digits in a separate row instead of small number hints.",
                 "numberRow",false);
-        group.toggle("numbers","Number pad shortcut","Show 123 beside the keyboard key. Numeric fields always open the number pad.",
+        group.toggle("numbers","Number pad shortcut","Show 123 on the upper voice row. Numeric fields always open the number pad.",
                 NumberPad.SHORTCUT,true);
+        group.toggle("keyboard","Keypress preview","Show the character above your finger as you type.",
+                KeyPreview.ENABLED,true);
         group.toggle("feedback","Key touch feedback","Use the device’s keyboard vibration setting.",
                 "haptic",true);
+        SettingsUi.Group learning=ui.group("Personalization");
+        learning.toggle("edit","Learn word pairs","Remember manually typed word pairs and confirmed corrections on this device. Turn on Word suggestions to see them. Turning this off stops learning and use.",PersonalWords.LEARN,true);
+        learning.entry("close","Clear learned words","Erase learned word pairs and corrections across both keyboards.",()->
+                new AlertDialog.Builder(this).setTitle("Clear learned words?")
+                .setMessage("Remove all word pairs stored on this device?")
+                .setNegativeButton("Cancel",null).setPositiveButton("Clear",(dialog,which)->{
+                    store.prefs.edit().remove(PersonalWords.DATA).putLong(PersonalWords.CLEAR,System.nanoTime()).apply();msg("Learned words cleared");
+                }).show());
         LinearLayout height=ui.column();
         height.setPadding(dp(16),dp(12),dp(16),dp(8));
         int current=store.prefs.getInt("height",48);
@@ -362,16 +496,109 @@ public final class SettingsActivity extends Activity {
         });
         height.addView(slider,-1,dp(48));
         group.add(height);
-        ui.group("Gestures").entry("keyboard","Space","Hold for Android keyboards. Slide on the typing spacebar to move the cursor.",null);
+        SettingsUi.Group backup=ui.group("Backup and restore");
+        backup.entry("files","Export keyboard backup","Save settings and, optionally, learned words to a local file.",this::askExportBackup);
+        backup.entry("files","Restore keyboard backup","Review a local file before applying settings and learned entries.",()->chooseBackupFile(false,false));
+        SettingsUi.Group gestures=ui.group("Gestures");
+        gestures.entry("keyboard","Space","Tap for one space. Swipe horizontally to move the cursor.",null);
+        gestures.entry("globe","Typing language key","Tap to switch typing language. Hold to choose an Android keyboard. Tools also has the Android picker.",null);
     }
+    private void askExportBackup(){
+        new AlertDialog.Builder(this).setTitle("Export keyboard backup")
+                .setMessage("Choose a local file. Learned words are optional and readable in the file. "
+                        +"Model files and clipboard history are excluded.")
+                .setNegativeButton("Cancel",null)
+                .setNeutralButton("Settings and words",(dialog,which)->chooseBackupFile(true,true))
+                .setPositiveButton("Settings only",(dialog,which)->chooseBackupFile(true,false)).show();
+    }
+
+    private void chooseBackupFile(boolean export,boolean words){
+        if(backupBusy)return;
+        if(export)includeBackupWords=words;
+        Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
+                .setType("application/json").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"TinyASR-keyboard-backup.json");
+        try{startActivityForResult(intent,export?EXPORT_BACKUP:IMPORT_BACKUP);}
+        catch(ActivityNotFoundException|SecurityException unavailable){msg("Android file picker unavailable");}
+    }
+
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=EXPORT_BACKUP&&request!=IMPORT_BACKUP||result!=RESULT_OK||data==null||store==null)return;
+        Uri file=data.getData();
+        if(file==null||!"content".equals(file.getScheme())||backupBusy){
+            msg("Choose a file in the Android file picker");
+            return;
+        }
+        backupBusy=true;
+        boolean words=includeBackupWords;
+        new Thread(()->{
+            try{
+                if(request==EXPORT_BACKUP){
+                    byte[] bytes=KeyboardBackup.encode(store.prefs,store.languages(),words);
+                    try(OutputStream out=getContentResolver().openOutputStream(file,"wt")){
+                        if(out==null)throw new java.io.IOException("File unavailable");
+                        out.write(bytes);
+                    }
+                    runOnUiThread(()->{backupBusy=false;if(!isDestroyed())msg("Keyboard backup saved");});
+                }else{
+                    KeyboardBackup.Document backup;
+                    try(InputStream in=getContentResolver().openInputStream(file)){
+                        backup=KeyboardBackup.decode(in,store.languages());
+                    }
+                    runOnUiThread(()->{backupBusy=false;if(!isDestroyed()&&!isFinishing())reviewBackup(backup);});
+                }
+            }catch(Exception failed){
+                runOnUiThread(()->{
+                    backupBusy=false;
+                    if(!isDestroyed())msg(request==EXPORT_BACKUP?"Could not save the backup":"Invalid or unsupported keyboard backup");
+                });
+            }
+        },"keyboard-backup").start();
+    }
+
+    private void reviewBackup(KeyboardBackup.Document backup){
+        String learned=backup.words==null?"This file has no learned words.":backup.words.size()+" learned entries.";
+        AlertDialog.Builder confirm=new AlertDialog.Builder(this).setTitle("Restore keyboard backup?")
+                .setMessage(backup.settings.size()+" settings. "+learned
+                        +" Settings in the file replace matching settings. Other settings and existing words stay on this device.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Merge",(dialog,which)->restoreBackup(backup,false));
+        if(backup.words!=null&&!backup.words.isEmpty())
+            confirm.setNeutralButton("Replace matching counts",(dialog,which)->restoreBackup(backup,true));
+        confirm.show();
+    }
+
+    private void restoreBackup(KeyboardBackup.Document backup,boolean replaceCounts){
+        int skipped=KeyboardBackup.apply(store.prefs,backup,replaceCounts);
+        msg(skipped==0?"Keyboard backup restored":"Settings restored. Some learned entries were skipped to preserve existing data.");
+        if(page!=null)show(page);
+    }
+
     private void theme(){
         preview();
+        if(previewLanguage!=null)example.demonstrateLanguage(previewLanguage);
+        LinearLayout languages=new LinearLayout(this);
+        for(String id:List.of("en","fa")){
+            String language=id.equals("fa")?"فارسی":"English";
+            Button button=ui.pill(language,id.equals(previewLanguage),()->{
+                previewLanguage=id;
+                example.demonstrateLanguage(id);
+                for(int i=0;i<languages.getChildCount();i++)
+                    languages.getChildAt(i).setSelected(i==(id.equals("fa")?1:0));
+            });
+            button.setContentDescription("Preview in "+language);
+            button.setSelected(id.equals(previewLanguage));
+            languages.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        ui.block(languages,8);
         TextView heading=ui.text("Appearance",13,ui.accent);
         heading.setAccessibilityHeading(true);
         heading.setPaddingRelative(dp(8),0,0,0);
         ui.block(heading,20);
         LinearLayout choices=new LinearLayout(this);
-        String[] names={"System","Light","Dark"};
+        String[] names={"System","Light","Dark","Blue"};
         int selected=store.prefs.getInt("theme",0);
         for(int i=0;i<names.length;i++){
             int index=i;
@@ -386,6 +613,29 @@ public final class SettingsActivity extends Activity {
             choices.addView(b,cell);
         }
         ui.block(choices,8);
+        SettingsUi.Group presets=ui.group("Layouts and key styles");
+        KeyboardDesign.Geometry geometry=KeyboardDesign.geometry(store.prefs);
+        KeyboardDesign.Style style=KeyboardDesign.style(store.prefs);
+        TextView layoutValue=presets.entry("keyboard","Typing layout",geometry.label,()->{
+            KeyboardDesign.Geometry[] layouts=KeyboardDesign.Geometry.values();
+            new AlertDialog.Builder(this).setTitle("Typing layout")
+                .setSingleChoiceItems(Arrays.stream(layouts).map(x->x.label).toArray(String[]::new),
+                        KeyboardDesign.geometry(store.prefs).ordinal(),(dialog,which)->{
+                    store.prefs.edit().putString(KeyboardDesign.LAYOUT,layouts[which].name()).apply();
+                    dialog.dismiss();
+                }).setNegativeButton("Cancel",null).show();
+        });
+        TextView styleValue=presets.entry("theme","Key style",style.label,()->{
+            KeyboardDesign.Style[] styles=KeyboardDesign.Style.values();
+            new AlertDialog.Builder(this).setTitle("Key style")
+                .setSingleChoiceItems(Arrays.stream(styles).map(x->x.label).toArray(String[]::new),
+                        KeyboardDesign.style(store.prefs).ordinal(),(dialog,which)->{
+                    store.prefs.edit().putString(KeyboardDesign.STYLE,styles[which].name()).apply();
+                    dialog.dismiss();
+                }).setNegativeButton("Cancel",null).show();
+        });
+        layoutValue.setTag(KeyboardDesign.LAYOUT);
+        styleValue.setTag(KeyboardDesign.STYLE);
         borderSwitch=ui.group(null).toggle("borders","Key borders","Outline typing and voice pad keys.","keyBorders",false);
         testField();
     }
@@ -398,35 +648,79 @@ public final class SettingsActivity extends Activity {
     }
     private void ai(){
         LanguageSettings config=new LanguageSettings(this,store.prefs);
-        LanguageModel model=config.selected();
+        LanguageModel active=config.selected();
         SettingsUi.Group controls=ui.group("On-device typing and writing");
-        controls.toggle("writing","Writing tools","Review drafts in Tools → Writing. Small models can invent facts or change meaning. Persian and translation are especially unreliable.",LanguageSettings.ENABLE,false);
-        controls.toggle("keyboard","Word suggestions","Show local completions while you type. An installed model can add contextual words.",LanguageSettings.PREDICT,false);
-        controls.toggle("writing","Word autocorrection","On Space, fix a clear letter swap. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false);
-        controls.toggle("feedback","Adjacent key correction","Use nearby key geometry for clear typos on edge taps. Backspace restores the tapped letter.",LanguageSettings.TOUCH,false);
-        controls.toggle("globe","Persian dictionary aid",
-            "With Word suggestions and the Persian layout, show up to two offline word pairs marked واژه‌نامه. Best for formal text. No extra download.",
-            LanguageSettings.PAIRS,false);
-        controls.entry("info","Typing dictionary credits","wordfreq · CC BY-SA 4.0",()->showTypingCredits());
-        controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Uses hundreds of MB. Voice and low memory release it.",LanguageSettings.WARM,false);
-        SettingsUi.Group models=ui.group("Choose one model");
-        for(LanguageModel choice:LanguageModel.values()){
-            String state=config.ready(choice)?"Ready":config.damaged(choice)?"File damaged · Repair":config.checkNeeded(choice)?
-                "Checking file when selected":"Not downloaded";
-            models.entry(choice==model?"check":"files",choice.label,
-                (choice==model?"Selected · ":"")+state+"\n"+choice.bytes+" bytes · "+mib(choice.bytes),busy?null:()->{
-                    store.prefs.edit().putString(LanguageSettings.SELECT,choice.name()).apply();
-                    aiStatus="";
-                    autoCheckAttempt=null;
-                    show(Page.AI);
-                });
-        }
-        if(busy){
-            downloadStatus=models.entry("download","Transfer",progress,null);
-            ui.block(ui.pill("Cancel transfer",false,this::stopDownload),10);
+        controls.toggle("writing","Writing tools","Review local drafts in Tools → Writing. Check wording and facts before applying.",LanguageSettings.ENABLE,false);
+        controls.toggle("keyboard","Word suggestions","Show local completions and next words. An active model can add a suggestion and keep your spelling after an automatic correction.",LanguageSettings.PREDICT,false);
+        controls.toggle("writing","Word autocorrection","Fix clear spelling errors at word boundaries. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false);
+        controls.toggle("feedback","Adjacent key correction","Correct clear typos involving neighboring keys in the active layout. Backspace restores what you typed.",LanguageSettings.TOUCH,false);
+        controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Voice and low memory release it.",LanguageSettings.WARM,false);
+        controls.entry("keyboard","Try your keyboard","Use a sample to check suggestions and Writing.",()->openTest(Page.AI));
+        controls.entry("info","Writing information","Model terms, dictionary credits, and optional diagnostics",()->show(Page.AI_INFO));
+        if(!config.files.storageAvailable()){
+            ui.group("Active model").entry("info","Model storage unavailable",
+                    "Reopen this screen when app storage is available.",null);
             return;
         }
-        models.entry("info","Persian dictionary credits","WM Keyboard · Leipzig Corpora Collection · CC BY 4.0",()->{
+        if(!config.ready(active)){
+            boolean installed=Arrays.stream(LanguageModel.values()).anyMatch(config.files::installed);
+            ui.group("Active model").entry("info","No active model",installed
+                    ?"Choose Use model when an installed file is ready."
+                    :"Download a model, then choose Use model when it is ready.",null);
+        }
+        resumeControls(true);
+        for(LanguageModel choice:LanguageModel.values()){
+            boolean ready=config.ready(choice), damaged=config.damaged(choice), check=config.checkNeeded(choice);
+            SettingsUi.Group model=ui.group(choice.label);
+            String state=ready?(choice==active?"Active":"Ready"):damaged?"File damaged":
+                    check?"Installed · waiting for local verification":
+                    config.files.partial(choice).length()>0?"Partial · "+mib(config.files.partial(choice).length())+" saved":"Not downloaded";
+            model.entry(choice.avatar,state,choice.description+" · "+mib(choice.bytes)+"\n"+choice.bytes+" bytes",null);
+            if(busy)continue;
+            if(ready&&choice!=active)model.entry("check","Use model",choice.label,()->{
+                if(config.activate(choice))aiStatus="";
+                refresh();
+            });
+            if(check&&Objects.equals(autoChecks.get(choice),config.files.path(choice).lastModified()))
+                model.entry("info","Retry local check",choice.label,()->{
+                    autoChecks.remove(choice);
+                    autoCheckLanguageFile(config,choice);
+                });
+            boolean pending=DownloadService.pending(this).equals(DownloadService.writing(choice,damaged));
+            if(!pending&&!ready&&!check)model.entry(damaged?"files":"download",damaged?"Repair":
+                    config.files.partial(choice).length()>0?"Resume":"Download",mib(choice.bytes),
+                    ()->confirmModelDownload(config,choice,damaged));
+            if(config.files.any(choice))model.entry("close","Remove",choice.label,()->new AlertDialog.Builder(this)
+                .setTitle("Remove "+choice.label+"?").setNegativeButton("Keep",null)
+                .setPositiveButton("Remove",(d,i)->aiTransfer(config,choice,true,false)).show());
+        }
+        if(busy){
+            downloadStatus=ui.group("Transfer").entry("download","Transfer",progress,null);
+            ui.block(ui.pill(operation==null?"Pause download":"Cancel check",false,this::stopDownload),8);
+        }else{
+            if(!aiStatus.isEmpty())ui.group(null).entry("info","Model status",aiStatus,null);
+            for(LanguageModel choice:LanguageModel.values()){
+                if(config.checkNeeded(choice)&&!Objects.equals(autoChecks.get(choice),config.files.path(choice).lastModified())){
+                    autoCheckLanguageFile(config,choice);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void confirmModelDownload(LanguageSettings config,LanguageModel model,boolean repair){
+        new AlertDialog.Builder(this).setTitle(model.label)
+            .setMessage((repair?"Re-download ":"Download ")+model.bytes+" bytes from "+model.source+
+                ". Downloads continue in the background. Notifications show progress if allowed. Choose Use model after verification. By proceeding you agree to the Gemma Terms of Use and Prohibited Use Policy.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton(repair?"Agree and re-download":"Agree and download",
+                (dialog,which)->aiTransfer(config,model,false,repair)).show();
+    }
+
+    private void aiInformation(){
+        SettingsUi.Group credits=ui.group("Dictionary credits");
+        credits.entry("info","Typing dictionary credits","wordfreq · CC BY-SA 4.0",this::showTypingCredits);
+        credits.entry("info","Persian dictionary credits","WM Keyboard · Leipzig Corpora Collection · CC BY 4.0",()->{
             try(java.io.InputStream in=getAssets().open("Persian-NOTICE.txt")){
                 new AlertDialog.Builder(this).setTitle("Persian dictionary credits")
                     .setMessage(new String(ModelStore.readAll(in),java.nio.charset.StandardCharsets.UTF_8))
@@ -435,30 +729,19 @@ public final class SettingsActivity extends Activity {
                     .show();
             }catch(java.io.IOException e){msg("WM Keyboard · Leipzig Corpora Collection · CC BY 4.0");}
         });
-        if(model==null)return;
-        if(!aiStatus.isEmpty())models.entry("info","Model status",aiStatus,null);
-        boolean installed=config.files.any(model);
-        if(config.checkNeeded(model))autoCheckLanguageFile(config,model);
-        ui.block(ui.pill(installed?"Repair":"Download · "+mib(model.bytes),!installed,()->{
-            String warning=(installed?"Re-download ":"Download ")+model.bytes+" bytes from "+model.source+
-                ". A successful install removes the other AI model.\n\n";
-            new AlertDialog.Builder(this).setTitle(model.label)
-                .setMessage(warning+"By proceeding you agree to "+model.license+
-                    (model==LanguageModel.GEMMA?", including section 3.2 and Google’s Prohibited Use Policy.":"."))
-                .setNegativeButton("Cancel",null)
-                .setPositiveButton(installed?"Agree and re-download":"Agree and download",
-                    (d,i)->aiTransfer(config,model,false,installed)).show();
-        }),10);
-        if(installed)ui.block(ui.pill("Remove",false,()->new AlertDialog.Builder(this)
-            .setTitle("Remove "+model.label+"?").setNegativeButton("Keep",null)
-            .setPositiveButton("Remove",(d,i)->aiTransfer(config,model,true,false)).show()),8);
-        SettingsUi.Group links=ui.group("Open in browser");
-        links.entry("info",model.license,"Read before downloading",()->aiLink(model.terms));
-        if(model==LanguageModel.GEMMA)links.entry("lock","Prohibited Use Policy","Google Gemma",()->
-            aiLink("https://gemma.ai/resources/prohibited_use_policy/"));
-        links.entry("files","Model card",model.label,()->aiLink(model.card));
-        links.entry("download","Quantized file",model.file,()->aiLink(model.source));
+        SettingsUi.Group links=ui.group("Model sources and terms");
+        links.entry("info","Gemma Terms of Use","Read before downloading",()->aiLink(LanguageModel.TERMS));
+        links.entry("lock","Prohibited Use Policy","Google Gemma",()->aiLink(LanguageModel.POLICY));
+        for(LanguageModel model:LanguageModel.values())
+            links.entry(model.avatar,model.label,"Model card",()->aiLink(model.card));
+        if(store.prefs.getBoolean("developerMode",false)){
+            LanguageModel active=new LanguageSettings(this,store.prefs).selected();
+            SettingsUi.Group diagnostics=ui.group("Diagnostics");
+            diagnostics.entry("info","Last word prediction",LanguageRunner.status(active,true),null);
+            diagnostics.entry("info","Last writing request",LanguageRunner.status(active,false),null);
+        }
     }
+
     private void aiLink(String url){
         try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
         catch(ActivityNotFoundException e){msg("No browser available");}
@@ -473,16 +756,14 @@ public final class SettingsActivity extends Activity {
                 .show();
         }catch(java.io.IOException e){msg("wordfreq · CC BY-SA 4.0");}
     }
-    private LanguageModel autoCheckAttempt;
-    private long autoCheckStamp;
+    private final Map<LanguageModel,Long> autoChecks=new EnumMap<>(LanguageModel.class);
     private void autoCheckLanguageFile(LanguageSettings config,LanguageModel model){
         long stamp=config.files.path(model).lastModified();
-        if(busy||(autoCheckAttempt==model&&autoCheckStamp==stamp))return;
-        autoCheckAttempt=model;
-        autoCheckStamp=stamp;
+        if(busy||Objects.equals(autoChecks.get(model),stamp))return;
+        autoChecks.put(model,stamp);
         getWindow().getDecorView().post(()->{
-            if(isDestroyed()||page!=Page.AI||busy||model!=config.selected()||!config.checkNeeded(model)){
-                autoCheckAttempt=null;return;
+            if(isDestroyed()||page!=Page.AI||busy||!config.checkNeeded(model)){
+                autoChecks.remove(model);return;
             }
             busy=true;
             progress="Verifying model…";
@@ -492,10 +773,11 @@ public final class SettingsActivity extends Activity {
                 try{
                     boolean good=config.verifyIfNeeded(model,this::postProgress,Thread.currentThread()::isInterrupted);
                     result=good?"Ready for local use":Thread.currentThread().isInterrupted()?
-                        "Check cancelled. The model checks again before use.":"Model needs Repair.";
+                        "Local check cancelled. The installed file is still available.":
+                        config.damaged(model)?"Model needs Repair.":"The installed file could not be checked.";
                 }catch(Exception failed){
-                    result=Thread.currentThread().isInterrupted()?"Check cancelled. The model checks again before use.":
-                        "Could not check file. Try Repair.";
+                    result=Thread.currentThread().isInterrupted()?"Local check cancelled. The installed file is still available.":
+                        "Could not check the installed file. Retry the local check.";
                 }
                 String status=result;
                 runOnUiThread(()->{
@@ -510,29 +792,20 @@ public final class SettingsActivity extends Activity {
         runOnUiThread(()->{if(!isDestroyed()&&busy)updateProgress(status);});
     }
     private void aiTransfer(LanguageSettings config,LanguageModel model,boolean remove,boolean repair){
-        if(busy||model!=config.selected())return;
-        config.invalidate(model);
+        if(busy)return;
+        if(!remove){beginTransfer(DownloadService.writing(model,repair));return;}
+        DownloadService.forget(this,DownloadService.writing(model,false));
+        DownloadService.forget(this,DownloadService.writing(model,true));
         busy=true;
-        progress=remove?"Removing…":"Preparing…";
+        progress="Removing…";
         show(Page.AI);
         operation=new Thread(()->{
             String status;
             try{
-                if(remove){
-                    config.files.remove(model);
-                    status="Removed";
-                }else{
-                    config.files.install(model,this::postProgress,repair);
-                    config.checked(model,true);
-                    for(LanguageModel other:LanguageModel.values())if(other!=model){
-                        config.checked(other,false);
-                        config.files.remove(other);
-                    }
-                    status="File verified · ready for local use";
-                }
+                config.remove(model);
+                status="Removed";
             }catch(Exception e){
-                status=Thread.currentThread().isInterrupted()?"Cancelled. Existing files are kept.":
-                    remove?"Could not remove file. Try again.":"Check connection and free space, then retry the download.";
+                status="Could not remove file. Try again.";
             }
             final String result=status;
             runOnUiThread(()->{
@@ -555,7 +828,7 @@ public final class SettingsActivity extends Activity {
         catch(PackageManager.NameNotFoundException e){version="Unknown";}
         SettingsUi.Group g=ui.group("TinyASR Keyboard");
         g.entry("info","Version "+version,"Offline speech recognition with TinyASR · Apache 2.0",null);
-        ui.group("Advanced").toggle("code","Developer mode","Keep the last local signal summary. No audio or transcript. Turning this off clears the summary.","developerMode",false);
+        ui.group("Advanced").toggle("code","Developer mode","Green suggestions are local rules or memory. Purple uses the model. Keep the last signal summary without audio or text. Turning this off clears the summary.","developerMode",false);
         SettingsUi.Group developer=ui.group(null);
         developerOptions=developer.container;
         developer.toggle("mic","Use alternate microphone source","Try Android’s speech input source first.",
@@ -573,7 +846,7 @@ public final class SettingsActivity extends Activity {
         SettingsUi.Group group=ui.group("Language selection");
         group.entry("mic","Speech languages",String.join(", ",store.speech()),()->selectMany(true));
         group.entry("keyboard","Typing layouts",String.join(", ",typing()),()->selectMany(false));
-        group.entry("globe","Speech mode","Tap the chip beside the mic to choose a language or Auto. A single language follows the layout when its files are ready.",null);
+        group.entry("globe","Speech mode","Typing and speech lists are separate. With 3+ voices, switching layouts focuses Auto on a ready pair, preferring English. Cycle the chip back to Auto for all ready voices.",null);
         ModelStore.Plan plan=store.plan();
         SettingsUi.Group files=ui.group("Offline recognition");
         files.entry("files","Manage model files","See status, repair or remove files",()->show(Page.FILES));
@@ -616,8 +889,11 @@ public final class SettingsActivity extends Activity {
         downloadStatus=ui.text(busy?progress:!lastError.isEmpty()?lastError:state,14,ui.quiet);
         downloadStatus.setPaddingRelative(dp(8),0,dp(8),0);
         ui.block(downloadStatus,14);
-        if(busy)ui.block(ui.pill("Cancel download",false,this::stopDownload),12);
-        else if(missing>0)ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
+        resumeControls(false);
+        if(busy)ui.block(ui.pill(operation==null?"Pause download":"Cancel check",false,this::stopDownload),12);
+        else if(missing>0&&!DownloadService.pending(this).equals(DownloadService.speech(
+                plan.files.stream().filter(pack->!store.present(pack)).collect(java.util.stream.Collectors.toList()),false)))
+            ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
     }
     private void refresh(){
         if(page==Page.AI||page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
@@ -648,16 +924,13 @@ public final class SettingsActivity extends Activity {
         }));d.show();d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
     private void download(){if(busy)return;List<ModelStore.Pack> missing=new ArrayList<>();for(ModelStore.Pack p:store.plan().files)if(!store.present(p))missing.add(p);if(!missing.isEmpty())transfer(missing);}
-    private void stopDownload(){if(operation!=null){operation.interrupt();updateProgress("Cancelling…");}}
+    private void stopDownload(){
+        if(operation!=null){operation.interrupt();updateProgress("Cancelling…");}
+        else DownloadService.pause(this);
+    }
     private void transfer(List<ModelStore.Pack> want){transfer(want,null);}
     private void transfer(List<ModelStore.Pack> want,ModelStore.Pack repair){
-        if(busy||want.isEmpty())return;busy=true;lastError="";progress="Preparing…";refresh();
-        operation=new Thread(()->{String outcome="";try{
-            if(repair==null)store.fetchAll(want,this::postProgress);
-            else store.repair(repair,this::postProgress);
-        }catch(Exception e){outcome=Thread.currentThread().isInterrupted()?"Download cancelled. Completed files were kept.":"Could not finish: "+e.getMessage();}
-            final String result=outcome;runOnUiThread(()->{if(isDestroyed())return;busy=false;operation=null;lastError=result;refresh();});
-        },"model-download");operation.start();
+        if(!busy&&!want.isEmpty())beginTransfer(DownloadService.speech(want,repair!=null));
     }
     private void inspect(ModelStore.Pack p){
         boolean required=store.plan().files.contains(p);String info=(required?"Required by your current speech selection.":"Not needed by your current selection.")+"\n\n"+p.local()+"\nOn device: "+mib(p.size)+"\nDownload: "+mib(p.compressedSize)+"\nSupported: "+(p.codes.isEmpty()?"shared component":String.join(", ",p.codes));

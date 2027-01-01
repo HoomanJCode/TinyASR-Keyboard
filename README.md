@@ -1,6 +1,6 @@
 # TinyASR Keyboard
 
-TinyASR is an offline, voice-first Android keyboard for Android 10 and later. The voice pad opens by default. Choose **Preferences → Open on Keyboard** for letters. Recording starts only after you tap the microphone. Switch to letters while dictation runs, or turn off **Live typing** to review before inserting.
+TinyASR is an offline, voice-first Android keyboard for Android 10 and later. Android’s keyboard picker offers two entries. **TinyASR Keyboard** opens letters and **TinyASR Voice Typing** opens the voice panel. They share settings and downloads. Recording starts only after you tap the microphone. Switch to letters while dictation runs, or turn off **Live typing** to review before inserting.
 
 Speech packs are downloaded only after you select languages and confirm the download. The current catalog has 38 packs covering 94 language, script and dialect codes. **Auto** detects among the selected languages and needs the shared language detector. Accuracy varies by language, accent, noise and device. Short code switches and very quiet speech can be missed. Check the text before using it.
 
@@ -8,31 +8,35 @@ Optional word suggestions use bundled dictionaries on the typing page. A separat
 
 ## Install and set up
 
-The current build script writes `build/TinyASR-Keyboard-v0.9.2.apk`; the packaged app reports version 0.10.2 (version code 14). Install that APK on a compatible ARM64 or x86_64 device after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. A new builder may create a different debug signer, which Android will not install over an existing copy.
+The current build script writes `build/TinyASR-Keyboard-v0.10.16-parallel-cloud.apk`; the packaged app reports version 0.10.16-parallel-cloud (version code 28). This experimental branch has no physical-device verification. Install on a compatible ARM64 or x86_64 device only after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. Android requires uninstalling an existing copy before installing over it with a different debug signer; uninstalling removes that app's local settings, dictionaries and downloaded models.
 
-1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable it in Android and select it as the active keyboard.
+1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable one or both entries. Upgrading retains the original Keyboard component, which now starts on letters. Enable Voice Typing separately in Android and select it to start on voice.
 2. Grant microphone permission when asked.
 3. Open **Speech languages**, choose one or more languages, save, then review and confirm the required model downloads.
 4. Open a text field. Tap the microphone to start. Tap Stop to finish without sending the app’s form. Enter may invoke the editor’s action after a successful final insert.
 
-With multiple speech languages selected, Auto votes on short audio windows and changes its active recognizer when evidence supports a switch. Changing the typing layout does not silently download speech files. See the detailed [user guide](docs/USER-GUIDE.md) for keyboard controls, Termux, privacy and troubleshooting.
+With multiple speech languages selected, Auto votes on short audio windows and changes its active recognizer when evidence supports a switch. Choose among [32 typing layouts](docs/TYPING-LAYOUTS.md) independently. With three or more voices, switching layouts can focus Auto on a ready pair. Cycle the speech chip back to Auto to restore all available voices. No layout change downloads files. See the detailed [user guide](docs/USER-GUIDE.md) for keyboard controls, Termux, privacy and troubleshooting.
 
 ## Optional on-device writing
 
-Under **Settings → On-device AI**, select one model and confirm its terms before downloading. Selection alone does not download. The UI shows exact artifact bytes, download progress, and integrity status. Files are checked automatically. Use Repair to re-download a file or Remove to free storage. Only one AI model is retained.
+Under **Settings → On-device AI**, choose **Download** and confirm the terms. Files are checked automatically. Choose **Use model** after verification to change the active model. Installed models can coexist. Use Repair to replace a damaged file or Remove to free storage.
 
 | Model | Quantized artifact | Download size | Terms |
 | --- | --- | ---: | --- |
-| Qwen3 0.6B | Q4_K_M GGUF | 396,705,472 bytes | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Gemma 3 270M IT | Q8_0 GGUF | 291,545,600 bytes | [Gemma terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited_use_policy/) |
+| Gemma 3 1B IT | Q4_K_M GGUF | 806,058,240 bytes | [Gemma terms](https://gemma.ai/resources/terms/) and [use restrictions](https://gemma.ai/resources/prohibited_use_policy/) |
 
-**Word suggestions**, **Word autocorrection**, and **Adjacent key correction** are separate switches and start off. The strip shows up to three words while typing or after Space. Tap a word to apply it. Backspace immediately after an automatic correction restores what you typed. The optional Persian dictionary aid supplies labeled word pairs after Space. See the [typing guide](docs/USER-GUIDE.md#typing-assistance) and [token budgets and evaluation](docs/TYPING-CANDIDATES.md).
+**Compose** on the voice panel takes a spoken writing request when Writing tools and a local model are ready. Stop to review the draft. Only Insert applies it.
+
+**Preferences → Learn word pairs** is on by default. Up to 256 pairs of manually typed words and their counts stay in app-private storage. Turn it off to stop learning and using pairs. **Clear learned words** erases the table. Displaying suggestions requires Word suggestions.
+
+**Word suggestions**, **Word autocorrection**, and **Adjacent key correction** are separate switches and start off. The strip shows up to three words while typing or after Space. Tap a word to apply it. Backspace immediately after an automatic correction restores what you typed. Available bundled word pairs work automatically where supported. See the [typing guide](docs/USER-GUIDE.md#typing-assistance) and [token budgets and evaluation](docs/TYPING-CANDIDATES.md).
 
 Model output can be wrong, incomplete or empty. The models performed poorly on casual Persian next-word prompts and Persian correction. English-to-Persian translation is unavailable. Suggested edits require review and a tap to apply. Password, PIN, numeric, private-learning and Termux fields are excluded. Text stays on device for inference. Voice recording takes priority and cancels language-model work. See the documented [benchmarks, memory use and limitations](docs/LOCAL-WRITING.md).
 
 ## Privacy and permissions
 
-The manifest requests microphone and internet access. Internet is used for downloads that you explicitly request, including speech packs, shared speech components and optional AI weights. Speech recognition and AI inference run locally. The keyboard does not use a remote inference service, analytics or an account. Android backup is disabled.
+The app requests microphone and internet access, foreground data transfer permissions and optional notifications for download progress. Internet is used for downloads that you explicitly request, including speech packs, shared speech components and optional AI weights. Speech recognition and AI inference run locally. The keyboard does not use a remote inference service, analytics or an account. Android backup is disabled.
 
 Audio and working drafts are held in memory. With Live typing on, the focused app receives interim revisions and may store them. The host app decides how it handles inserted text. The keyboard never reads SMS. Optional [clipboard history](docs/USER-GUIDE.md) keeps up to four short copies in memory for three minutes. Clipboard and AI have separate controls. Private fields restrict dictation and clipboard actions. Read the [architecture and privacy notes](docs/DESIGN.md) for boundaries and lifecycle behavior.
 
@@ -64,4 +68,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. It covers build
 
 ## License and language data
 
-TinyASR source is Apache-2.0. See the bundled license files and third-party notices. Speech and writing weights remain subject to their respective model terms. The [typing dictionaries](app/src/main/assets/Typing-NOTICE.txt) are derived from wordfreq under CC BY-SA 4.0. The Persian word-pair table is derived from Leipzig counts distributed by WM Keyboard under CC BY 4.0; see [its attribution notice](app/src/main/assets/Persian-NOTICE.txt).
+The Pinyin index derives from [Unicode 16.0.0 Unihan](https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip) under [Unicode License v3](app/src/main/assets/Unicode-LICENSE.txt). TinyASR source is Apache-2.0. See the bundled license files and third-party notices. Speech and writing weights remain subject to their respective model terms. The [typing dictionaries](app/src/main/assets/Typing-NOTICE.txt) are derived from wordfreq under CC BY-SA 4.0. The Persian word-pair table is derived from Leipzig counts distributed by WM Keyboard under CC BY 4.0; see [its attribution notice](app/src/main/assets/Persian-NOTICE.txt).

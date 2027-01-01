@@ -9,6 +9,9 @@ import java.util.zip.GZIPInputStream;
 /** Compact, immutable frequency table for the active typing layout. */
 final class TypingLexicon {
     private static final int COMMON = 425;
+    private static final int STRONG_SUBSTITUTION = 520;
+    private static final int SUBSTITUTION_LEAD = 105;
+    private static final int TOUCH_LEAD = 36;
     private final String layout;
     private final Locale locale;
     private final NavigableMap<String,Integer> words = new TreeMap<>();
@@ -79,12 +82,91 @@ final class TypingLexicon {
         return matches;
     }
 
-    String autocorrect(String typed){
-        String word=normalize(typed);
-        if(word.length()<4||word.length()>30||!word.equals(typed)||!word.codePoints().allMatch(Character::isLetter)
-                ||viable(word))return null;
-        List<String> fixes=transpositions(word);
-        return fixes.size()==1&&words.get(fixes.get(0))>=COMMON?fixes.get(0):null;
+    String autocorrect(String typed, TypingLayouts keys, boolean wordCorrection,
+            Map<Integer,List<String>> nearbyKeys) {
+        String word = normalize(typed);
+        // Preserve existing words and plausible prefixes, including normalized Persian variants.
+        // Treat cased and mixed-script tokens as intentional.
+        if (word.length() < 4 || word.length() > 24 || !typed.equals(typed.toLowerCase(locale))
+                || !word.codePoints().allMatch(Character::isLetter) || viable(word)) return null;
+        Character.UnicodeScript script = Character.UnicodeScript.of(word.codePointAt(0));
+        if (!word.codePoints().allMatch(cp -> Character.UnicodeScript.of(cp) == script))
+            return null;
+
+        if (!nearbyKeys.isEmpty()) {
+            Substitution touch = new Substitution();
+            for (Map.Entry<Integer,List<String>> item : nearbyKeys.entrySet())
+                for(String letter : item.getValue()) consider(touch,word,item.getKey(),normalize(letter));
+            String answer = touch.confident(COMMON, TOUCH_LEAD);
+            if (answer != null) return answer;
+        }
+        if (!wordCorrection) return null;
+
+        List<String> swaps = transpositions(word);
+        Substitution alternatives = new Substitution();
+        for (String swap : swaps) alternatives.add(swap, words.get(swap));
+        // Only propose letters on this layout or its held variants. Limit candidates to one edit.
+        // A change of normalization length is safe to leave literal.
+        if (typed.length() == word.length()) {
+            Set<String> letters = new HashSet<>();
+            for (String[] row : keys.rows) {
+                for (String key : row) {
+                    letters.add(normalize(key));
+                    keys.variants(key).codePoints().filter(Character::isLetter)
+                            .mapToObj(cp -> new String(Character.toChars(cp)))
+                            .map(this::normalize).forEach(letters::add);
+                }
+            }
+            for(int i=0;i<=word.length();){
+                for(String letter:letters){
+                    if(letter.codePointCount(0,letter.length())!=1 || Character.UnicodeScript.of(letter.codePointAt(0))!=script)continue;
+                    if(i<word.length())consider(alternatives,word,i,letter);
+                    attest(alternatives,word.substring(0,i)+letter+word.substring(i));
+                }
+                if(i==word.length())break;
+                int next=i+Character.charCount(word.codePointAt(i));
+                attest(alternatives,word.substring(0,i)+word.substring(next));
+                i=next;
+            }
+        }
+        if (swaps.size() == 1 && swaps.get(0).equals(alternatives.best))
+            return alternatives.confident(COMMON, TOUCH_LEAD);
+        return alternatives.confident(STRONG_SUBSTITUTION, SUBSTITUTION_LEAD);
+    }
+
+    private void consider(Substitution choices, String word, int index, String letter) {
+        if (index < 0 || index >= word.length() || letter.codePointCount(0, letter.length()) != 1
+                || Character.isLowSurrogate(word.charAt(index))) return;
+        int from = word.codePointAt(index);
+        int to = letter.codePointAt(0);
+        if (from == to || Character.UnicodeScript.of(from) != Character.UnicodeScript.of(to)) return;
+        String candidate = word.substring(0, index) + letter
+                + word.substring(index + Character.charCount(from));
+        attest(choices,candidate);
+    }
+
+    private void attest(Substitution choices,String candidate){
+        Integer score=words.get(candidate);
+        if(score!=null)choices.add(candidate,score);
+    }
+
+    private static final class Substitution {
+        private final Set<String> seen=new HashSet<>();
+        private String best;
+        private int high, second;
+
+        private void add(String word, int score) {
+            if(!seen.add(word))return;
+            if (score > high) {
+                second = high;
+                high = score;
+                best = word;
+            } else if (score > second) second = score;
+        }
+
+        private String confident(int minimum, int lead) {
+            return high >= minimum && high - second >= lead ? best : null;
+        }
     }
 
     boolean attested(String word){return words.containsKey(normalize(word));}

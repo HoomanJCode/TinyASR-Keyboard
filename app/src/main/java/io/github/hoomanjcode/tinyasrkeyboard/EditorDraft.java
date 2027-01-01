@@ -11,11 +11,12 @@ final class EditorDraft {
     private static final int CONTEXT=32;
     private final InputConnection connection;
     private final BooleanSupplier current;
-    private final int anchor;
-    private final String left,right;
-    private final boolean separate;
+    private int anchor;
+    private String left;
+    private final String right;
+    private final String initialLanguage;
     private String pending="";
-    private boolean confirmed,closed,styled;
+    private boolean confirmed,closed,styled,applying;
 
     private static final class Window {
         final String before,after;
@@ -62,54 +63,96 @@ final class EditorDraft {
     private EditorDraft(InputConnection c,Window window,String language,BooleanSupplier current){
         connection=c;this.current=current;
         anchor=window.cursor;left=window.before;right=window.after;
-        separate=!(language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue"));
+        initialLanguage=language;
     }
     boolean selection(int start,int end,int from,int to){
-        if(closed)return true;
-        if(pending.isEmpty())return start==end&&end==anchor&&from<0&&to<0;
-        confirmed=from==anchor&&to==anchor+pending.length();
-        if(!confirmed)closed=true; // A new composition belongs to the editor.
-        return confirmed&&start==end&&end==to;
+        if(closed||applying)return true;
+        if(start==end&&end==anchor+pending.length()){
+            if(pending.isEmpty()&&from<0&&to<0)return true;
+            if(!pending.isEmpty()&&from==anchor&&to==end){
+                confirmed=true;
+                return true;
+            }
+        }
+        // Selection notifications can lag behind several of our own writes.
+        // Recheck the current editor before treating an older notification as a move.
+        return guardedMatch();
     }
+
+    private boolean guardedMatch(){
+        try{return matches();}catch(RuntimeException disconnected){return false;}
+    }
+    boolean current(){return guardedMatch();}
+
     private boolean matches(){
         if(closed||!current.getAsBoolean())return false;
         Window w=read(connection,pending.length());
-        if(w==null||w.foreign||(styled&&!w.marked)){closed=true;return false;}
+        if(w==null||w.foreign||(styled&&!w.marked))return false;
         styled=w.marked;
         return w.cursor>=0&&w.cursor==anchor+pending.length()&&w.before.equals(left+pending)&&
                 w.after.equals(right)&&(pending.isEmpty()||w.marked||confirmed)&&current.getAsBoolean();
     }
+    private static String tail(String s){
+        return s.substring(Math.max(0,s.length()-CONTEXT));
+    }
+    private String insertion(String language,String words){
+        if(words.isEmpty()||language.startsWith("zh")||language.startsWith("ja")||language.startsWith("yue")
+                ||".,!?،؟؛。！？)]}".indexOf(words.charAt(0))>=0)return words;
+        return KeyboardLogic.prefix(left,words);
+    }
     boolean update(String words,boolean finish){
-        if(closed)return false;
-        String value=separate?KeyboardLogic.prefix(left,words):words;
-        if(!finish&&(value.isEmpty()||value.equals(pending)))return true;
+        return write(words,initialLanguage,finish,finish);
+    }
+    boolean preview(String words,String language){
+        return write(words,language,false,false);
+    }
+    boolean commitChunk(String words,String language){
+        return write(words,language,true,false);
+    }
+    private boolean write(String words,String language,boolean commit,boolean finish){
+        if(closed||words.length()>8192)return false;
+        String value=insertion(language,words);
+        if(!commit&&value.equals(pending))return true;
         try{
             if(!matches())return false;
+            applying=true;
             connection.beginBatchEdit();
             try{
-                // End any unreported pre-existing composition without changing its characters.
-                // Reassert only our verified range for editors that strip styles in transit.
-                if(pending.isEmpty()){
-                    if(!connection.finishComposingText())return false;
-                }else if(!styled&&!connection.setComposingRegion(anchor,anchor+pending.length()))return false;
+                // A style-stripping connection needs its verified composition range restored.
+                if(!pending.isEmpty()&&!styled&&!connection.setComposingRegion(anchor,anchor+pending.length()))
+                    return false;
                 if(!current.getAsBoolean()||closed)return false;
-                if(finish){
-                    closed=true;
-                    return connection.commitText(value,1);
+                if(commit){
+                    if((!value.isEmpty()||!pending.isEmpty())&&!connection.commitText(value,1))
+                        return false;
+                    anchor+=value.length();
+                    left=tail(left+value);
+                    pending="";
+                    styled=confirmed=false;
+                }else{
+                    confirmed=confirmed&&pending.length()==value.length();
+                    pending=value;
+                    SpannableString draft=new SpannableString(value);
+                    if(!value.isEmpty())draft.setSpan(new UnderlineSpan(),0,value.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE|Spanned.SPAN_COMPOSING);
+                    if(!connection.setComposingText(draft,1))return false;
                 }
-                confirmed=confirmed&&pending.length()==value.length();
-                pending=value;
-                SpannableString draft=new SpannableString(value);
-                draft.setSpan(new UnderlineSpan(),0,value.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE|Spanned.SPAN_COMPOSING);
-                return connection.setComposingText(draft,1);
             }finally{connection.endBatchEdit();}
+            // Some filters (including maxLength) return success and silently truncate text.
+            if(commit&&!matches())return false;
+            if(finish)closed=true;
+            return true;
         }catch(RuntimeException ignored){return false;}
+        finally{applying=false;}
     }
     // An interrupted live draft is already visible. Release styling only, never delete characters.
     void release(){
         if(closed||pending.isEmpty())return;
         closed=true;
-        try{connection.finishComposingText();}catch(RuntimeException ignored){}
+        try{
+            Window w=read(connection,pending.length());
+            if(w!=null&&!w.foreign&&w.cursor==anchor+pending.length()&&w.before.equals(left+pending)
+                    &&w.after.equals(right)&&(w.marked||confirmed))connection.finishComposingText();
+        }catch(RuntimeException ignored){}
     }
 }

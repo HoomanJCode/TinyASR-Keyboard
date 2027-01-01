@@ -10,8 +10,8 @@ import zipfile
 import msgpack
 
 WHEEL_SHA = "4b1c6ecffc6198be3396d5cf871c4423ca71c907c231348d352dd54d62b97473"
-LAYOUTS = "en fa ar fr de es it pt tr ru el".split()
-SCRIPTS = {"fa": "ARABIC", "ar": "ARABIC", "ru": "CYRILLIC", "el": "GREEK"}
+LAYOUTS = "en fa ar fr de es it pt tr ru el nl pl ro id ms fil ca he uk cs hu fi sv da no".split()
+SCRIPTS = {"fa": "ARABIC", "ar": "ARABIC", "ru": "CYRILLIC", "el": "GREEK", "uk": "CYRILLIC", "he": "HEBREW"}
 
 
 def normalize(word, layout):
@@ -39,7 +39,8 @@ def main():
     destination.mkdir(exist_ok=True)
     with zipfile.ZipFile(wheel) as data:
         for layout in LAYOUTS:
-            source = data.read(f"wordfreq/data/small_{layout}.msgpack.gz")
+            code = "nb" if layout == "no" else layout
+            source = data.read(f"wordfreq/data/small_{code}.msgpack.gz")
             header, *buckets = msgpack.unpackb(gzip.decompress(source), raw=False)
             if header != {"format": "cB", "version": 1}:
                 raise ValueError(header)

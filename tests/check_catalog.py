@@ -16,10 +16,22 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
   ns="{http://schemas.android.com/apk/res/android}"
   self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
-  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.2","14"))
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.16-parallel-cloud","28"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
-  r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot();ns='{http://schemas.android.com/apk/res/android}';self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},{'android.permission.INTERNET','android.permission.RECORD_AUDIO'});self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false');self.assertEqual(r.find('application/service').get(ns+'permission'),'android.permission.BIND_INPUT_METHOD')
+  r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
+  ns='{http://schemas.android.com/apk/res/android}'
+  self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},
+    {'android.permission.'+p for p in ('INTERNET','RECORD_AUDIO','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS')})
+  self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false')
+  services=[i for i in r.findall("application/service") if i.get(ns+"exported")=="true"]
+  private={i.get(ns+"name"):i for i in r.findall("application/service") if i.get(ns+"exported")=="false"}
+  self.assertEqual(set(private),{".WritingService",".DownloadService"})
+  self.assertEqual(private[".WritingService"].get(ns+"process"),":writing")
+  self.assertEqual(private[".DownloadService"].get(ns+"foregroundServiceType"),"dataSync")
+  self.assertEqual(len(r.findall("application/service")),4)
+  self.assertEqual({i.get(ns+'label') for i in services},{"TinyASR Keyboard","TinyASR Voice Typing"})
+  self.assertTrue(all(i.get(ns+'permission')=='android.permission.BIND_INPUT_METHOD' for i in services))
  def test_privacy_boundaries(self):
   code='\n'.join(p.read_text() for p in (root/'app/src/main/java').rglob('*.java'))
   for forbidden in ('setPrimaryClip','coerceToText','READ_SMS','RECEIVE_SMS','NotificationListenerService','AccessibilityService','newWakeLock','SCREEN_OFF_TIMEOUT','ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','WordProbe'):

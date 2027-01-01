@@ -1,10 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.hoomanjcode.tinyasrkeyboard" android:versionCode="14" android:versionName="0.10.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.hoomanjcode.tinyasrkeyboard" android:versionCode="28" android:versionName="0.10.16-parallel-cloud">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
   <application android:label="TinyASR Keyboard" android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:extractNativeLibs="true" android:supportsRtl="true">
     <activity android:name=".SettingsActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+    <service android:name=".WritingService" android:exported="false" android:process=":writing"/>
+    <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
     <service android:name=".KeyboardService" android:label="TinyASR Keyboard" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/input_method"/></service>
+    <service android:name=".VoiceTypingService" android:label="TinyASR Voice Typing" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/voice_method"/></service>
   </application>
 </manifest>

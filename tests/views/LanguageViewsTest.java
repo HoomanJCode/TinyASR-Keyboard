@@ -2,7 +2,9 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.app.*;
 import android.content.*;
+import android.content.ClipboardManager;
 import android.text.*;
+import android.widget.PopupMenu;
 import android.view.*;
 import android.view.inputmethod.*;
 import org.junit.*;
@@ -12,6 +14,7 @@ import org.robolectric.annotation.*;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.nio.file.*;
+import java.util.List;
 import java.util.concurrent.*;
 import static org.junit.Assert.*;
 
@@ -20,11 +23,1028 @@ import static org.junit.Assert.*;
 @Config(sdk=34,qualifiers="w360dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class LanguageViewsTest {
+    private WritingService writingService;
+    @Before public void connectWritingService(){
+        android.app.Application app=RuntimeEnvironment.getApplication();
+        writingService=Robolectric.buildService(WritingService.class).create().get();
+        Intent intent=new Intent(app,WritingService.class);
+        Shadows.shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(intent,
+                intent.getComponent(),writingService.onBind(intent));
+    }
+    @After public void disconnectWritingService(){writingService.onDestroy();}
     private KeyboardService ime;
     private ViewGroup view;
     private EditorInfo info;
-    private final Editable field=new SpannableStringBuilder();
+    private Editable field=new SpannableStringBuilder();
     private int sends,reads;
+    @Test public void userBackupUsesLocalPickerAndPreservesExistingLearnedWords() throws Exception {
+        SettingsActivity activity=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        ModelStore store=new ModelStore(activity);
+        var prefs=store.prefs;
+        prefs.edit().putInt("height",55).putString(KeyboardDesign.STYLE,"SOFT")
+                .putString("typingLayouts","en,fa")
+                .putBoolean(ParallelSpeech.PREF,true)
+                .putString(PersonalWords.DATA,"en good night 3\nfr * bonjour 5\n")
+                .putString(LanguageSettings.SELECT,"offline-model-reference")
+                .putString("clipboardSecrets","excluded-example").apply();
+        byte[] settingsOnly=KeyboardBackup.encode(prefs,store.languages(),false);
+        var noWords=KeyboardBackup.decode(new java.io.ByteArrayInputStream(settingsOnly),store.languages());
+        assertNull(noWords.words);
+        assertFalse(noWords.settings.containsKey(LanguageSettings.SELECT));
+        assertFalse(noWords.settings.containsKey("clipboardSecrets"));
+        assertEquals(true,noWords.settings.get(ParallelSpeech.PREF));
+
+        View settings=activity.getWindow().getDecorView();
+        assertTrue(settings.findViewWithTag("Preferences").performClick());
+        assertTrue(settings.findViewWithTag("Export keyboard backup").performClick());
+        AlertDialog export=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        export.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        idle(30);
+        var shadow=Shadows.shadowOf(activity);
+        var request=shadow.getNextStartedActivityForResult();
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT,request.intent.getAction());
+        assertTrue(request.intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false));
+        android.net.Uri saved=android.net.Uri.parse("content://testing/local-keyboard-backup");
+        java.io.ByteArrayOutputStream exported=new java.io.ByteArrayOutputStream();
+        Shadows.shadowOf(activity.getContentResolver()).registerOutputStream(saved,exported);
+        shadow.callOnActivityResult(request.requestCode,Activity.RESULT_OK,new Intent().setData(saved));
+        for(int i=0;i<150&&exported.size()==0;i++){idle(10);Thread.sleep(5);}
+        assertTrue(exported.size()>0);
+        var document=KeyboardBackup.decode(new java.io.ByteArrayInputStream(exported.toByteArray()),store.languages());
+        assertEquals(2,document.words.size());
+        assertEquals(55,document.settings.get("height"));
+
+        prefs.edit().putInt("height",42).putString(PersonalWords.DATA,
+                "en good night 7\nen local entry 9\n").apply();
+        idle(30);
+        assertTrue(settings.findViewWithTag("Restore keyboard backup").performClick());
+        idle(20);
+        request=shadow.getNextStartedActivityForResult();
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT,request.intent.getAction());
+        Shadows.shadowOf(activity.getContentResolver()).registerInputStream(saved,
+                new java.io.ByteArrayInputStream(exported.toByteArray()));
+        shadow.callOnActivityResult(request.requestCode,Activity.RESULT_OK,new Intent().setData(saved));
+        AlertDialog restore=null;
+        for(int i=0;i<150;i++){
+            idle(10);Thread.sleep(5);
+            var dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            if(dialog!=export&&dialog!=null&&dialog.isShowing()){restore=dialog;break;}
+        }
+        assertNotNull(restore);
+        assertEquals(42,prefs.getInt("height",0));
+        restore.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle(30);
+        assertEquals(55,prefs.getInt("height",0));
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("en good night 7"));
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("en local entry 9"));
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("fr * bonjour 5"));
+        KeyboardBackup.apply(prefs,document,true);
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("en good night 3"));
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("en local entry 9"));
+        assertEquals("offline-model-reference",prefs.getString(LanguageSettings.SELECT,""));
+
+        var malicious=new org.json.JSONObject().put("format","tinyasr-keyboard-settings").put("version",1)
+                .put("settings",new org.json.JSONObject().put("height",64))
+                .put("learnedWords",new org.json.JSONObject().put("en * 123456",1));
+        try{
+            KeyboardBackup.decode(new java.io.ByteArrayInputStream(malicious.toString().getBytes(
+                    java.nio.charset.StandardCharsets.UTF_8)),store.languages());
+            fail("A numeric secret is not a learned word");
+        }catch(java.io.IOException expected){}
+        assertEquals(55,prefs.getInt("height",0));
+        assertFalse(prefs.getString(PersonalWords.DATA,"").contains("123456"));
+        try{
+            KeyboardBackup.decode(new java.io.ByteArrayInputStream(new byte[KeyboardBackup.BYTE_LIMIT+1]),store.languages());
+            fail("Oversized backups must be rejected");
+        }catch(java.io.IOException expected){}
+    }
+
+    @Test public void persianVariantsUseExistingKeysAndSymbolLayer() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putString("typingActive","fa").putString(KeyboardDesign.LAYOUT,"SPACIOUS").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        typeKeys("یک");
+        assertTrue(find(view,"Period").performLongClick());
+        assertEquals("یک\u200c",field.toString());
+        assertTrue(find(view,"ا").performLongClick());
+        tap("آ");
+        assertEquals("یک\u200cآ",field.toString());
+        tap("Numbers and symbols");
+        tap("؟");
+        assertEquals("یک\u200cآ؟",field.toString());
+    }
+    @Test public void forgettingLearnedSuggestionOnlyChangesTheCurrentLanguage() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT,true).putString(PersonalWords.DATA,
+                "en good zorple 3\nen zorple world 2\nen * zorple 1\nen # my good zorple 5\n"
+                +"en good night 2\nfr good zorple 4\n").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("good ");
+        waitFor("Insert word zorple");
+        assertTrue(find(view,"Insert word zorple").performLongClick());
+        PopupMenu popup=org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        assertNotNull(popup);
+        assertEquals("Forget this word",popup.getMenu().getItem(0).getTitle().toString());
+        org.robolectric.shadows.ShadowPopupMenu shadow=org.robolectric.shadow.api.Shadow.extract(popup);
+        assertTrue(shadow.getOnMenuItemClickListener().onMenuItemClick(popup.getMenu().getItem(0)));
+        idle(100);
+        assertEquals("good ",field.toString());
+        assertNull(find(view,"Insert word zorple"));
+        PersonalWords words=new PersonalWords(prefs);
+        assertEquals(List.of("night"),words.next("en","good"));
+        assertEquals(List.of("zorple"),words.next("fr","good"));
+        assertFalse(words.protectedSpelling("en","zorple"));
+        start("zorp");
+        assertNull(find(view,"Complete word zorple"));
+    }
+
+    @Test public void clipboardHistoryDefendsItsInMemoryBoundary() {
+        ClipHistory history=new ClipHistory();
+        long now=System.currentTimeMillis();
+        history.remember(now,"Code 123456","masked");
+        history.remember(now,"Use https://example.test/reset/abcd","masked");
+        assertTrue(history.matching(InputType.TYPE_CLASS_TEXT,0).isEmpty());
+        history.remember(now,"a public note","a public note");
+        history.remember(now,"another public note","another public note");
+        assertEquals(2,history.matching(InputType.TYPE_CLASS_TEXT,0).size());
+        assertEquals(0,history.prune(now+ClipHistory.TTL));
+        assertTrue(history.matching(InputType.TYPE_CLASS_TEXT,0).isEmpty());
+    }
+    @Test @Config(shadows=ViewsTest.PickerShadow.class)
+    public void spaceAndLanguageGesturesUseDistinctActions() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putString("typingLayouts","en,fa").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        var picker=(ViewsTest.PickerShadow)org.robolectric.shadow.api.Shadow.extract(
+                ime.getSystemService(android.view.inputmethod.InputMethodManager.class));
+        List<Integer> moves=new java.util.ArrayList<>();
+        ic=new InputConnectionWrapper(ic,false){
+            @Override public boolean sendKeyEvent(KeyEvent event){
+                if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    int direction=event.getKeyCode();
+                    moves.add(direction);
+                    int at=Selection.getSelectionStart(field);
+                    // Model the editor's visual navigation for this synthetic ASCII prefix.
+                    Selection.setSelection(field,Math.max(0,Math.min(field.length(),
+                            at+(direction==KeyEvent.KEYCODE_DPAD_LEFT?-1:1))));
+                }
+                return true;
+            }
+        };
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+        for(String locale:new String[]{"en","fa"}){
+            prefs.edit().putString("typingActive",locale).putString(KeyboardDesign.LAYOUT,
+                    locale.equals("en")?"SPACIOUS":"COMPACT").apply();
+            start("abc");
+            tapWithoutWaiting("Space");
+            assertEquals("abc ",field.toString());
+            float[] at=keyCenter("Space",720);
+            long down=android.os.SystemClock.uptimeMillis();
+            dispatchGesture(down,down,MotionEvent.ACTION_DOWN,at[0],at[1]);
+            dispatchGesture(down,down+35,MotionEvent.ACTION_MOVE,at[0]-54,at[1]);
+            dispatchGesture(down,down+70,MotionEvent.ACTION_UP,at[0]-54,at[1]);
+            assertEquals("abc ",field.toString());
+            assertEquals(KeyEvent.KEYCODE_DPAD_LEFT,moves.get(moves.size()-1).intValue());
+            assertTrue(Selection.getSelectionStart(field)<field.length());
+            down=android.os.SystemClock.uptimeMillis();
+            dispatchGesture(down,down,MotionEvent.ACTION_DOWN,at[0],at[1]);
+            dispatchGesture(down,down+ViewConfiguration.getLongPressTimeout()+30,MotionEvent.ACTION_UP,at[0],at[1]);
+            assertEquals("abc ",field.toString());
+            down=android.os.SystemClock.uptimeMillis();
+            dispatchGesture(down,down,MotionEvent.ACTION_DOWN,at[0],at[1]);
+            dispatchGesture(down,down+30,MotionEvent.ACTION_MOVE,at[0]+8,at[1]-34);
+            dispatchGesture(down,down+55,MotionEvent.ACTION_UP,at[0]+8,at[1]-34);
+            assertEquals("abc ",field.toString());
+            assertEquals(locale, prefs.getString("typingActive",""));
+            assertEquals(0,picker.requests);
+        }
+        float[] globe=keyCenter("Switch typing language",720);
+        long pressed=android.os.SystemClock.uptimeMillis();
+        dispatchGesture(pressed,pressed,MotionEvent.ACTION_DOWN,globe[0],globe[1]);
+        idle(ViewConfiguration.getLongPressTimeout()+80);
+        dispatchGesture(pressed,android.os.SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,globe[0],globe[1]);
+        idle(40);
+        assertEquals(1,picker.requests);
+        assertEquals("fa",prefs.getString("typingActive",""));
+        tap("Switch typing language");
+        assertEquals("en",prefs.getString("typingActive",""));
+        assertEquals(1,picker.requests);
+        info.inputType=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        start("");
+        assertNull(find(view,"Switch typing language"));
+        assertEquals(1,picker.requests);
+    }
+
+    private void dispatchGesture(long down,long when,int action,float x,float y){
+        MotionEvent event=MotionEvent.obtain(down,when,action,x,y,0);
+        try{view.dispatchTouchEvent(event);}finally{event.recycle();}
+    }
+    private int keyHeight(String name){
+        keyCenter(name,720);
+        return find(view,name).getHeight();
+    }
+
+    @Test public void layoutAndStyleRemainIndependentInLiveInputAndSettingsPreview() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.TOUCH,true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        int original=keyHeight("q");
+        assertEquals(96,original);
+
+        SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        View settingsRoot=settings.getWindow().getDecorView();
+        assertTrue(settingsRoot.findViewWithTag("Theme").performClick());
+        View design=find(settingsRoot,"Keyboard preview");
+        assertNotNull(design);
+        assertTrue(find(settingsRoot,"Preview in فارسی").performClick());
+        assertTrue(design.getContentDescription().toString().contains("فارسی"));
+        assertTrue(find(settingsRoot,"Preview in English").performClick());
+        assertTrue(design.getContentDescription().toString().contains("English"));
+        assertTrue(settingsRoot.findViewWithTag("Typing layout").performClick());
+        AlertDialog choice=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        choice.getListView().performItemClick(null,KeyboardDesign.Geometry.SPACIOUS.ordinal(),0);
+        idle(50);
+        assertEquals(KeyboardDesign.Geometry.SPACIOUS,KeyboardDesign.geometry(prefs));
+        assertEquals(KeyboardDesign.Style.CLASSIC,KeyboardDesign.style(prefs));
+        int roomy=keyHeight("q");
+        int spaciousInset=view.getPaddingLeft();
+        assertTrue(roomy>original);
+        assertTrue(design.getContentDescription().toString().contains("Spacious layout"));
+
+        assertTrue(settingsRoot.findViewWithTag("Key style").performClick());
+        choice=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        choice.getListView().performItemClick(null,KeyboardDesign.Style.HIGH_CONTRAST.ordinal(),0);
+        idle(50);
+        assertTrue(design.getContentDescription().toString().contains("High Contrast keys"));
+        assertEquals(roomy,keyHeight("q"));
+        android.widget.TextView q=(android.widget.TextView)find(view,"q");
+        assertEquals(0xff000000,q.getCurrentTextColor());
+        var fill=(android.graphics.drawable.GradientDrawable)
+                ((android.graphics.drawable.InsetDrawable)q.getBackground()).getDrawable();
+        assertEquals(0xffffffff,fill.getColor().getDefaultColor());
+
+        for(KeyboardDesign.Style preset:new KeyboardDesign.Style[]{KeyboardDesign.Style.SOFT,KeyboardDesign.Style.MINIMAL}){
+            prefs.edit().putString(KeyboardDesign.STYLE,preset.name()).apply();
+            assertEquals(roomy,keyHeight("q"));
+            q=(android.widget.TextView)find(view,"q");
+            fill=(android.graphics.drawable.GradientDrawable)
+                    ((android.graphics.drawable.InsetDrawable)q.getBackground()).getDrawable();
+            assertEquals(preset==KeyboardDesign.Style.SOFT?0xfffdfaff:0xfff7f9fa,fill.getColor().getDefaultColor());
+        }
+        prefs.edit().putString(KeyboardDesign.STYLE,KeyboardDesign.Style.HIGH_CONTRAST.name()).apply();
+
+        prefs.edit().putString(KeyboardDesign.LAYOUT,KeyboardDesign.Geometry.COMPACT.name()).apply();
+        assertTrue(keyHeight("q")<original);
+        assertTrue(view.getPaddingLeft()<spaciousInset);
+        assertEquals(KeyboardDesign.Style.HIGH_CONTRAST,KeyboardDesign.style(prefs));
+        touchKey("q",null);
+        assertEquals("q",field.toString());
+
+        prefs.edit().putString("typingActive","fa").apply();
+        start("سلا");
+        typeKeys("ک");
+        touchKey("Space",null);
+        assertEquals("سلام ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("سلاک",field.toString());
+
+        tap("Show voice pad");
+        int voice=keyHeight("Full stop");
+        prefs.edit().putString(KeyboardDesign.LAYOUT,KeyboardDesign.Geometry.SPACIOUS.name()).apply();
+        assertEquals(voice,keyHeight("Full stop"));
+        info.inputType=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        start("");
+        int keypad=keyHeight("1");
+        prefs.edit().putString(KeyboardDesign.LAYOUT,KeyboardDesign.Geometry.COMPACT.name()).apply();
+        assertEquals(keypad,keyHeight("1"));
+        float[] digit=keyCenter("1",720);
+        touch(view,MotionEvent.ACTION_DOWN,digit[0],digit[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,digit[0],digit[1]);
+    }
+    private Object prepareCorrectionReview() throws Exception {
+        start("sometihng");
+        waitFor("Complete word something");
+        touchKey("Space",null);
+        assertEquals("something ",field.toString());
+        Object review=ReflectionHelpers.callInstanceMethod(ime,"captureCorrectionReview");
+        assertNotNull(review);
+        ReflectionHelpers.setField(ime,"correctionReview",review);
+        return review;
+    }
+
+    private void deliverCorrectionReview(Object review,String answer){
+        ReflectionHelpers.callInstanceMethod(ime,"finishCorrectionReview",
+                ReflectionHelpers.ClassParameter.from(review.getClass(),review),
+                ReflectionHelpers.ClassParameter.from(String.class,answer));
+    }
+
+    @Test public void optionalModelCanOnlyVetoAnUnchangedSpaceCorrection() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.AUTOCORRECT,true)
+                .putBoolean(LanguageSettings.PREDICT,true)
+                .putBoolean(PersonalWords.LEARN,false).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        Object review=prepareCorrectionReview();
+        deliverCorrectionReview(review,"ORIGINAL");
+        assertEquals("sometihng ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("sometihng",field.toString());
+
+        for(String answer:new String[]{"CORRECTION","UNSURE","ORIGINAL: replace the whole phrase"}){
+            review=prepareCorrectionReview();
+            deliverCorrectionReview(review,answer);
+            assertEquals("something ",field.toString());
+        }
+        touchKey("Delete",null);
+        assertEquals("sometihng",field.toString());
+
+        review=prepareCorrectionReview();
+        touchKey("x",null);
+        deliverCorrectionReview(review,"ORIGINAL");
+        assertEquals("something x",field.toString());
+
+        review=prepareCorrectionReview();
+        selectForCorrection(4,4);
+        selectForCorrection(10,10);
+        deliverCorrectionReview(review,"ORIGINAL");
+        assertEquals("something ",field.toString());
+
+        review=prepareCorrectionReview();
+        idle(620);
+        deliverCorrectionReview(review,"ORIGINAL");
+        assertEquals("something ",field.toString());
+
+        review=prepareCorrectionReview();
+        start("other field");
+        deliverCorrectionReview(review,"ORIGINAL");
+        assertEquals("other field",field.toString());
+    }
+    @Test public void clipboardEntitiesMatchEditorAndSensitiveCodeStaysTransient() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(ClipHistory.KEY,true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        String message="Call: +44 20 7946 0958. See https://example.test/help. Contact support@example.test";
+        copyForKeyboard(ClipData.newPlainText("sample",message));
+        assertNull(find(view,"Insert copied phone number"));
+        assertNull(find(view,"Insert copied link"));
+        tap("Insert copied email address");
+        assertEquals("support@example.test",field.toString());
+
+        attachRealEditor(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI,
+                EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        copyForKeyboard(ClipData.newPlainText("sample",message));
+        assertNull(find(view,"Insert copied email address"));
+        tap("Insert copied link");
+        assertEquals("https://example.test/help",field.toString());
+
+        attachRealEditor(InputType.TYPE_CLASS_NUMBER,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        ClipData login=ClipData.newPlainText("sample","Login code: ۱۲۳-۴۵۶. Security code: 123456.");
+        copyForKeyboard(login);
+        View code=find(view,"Insert copied verification code");
+        assertNotNull(code);
+        assertEquals("123456",((android.widget.TextView)code).getText().toString());
+        tap("Insert copied verification code");
+        assertEquals("123456",field.toString());
+        assertFalse(prefs.contains(PersonalWords.DATA));
+        ClipHistory history=ReflectionHelpers.getField(ime,"history");
+        assertTrue(history.matching(InputType.TYPE_CLASS_TEXT,0).isEmpty());
+
+        android.os.PersistableBundle sensitive=new android.os.PersistableBundle();
+        sensitive.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+        login.getDescription().setExtras(sensitive);
+        copyForKeyboard(login);
+        assertNull(find(view,"Insert copied verification code"));
+        assertNotNull(find(view,"Insert masked clipboard item"));
+        assertEquals("123456",field.toString());
+    }
+    @Test public void contextualRankingAfterSpaceAndInsidePrefix() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT,true)
+                .putString(PersonalWords.DATA,"en morning clock 20\n").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+
+        start("");
+        typeKeys("good");touchKey("Space",null);
+        typeKeys("morning");touchKey("Space",null);
+        typeKeys("scout");touchKey("Space",null);
+        assertTrue(prefs.getString(PersonalWords.DATA,"").contains("en # good morning scout 1"));
+        start("good morning ");
+        waitFor("Insert word scout");
+        android.widget.LinearLayout strip=suggestionStrip();
+        assertNotNull(find(strip.getChildAt(0),"Insert word scout"));
+        assertNotNull(find(strip.getChildAt(1),"Insert word clock"));
+        start("good morning sc");
+        waitFor("Complete word scout");
+        assertNotNull(find(suggestionStrip().getChildAt(0),"Complete word scout"));
+        tap("Complete word scout");
+        assertEquals("good morning scout ",field.toString());
+
+        prefs.edit().putString("typingActive","fa").putBoolean(LanguageSettings.AUTOCORRECT,false).apply();
+        start("سلام");
+        touchKey("Space",null);
+        waitFor("Insert dictionary word و");
+        assertEquals("سلام ",field.toString());
+        tap("Numbers and symbols");
+        tap("؟");
+        assertEquals("سلام ؟",field.toString());
+    }
+    @Test public void rejectedReplacementDoesNotConsumeOriginalWordOrDuplicateSpace() throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.AUTOCORRECT,true)
+                .putBoolean(LanguageSettings.PREDICT,true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        InputConnection actual=ic;
+        for(boolean appliedButReportedFailed:new boolean[]{false,true}){
+            start("sometihng");
+            waitFor("Complete word something");
+            int[] attempts={0};
+            ic=new InputConnectionWrapper(actual,false){
+                @Override public boolean commitText(CharSequence text,int cursor){
+                    if(text.toString().equals("something ")){
+                        attempts[0]++;
+                        if(appliedButReportedFailed)super.commitText(text,cursor);
+                        return false;
+                    }
+                    return super.commitText(text,cursor);
+                }
+            };
+            ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+            touchKey("Space",null);
+            assertEquals(1,attempts[0]);
+            assertEquals(appliedButReportedFailed?"something ":"sometihng ",field.toString());
+            ic=actual;
+            ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+        }
+        start("sometihng");
+        touchKey("Space",null);
+        assertEquals("something ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("sometihng",field.toString());
+        assertTrue(new PersonalWords(prefs).protectedSpelling("en","sometihng"));
+        start("sometihng");
+        touchKey("Space",null);
+        assertEquals("sometihng ",field.toString());
+        prefs.edit().putBoolean(PersonalWords.LEARN,false).apply();
+        start("sometihng");
+        touchKey("Space",null);
+        assertEquals("something ",field.toString());
+    }
+    private android.widget.LinearLayout suggestionStrip() {
+        return ReflectionHelpers.getField(ime, "wordStrip");
+    }
+
+    private void assertSuggestionMode(View bar) {
+        assertSame(bar, suggestionStrip().getParent());
+        assertEquals(View.VISIBLE, suggestionStrip().getVisibility());
+        assertNull(find(view, "Emoji"));
+        assertNotNull(find(view, "Open tools"));
+    }
+
+    private void tapWithoutWaiting(String name) {
+        float[] at = keyCenter(name, 720);
+        touch(view, MotionEvent.ACTION_DOWN, at[0], at[1]);
+        touch(view, MotionEvent.ACTION_UP, at[0], at[1]);
+    }
+
+    @Test public void suggestionStripStaysStableWhileRefreshing() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT, true)
+                .putString(PersonalWords.DATA, "en help often 3\n")
+                .putString("pins", "SETTINGS,EDIT,EMOJI,PASTE").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("");
+        assertNotNull(find(view, "Keyboard settings"));
+        typeKeys("hel");
+        waitFor("Complete word help");
+        View staleChip = find(view, "Complete word help");
+        View bar = (View) suggestionStrip().getParent();
+        int height = bar.getHeight();
+
+        tapWithoutWaiting("p");
+        assertEquals("help", field.toString());
+        assertSuggestionMode(bar);
+        assertEquals(height, bar.getHeight());
+        assertFalse(staleChip.isAttachedToWindow());
+        staleChip.performClick();
+        assertEquals("help", field.toString());
+        idle(70);
+        assertSuggestionMode(bar);
+
+        tapWithoutWaiting("Space");
+        assertSuggestionMode(bar);
+        waitFor("Insert word often");
+        tapWithoutWaiting("Delete");
+        assertEquals("help", field.toString());
+        assertSuggestionMode(bar);
+        idle(80);
+
+        for (int n = 0; n < 3; n++) {
+            tapWithoutWaiting("z");
+            assertSuggestionMode(bar);
+        }
+        idle(300);
+        assertSuggestionMode(bar);
+        assertNull(find(view, "Complete word"));
+        assertEquals("helpzzz", field.toString());
+
+        // Composing selection updates also clear stale candidates without switching modes.
+        ime.onUpdateSelection(7, 7, 7, 7, 4, 7);
+        assertSuggestionMode(bar);
+        ime.onUpdateSelection(7, 7, 7, 7, -1, -1);
+        idle(70);
+        assertSuggestionMode(bar);
+
+        tap("Open tools");
+        assertNotNull(find(view, "Emoji"));
+        tap("Close panel");
+        assertSuggestionMode((View) suggestionStrip().getParent());
+        tap("Show voice pad");
+        assertNotNull(find(view, "Open tools"));
+        assertNotNull(find(view, "Emoji"));
+        tap("Show typing keyboard");
+        assertSuggestionMode((View) suggestionStrip().getParent());
+
+        copyForKeyboard(ClipData.newPlainText("test", "new clipboard content"));
+        assertNotNull(find(view, "Paste recent clipboard item"));
+        tap("Dismiss clipboard suggestion");
+        assertSuggestionMode((View) suggestionStrip().getParent());
+        ime.getSystemService(ClipboardManager.class).clearPrimaryClip();
+        start("");
+        assertNotNull(find(view, "Keyboard settings"));
+    }
+
+    @Test public void lateWordResultsCannotDisplaceANewerRequest() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT, true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("hel");
+        waitFor("Complete word help");
+        Object old = ReflectionHelpers.getField(ime, "wordRequest");
+        typeKeys("p");
+        Object latest = ReflectionHelpers.getField(ime, "wordRequest");
+        assertNotNull(latest);
+        assertNotSame(old, latest);
+        View bar = (View) suggestionStrip().getParent();
+        ReflectionHelpers.setField(ime, "predicting", true);
+        ReflectionHelpers.callInstanceMethod(ime, "finishPrediction",
+                ReflectionHelpers.ClassParameter.from(old.getClass(), old),
+                ReflectionHelpers.ClassParameter.from(String.class, "lo"));
+        assertSame(latest, ReflectionHelpers.getField(ime, "wordRequest"));
+        assertTrue((Boolean) ReflectionHelpers.getField(ime, "predicting"));
+        assertSuggestionMode(bar);
+        assertNull(find(view, "Complete word hello"));
+        ReflectionHelpers.callInstanceMethod(ime, "finishPrediction",
+                ReflectionHelpers.ClassParameter.from(latest.getClass(), latest),
+                ReflectionHelpers.ClassParameter.from(String.class, ""));
+        assertFalse((Boolean) ReflectionHelpers.getField(ime, "predicting"));
+        assertSuggestionMode(bar);
+        assertEquals("help", field.toString());
+    }
+    private android.graphics.drawable.Drawable previewBubble() {
+        KeyPreview preview = ReflectionHelpers.getField(ime, "keyPreview");
+        return ReflectionHelpers.getField(preview, "bubble");
+    }
+
+    private CharSequence previewGlyph() {
+        android.text.StaticLayout label = ReflectionHelpers.getField(previewBubble(), "label");
+        return label == null ? null : label.getText();
+    }
+
+    private float[] keyCenter(String name, int width) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST));
+        view.layout(0,0,width,view.getMeasuredHeight());
+        View key = find(view,name);
+        assertNotNull(name,key);
+        android.graphics.Rect cell = new android.graphics.Rect();
+        key.getDrawingRect(cell);
+        view.offsetDescendantRectToMyCoords(key,cell);
+        return new float[]{cell.exactCenterX(),cell.exactCenterY()};
+    }
+
+    private void capturePreview(String language) throws Exception {
+        android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(view.getWidth(),view.getHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+        view.draw(new android.graphics.Canvas(frame));
+        android.graphics.Rect bounds = previewBubble().getBounds();
+        assertEquals("Overlay is painted in the captured view",0xffeaf5ff,frame.getPixel(bounds.left+7,bounds.top+18));
+        try {
+            if (Boolean.getBoolean("tinyasr.capturePreview")) {
+                Path destination = Paths.get("build","TinyASR-keypress-preview-"+language+".png");
+                try (java.io.OutputStream output = Files.newOutputStream(destination)) {
+                    assertTrue(frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output));
+                }
+            }
+        } finally {
+            frame.recycle();
+        }
+    }
+
+    @Test public void keypressPreviewTracksRootTouchAndProtectsPrivateFields() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        prefs.edit().putInt("theme",BlueKeyboardTheme.ID).putBoolean("numberRow",false).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        float[] q = keyCenter("q",720);
+        int height = view.getHeight();
+        touch(view,MotionEvent.ACTION_DOWN,q[0],q[1]);
+        assertEquals("q",previewGlyph().toString());
+        assertEquals("",field.toString());
+        assertEquals(height,view.getHeight());
+        assertTrue(previewBubble().getBounds().left>=view.getPaddingLeft());
+        capturePreview("en");
+
+        touch(view,MotionEvent.ACTION_MOVE,q[0]+240,q[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,q[0]+240,q[1]);
+        assertEquals("",field.toString());
+
+        typeKeys("hello");
+        assertEquals("hello",field.toString());
+        assertNull(previewGlyph());
+        float[] delete=keyCenter("Delete",720);
+        touch(view,MotionEvent.ACTION_DOWN,delete[0],delete[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,delete[0],delete[1]);
+        float[] space=keyCenter("Space",720);
+        touch(view,MotionEvent.ACTION_DOWN,space[0],space[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,space[0],space[1]);
+
+        tap("Shift");
+        float[] a=keyCenter("A",720);
+        touch(view,MotionEvent.ACTION_DOWN,a[0],a[1]);
+        assertEquals("A",previewGlyph().toString());
+        touch(view,MotionEvent.ACTION_UP,a[0],a[1]);
+        assertEquals("helloA",field.toString());
+        assertNull(previewGlyph());
+
+        tap("Numbers and symbols");
+        float[] digit=keyCenter("1",720);
+        touch(view,MotionEvent.ACTION_DOWN,digit[0],digit[1]);
+        assertEquals("1",previewGlyph().toString());
+        touch(view,MotionEvent.ACTION_UP,digit[0],digit[1]);
+        idle(30);
+        assertEquals("helloA1",field.toString());
+
+        prefs.edit().putString("typingActive","fa").apply();
+        start("");
+        float[] persian=keyCenter("چ",786);
+        touch(view,MotionEvent.ACTION_DOWN,persian[0],persian[1]);
+        assertEquals("چ",previewGlyph().toString());
+        assertTrue(previewBubble().getBounds().right<=view.getWidth()-view.getPaddingRight());
+        capturePreview("fa");
+        touch(view,MotionEvent.ACTION_UP,persian[0],persian[1]);
+        idle(30);
+        assertEquals("چ",field.toString());
+
+        persian = keyCenter("چ",786);
+        touch(view,MotionEvent.ACTION_DOWN,persian[0],persian[1]);
+        assertNotNull(previewGlyph());
+        prefs.edit().putBoolean(KeyPreview.ENABLED,false).apply();
+        idle(20);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,persian[0],persian[1]);
+        persian = keyCenter("چ",786);
+        touch(view,MotionEvent.ACTION_DOWN,persian[0],persian[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_UP,persian[0],persian[1]);
+        idle(30);
+        assertEquals("چچ",field.toString());
+
+        prefs.edit().putBoolean(KeyPreview.ENABLED,true).apply();
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        start("");
+        touchKey("چ",null);
+        assertNull(previewGlyph());
+        persian = keyCenter("چ",720);
+        touch(view,MotionEvent.ACTION_DOWN,persian[0],persian[1]);
+        assertNull(previewGlyph());
+        touch(view,MotionEvent.ACTION_CANCEL,persian[0],persian[1]);
+        assertEquals("چ",field.toString());
+    }
+    @Test public void sensitiveClipboardPasteCannotSeedCorrectionLearning() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("");
+        ClipData item = ClipData.newPlainText("synthetic", "zorplere");
+        android.os.PersistableBundle extras = new android.os.PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        item.getDescription().setExtras(extras);
+        copyForKeyboard(item);
+        tap("Insert masked clipboard item");
+        assertEquals("zorplere", field.toString());
+        touchKey("Delete", null);
+        typeKeys("n");
+        touchKey("Space", null);
+        assertEquals("zorplern ", field.toString());
+        assertFalse(prefs.contains(PersonalWords.DATA));
+    }
+    private void selectForCorrection(int start, int end) {
+        int previousStart = Selection.getSelectionStart(field);
+        int previousEnd = Selection.getSelectionEnd(field);
+        assertTrue(ic.setSelection(start, end));
+        ime.onUpdateSelection(previousStart, previousEnd, start, end, -1, -1);
+        idle(50);
+    }
+
+    @Test public void learnsSelectedAndRewrittenWordsThroughKeyboard() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT, true).putBoolean("developerMode", true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("the zorpla later");
+        selectForCorrection(4, 10);
+        typeKeys("zorplen");
+        assertEquals("the zorplen later", field.toString());
+        assertFalse(prefs.contains(PersonalWords.DATA));
+        selectForCorrection(field.length(), field.length());
+        assertEquals("en * zorplen 1\n", prefs.getString(PersonalWords.DATA, ""));
+        start("zorp");
+        waitFor("Complete word zorplen, learned correction");
+        tap("Complete word zorplen, learned correction");
+        assertEquals("zorplen ", field.toString());
+
+        start("a zorplen later");
+        selectForCorrection(9, 9);
+        touchKey("Delete", null);
+        typeKeys("r");
+        assertEquals("a zorpler later", field.toString());
+        selectForCorrection(field.length(), field.length());
+        assertEquals(java.util.List.of("zorpler", "zorplen"), new PersonalWords(prefs).completions("en", "zorp"));
+        assertFalse(prefs.getString(PersonalWords.DATA,"").contains("zorpla "));
+    }
+
+    @Test public void persianCorrectionUsesGraphemeBoundariesAndNormalizedSuggestions() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        prefs.edit().putString("typingActive", "fa").putBoolean(LanguageSettings.PREDICT, true)
+                .putBoolean("developerMode", true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("این سارِ بعد");
+        selectForCorrection(8, 8);
+        touchKey("Delete", null);
+        assertEquals("این سا بعد", field.toString());
+        typeKeys("روک");
+        assertEquals("این ساروک بعد", field.toString());
+        selectForCorrection(field.length(), field.length());
+        assertEquals(java.util.List.of("ساروک"), new PersonalWords(prefs).completions("fa", "سار"));
+        start("سار");
+        waitFor("Complete word ساروک, learned correction");
+        tap("Complete word ساروک, learned correction");
+        assertEquals("ساروک ", field.toString());
+    }
+
+    @Test public void correctionLearningHonorsPrivacyClearUndoAndEditorChanges() throws Exception {
+        ime = Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs = new ModelStore(ime).prefs;
+        attachRealEditor(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NONE, null);
+        start("zorpel");
+        touchKey("Delete", null);
+        typeKeys("n");
+        assertEquals("zorpen", field.toString());
+        touchKey("Space", null);
+        assertEquals("zorpen ", field.toString());
+        assertEquals("en * zorpen 1\n", prefs.getString(PersonalWords.DATA, ""));
+
+        start("zorpel");
+        touchKey("Delete", null);
+        typeKeys("s");
+        SettingsActivity settings = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        View root = settings.getWindow().getDecorView();
+        root.findViewWithTag("Preferences").performClick();
+        root.findViewWithTag("Clear learned words").performClick();
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle(20);
+        touchKey("Space", null);
+        assertFalse(prefs.contains(PersonalWords.DATA));
+
+        for (int scenario = 0; scenario < 7; scenario++) {
+            prefs.edit().putBoolean(PersonalWords.LEARN, scenario != 0).apply();
+            info.inputType = scenario == 1 ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : 1;
+            info.imeOptions = scenario == 2 ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : EditorInfo.IME_ACTION_NONE;
+            info.packageName = scenario == 3 ? ime.getPackageName() : "test";
+            info.privateImeOptions = scenario == 3 ? SettingsActivity.KEYBOARD_TEST_EDITOR : null;
+            start("zorpel");
+            selectForCorrection(0,6);
+            typeKeys("zorpen");
+            if (scenario == 4) {
+                field.replace(0,field.length(),"replaced");
+                Selection.setSelection(field,field.length());
+            }
+            if (scenario == 5) {
+                ic = new InputConnectionWrapper(ic, false);
+                ReflectionHelpers.setField(ime, "mStartedInputConnection", ic);
+            }
+            if (scenario == 6) {
+                start("zorpel parvel");
+                selectForCorrection(0, field.length());
+                typeKeys("zorpen");
+            }
+            touchKey("Space",null);
+            assertFalse("Scenario " + scenario, prefs.contains(PersonalWords.DATA));
+        }
+
+        prefs.edit().putBoolean(LanguageSettings.AUTOCORRECT, true).apply();
+        info.inputType = 1;
+        start("sometihng");
+        for (int i = 0; i < 50; i++) { idle(20); Thread.sleep(5); }
+        touchKey("Space", null);
+        assertEquals("something ", field.toString());
+        touchKey("Delete", null);
+        assertEquals("sometihng", field.toString());
+        touchKey("Space", null);
+        assertTrue(new PersonalWords(prefs).protectedSpelling("en","sometihng"));
+    }
+    @Test public void speechRedeliveryInstallsVerifiedPartial()throws Exception{
+        var app=RuntimeEnvironment.getApplication();
+        ModelStore store=new ModelStore(app);
+        Path fixture=Paths.get(".deps",store.vad.file);
+        Assume.assumeTrue(Files.exists(fixture));
+        assertEquals(store.vad.compressedHash,ModelStore.digest(fixture.toFile()));
+        Files.copy(fixture,store.partial(store.vad).toPath());
+        Files.write(store.path(store.vad).toPath(),new byte[]{70});
+        String job=DownloadService.speech(java.util.Collections.singletonList(store.vad),false);
+        DownloadService.start(app,job);
+        Intent request=Shadows.shadowOf(app).getNextStartedService();
+        // Android process death loses static fields while the persisted request and partial remain.
+        ReflectionHelpers.setStaticField(DownloadService.class,"running","");
+        DownloadService service=Robolectric.buildService(DownloadService.class).create().get();
+        assertEquals(Service.START_REDELIVER_INTENT,service.onStartCommand(request,Service.START_FLAG_REDELIVERY,1));
+        for(int i=0;i<200&&DownloadService.busy();i++){idle(30);Thread.sleep(15);}
+        assertFalse(DownloadService.busy());
+        assertTrue(DownloadService.status(app),store.checked(store.vad));
+        assertEquals(store.vad.hash,ModelStore.digest(store.path(store.vad)));
+        assertFalse(store.partial(store.vad).exists());
+        long stamp=store.path(store.vad).lastModified();
+        service.transfer(job,unused->fail("verified file must be reused"));
+        assertEquals(stamp,store.path(store.vad).lastModified());
+        service.onDestroy();
+    }
+    public static class SlowTransfer extends DownloadService {
+        final CountDownLatch release=new CountDownLatch(1);
+        volatile long from;
+        @Override void transfer(String job,java.util.function.Consumer<String> progress)throws Exception{
+            assertEquals(DownloadService.writing(LanguageModel.GEMMA,false),job);
+            java.io.File part=new LanguageFiles(getNoBackupFilesDir()).partial(LanguageModel.GEMMA);
+            byte[] bytes=new byte[512000];
+            new java.util.Random(23).nextBytes(bytes);
+            String hash=new java.math.BigInteger(1,java.security.MessageDigest.getInstance("SHA-256").digest(bytes)).toString(16);
+            ModelTransfer.fetch(offset->{
+                from=offset;
+                return new java.net.HttpURLConnection(new java.net.URL("https://example.invalid")){
+                    public boolean usingProxy(){return false;}
+                    public void connect(){}
+                    public void disconnect(){}
+                    public int getResponseCode(){return offset==0?200:206;}
+                    public String getHeaderField(String name){return "Content-Range".equals(name)?"bytes "+offset+"-511999/512000":null;}
+                    public long getContentLengthLong(){return bytes.length-offset;}
+                    public java.io.InputStream getInputStream(){
+                        return new java.io.ByteArrayInputStream(bytes,(int)offset,bytes.length-(int)offset){
+                            @Override public synchronized int read(byte[] b,int off,int n){
+                                if(pos>=65536)try{release.await(30,TimeUnit.SECONDS);}
+                                catch(InterruptedException e){Thread.currentThread().interrupt();return -1;}
+                                return super.read(b,off,n);
+                            }
+                        };
+                    }
+                };
+            },part,bytes.length,hash,progress);
+        }
+    }
+    @Test public void foregroundDownloadSurvivesSettings()throws Exception{
+        var app=RuntimeEnvironment.getApplication();
+        var screen=Robolectric.buildActivity(SettingsActivity.class).setup();
+        View root=screen.get().getWindow().getDecorView();
+        root.findViewWithTag("On-device AI").performClick();
+        assertFalse(DownloadService.busy());
+        root.findViewWithTag("Download").performClick();
+        AlertDialog prompt=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle(30);
+        Intent request=Shadows.shadowOf(app).getNextStartedService();
+        assertEquals(DownloadService.class.getName(),request.getComponent().getClassName());
+        SlowTransfer service=Robolectric.buildService(SlowTransfer.class).create().get();
+        assertEquals(Service.START_REDELIVER_INTENT,service.onStartCommand(request,0,1));
+        for(int i=0;i<120&&!DownloadService.status(app).contains("%");i++){Thread.sleep(10);idle(20);}
+        assertTrue(DownloadService.status(app),hasText(root,"12%"));
+        screen.pause().stop().destroy();
+        assertTrue(DownloadService.busy());
+        assertTrue(Shadows.shadowOf(service).isLastForegroundNotificationAttached());
+        Notification notification=app.getSystemService(NotificationManager.class).getActiveNotifications()[0].getNotification();
+        assertEquals(12,notification.extras.getInt(Notification.EXTRA_PROGRESS));
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        new ModelStore(ime).prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");typeKeys("hel");waitFor("Complete word help");assertEquals("hel",field.toString());
+        notification.actions[0].actionIntent.send();
+        Intent pause=Shadows.shadowOf(app).getNextStartedService();
+        assertEquals("pause",pause.getAction());
+        service.onStartCommand(pause,0,2);
+        for(int i=0;i<100&&DownloadService.busy();i++){idle(25);Thread.sleep(10);}
+        assertFalse(DownloadService.busy());
+        service.onDestroy();
+        LanguageFiles files=new LanguageFiles(app.getNoBackupFilesDir());
+        assertEquals(65536,files.partial(LanguageModel.GEMMA).length());
+        assertFalse(files.installed(LanguageModel.GEMMA));
+        View again=openAI();
+        assertTrue(again.findViewWithTag("Resume download").performClick());
+        Intent resume=Shadows.shadowOf(app).getNextStartedService();
+        SlowTransfer next=Robolectric.buildService(SlowTransfer.class).create().get();
+        next.release.countDown();
+        next.onStartCommand(resume,0,3);
+        for(int i=0;i<100&&DownloadService.busy();i++){idle(25);Thread.sleep(10);}
+        assertFalse(DownloadService.busy());
+        assertEquals(65536,next.from);
+        assertEquals(512000,files.partial(LanguageModel.GEMMA).length());
+        assertTrue(DownloadService.pending(app).isEmpty());
+        next.onDestroy();
+    }
+    @Test public void unavailableWritingProcessStillTypes()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        LanguageModel model=LanguageModel.GEMMA_1B;
+        try(java.io.RandomAccessFile file=new java.io.RandomAccessFile(config.files.path(model),"rw")){
+            file.setLength(model.bytes);
+        }
+        config.checked(model,true);
+        assertTrue(config.activate(model));
+        config.prefs.edit().putBoolean(LanguageSettings.PREDICT,true).apply();
+        ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
+        mem.totalMem=mem.availMem=8L<<30;
+        Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);
+        // Reject the file before JNI. Never feed a mock file to the native model loader.
+        WritingClient probe=new WritingClient(ime);
+        FutureTask<String> attempt=new FutureTask<>(()->probe.infer(model,-1L,"synthetic",
+                NativeLanguage.Mode.PREFIX,new java.util.concurrent.atomic.AtomicBoolean()));
+        new Thread(attempt).start();
+        for(int n=0;n<100&&!attempt.isDone();n++){idle(25);Thread.sleep(10);}
+        assertTrue(attempt.isDone());
+        try{attempt.get();fail();}catch(ExecutionException expected){assertTrue(expected.getCause() instanceof ExecutionException);}
+        probe.close();
+        Shadows.shadowOf(ime.getApplication()).setThrowInBindService(new SecurityException());
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");typeKeys("hel");waitFor("Complete word help");
+        for(int n=0;n<100&&!LanguageRunner.status(model,true).contains("unavailable");n++){idle(50);Thread.sleep(10);}
+        assertTrue(LanguageRunner.status(model,true),LanguageRunner.status(model,true).contains("unavailable"));
+        touchKey("Space",null);typeKeys("hel");waitFor("Complete word help");
+        assertEquals("hel hel",field.toString());
+        ReflectionHelpers.setStaticField(LanguageRunner.class,"paused",null);
+    }
+    @Test public void damagedLearnedPairDoesNotBreakTyping()throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT,true)
+                .putString(PersonalWords.DATA,"en good morning 2\nen one two x\n").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        touchKey("h",null);touchKey("e",null);touchKey("l",null);
+        waitFor("Complete word help");
+        touchKey("Space",null);
+        assertEquals("hel ",field.toString());
+        assertTrue(new PersonalWords(prefs).next("en","good").contains("morning"));
+    }
+    @Test public void everyKeyAfterInterruptedDownload()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.ENABLE,true).putBoolean(LanguageSettings.PREDICT,true)
+            .putBoolean(LanguageSettings.TOUCH,true).putBoolean(LanguageSettings.AUTOCORRECT,true)
+            .putString(LanguageSettings.SELECT,LanguageModel.GEMMA_1B.name()).putBoolean("clipboardActions",true).apply();
+        Path partial=ime.getNoBackupFilesDir().toPath().resolve(LanguageModel.GEMMA_1B.file+".part");
+        Files.write(partial,new byte[2048]);
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        for(int i=0;i<6;i++){
+            start("");
+            String dictated="این یک متن است. ";
+            assertTrue(ic.commitText(dictated,1));
+            copyForKeyboard(ClipData.newPlainText("fixture",i%2==0?"Amount: ۱۲۳۴۵":"synthetic"));
+            touchKey("h",null);touchKey("e",null);touchKey("l",null);
+            waitFor("Complete word help");
+            touchKey("Space",null);touchKey("Delete",null);
+            assertEquals(dictated+"hel",field.toString());
+            ime.onFinishInputView(true);ime.onFinishInput();
+        }
+        assertEquals(2048,Files.size(partial));
+    }
     private static void idle(int ms){org.robolectric.shadows.ShadowLooper.idleMainLooper(ms,TimeUnit.MILLISECONDS);}
     private static View find(View v,String name){
         if(!v.isShown())return null;
@@ -95,22 +1115,392 @@ public class LanguageViewsTest {
         touch(key,MotionEvent.ACTION_UP,x,y);
         idle(80);
     }
+    private void attachRealEditor(int type, int options, String hint) {
+        Activity host=Robolectric.buildActivity(Activity.class).setup().get();
+        android.widget.EditText input=new android.widget.EditText(host);
+        input.setInputType(type);
+        input.setImeOptions(options);
+        input.setHint(hint);
+        info=new EditorInfo();
+        InputConnection connection=input.onCreateInputConnection(info);
+        info.hintText=hint;
+        field=input.getText();
+        view=(ViewGroup)ime.onCreateInputView();
+        ic=new InputConnectionWrapper(connection,false) {
+            @Override public SurroundingText getSurroundingText(int l,int r,int flags) {
+                reads++;
+                return super.getSurroundingText(l,r,flags);
+            }
+            @Override public boolean performEditorAction(int action) {
+                sends++;
+                return true;
+            }
+        };
+        ReflectionHelpers.setField(ime,"mInputEditorInfo",info);
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+        android.widget.LinearLayout root=new android.widget.LinearLayout(host);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.addView(input);
+        root.addView(view,new ViewGroup.LayoutParams(-1,-2));
+        host.setContentView(root);
+        input.requestFocus();
+    }
+
+    private void touchKey(String name, String toward) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.AT_MOST));
+        view.layout(0,0,720,view.getMeasuredHeight());
+        View key=find(view,name);
+        assertNotNull(name,key);
+        int[] parent=new int[2],a=new int[2],b=new int[2];
+        view.getLocationInWindow(parent);
+        key.getLocationInWindow(a);
+        float fraction=.5f;
+        if (toward!=null) {
+            View adjacent=find(view,toward);
+            assertNotNull(toward,adjacent);
+            adjacent.getLocationInWindow(b);
+            fraction=a[0]<b[0]?.94f:.06f;
+        }
+        float x=a[0]-parent[0]+key.getWidth()*fraction;
+        float y=a[1]-parent[1]+key.getHeight()*.5f;
+        touch(view,MotionEvent.ACTION_DOWN,x,y);
+        touch(view,MotionEvent.ACTION_UP,x,y);
+        idle(80);
+    }
+
+    private void typeKeys(String keys) {
+        keys.codePoints().forEach(cp->touchKey(new String(Character.toChars(cp)),null));
+    }
+
+    @Test public void persianAdjacentWordAtSpace()throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        config.prefs.edit().putString("typingLayouts","fa,en").putString("typingActive","fa")
+                .putBoolean(LanguageSettings.PREDICT,true).putBoolean(LanguageSettings.TOUCH,true).apply();
+        attachRealEditor(android.text.InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("سلا");waitFor("Complete word سلام");
+        typeKeys("ک");assertEquals("سلاک",field.toString());
+        touchKey("Space",null);assertEquals("سلام ",field.toString());
+        touchKey("Delete",null);assertEquals("سلاک",field.toString());
+
+        start("");typeKeys("سلکم");touchKey("Space",null);
+        assertEquals("سلکم ",field.toString()); // ک and ا are not physical neighbors.
+        start("سلا");waitFor("Complete word سلام");
+        tap("Complete word سلام");assertEquals("سلام ",field.toString());
+        touchKey("Period",null);assertEquals("سلام.",field.toString());
+
+        config.prefs.edit().putBoolean(LanguageSettings.TOUCH,false).apply();
+        start("");typeKeys("سلاک");touchKey("Space",null);
+        assertEquals("سلاک ",field.toString());
+    }
+
+    @Test public void latePredictionKeepsThePressedDictionaryCandidate()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        config.prefs.edit().putString("typingActive","fa").putBoolean("developerMode",true)
+                .putBoolean(LanguageSettings.PREDICT,true).apply();
+        attachEditor();
+        start("با توجه ");
+        waitFor("Insert dictionary word به, dictionary");
+        View fast=find(view,"Insert dictionary word به, dictionary");
+        view.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.AT_MOST));
+        view.layout(0,0,720,view.getMeasuredHeight());
+        float x=fast.getWidth()/2f,y=fast.getHeight()/2f;
+        touch(fast,MotionEvent.ACTION_DOWN,x,y);
+        Object request=ReflectionHelpers.getField(ime,"wordRequest");
+        assertNotNull(request);
+        java.lang.reflect.Method finish=KeyboardService.class.getDeclaredMethod("finishPrediction",request.getClass(),String.class);
+        finish.setAccessible(true);
+        finish.invoke(ime,request,"دوستان");
+        View ai=find(view,"Insert word دوستان, model");
+        assertNotNull(ai);
+        ViewGroup slot=(ViewGroup)ai.getParent();
+        assertEquals(2,((ViewGroup)slot.getParent()).indexOfChild(slot));
+        assertSame(fast,find(view,"Insert dictionary word به, dictionary"));
+        touch(fast,MotionEvent.ACTION_UP,x,y);
+        assertEquals("با توجه به ",field.toString());
+    }
+
+    @Test public void modelActivationRequiresVerifiedFile()throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        config.prefs.edit().putString(LanguageSettings.SELECT,"QWEN").apply();
+        Path qwen=config.files.root.toPath().resolve("Qwen3-0.6B-Q4_K_M.gguf");
+        Files.writeString(qwen,"previous file");
+        assertNull(config.selected());
+        assertFalse(config.activate(LanguageModel.GEMMA_1B));
+        View settings=openAI();
+        assertTrue(hasText(settings,"Gemma 3 1B IT"));
+        assertTrue(hasText(settings,"No active model"));
+        assertFalse(hasText(settings,"Qwen"));
+        assertFalse(hasText(settings,"Persian dictionary aid"));
+
+        // Stand in for files that the download path has already verified.
+        try(java.io.RandomAccessFile state=new java.io.RandomAccessFile(config.files.path(LanguageModel.GEMMA),"rw")){
+            state.setLength(LanguageModel.GEMMA.bytes);
+            state.writeInt(270);
+        }
+        config.checked(LanguageModel.GEMMA,true);
+        assertSame(LanguageModel.GEMMA,config.selected());
+        try(java.io.RandomAccessFile state=new java.io.RandomAccessFile(config.files.path(LanguageModel.GEMMA_1B),"rw")){
+            state.setLength(LanguageModel.GEMMA_1B.bytes);
+            state.writeInt(1000);
+        }
+        assertFalse(config.activate(LanguageModel.GEMMA_1B));
+        config.checked(LanguageModel.GEMMA_1B,true);
+        assertSame(LanguageModel.GEMMA,config.selected());
+        View readySettings=openAI();
+        assertTrue(readySettings.findViewWithTag("Use model").performClick());
+        assertSame(LanguageModel.GEMMA_1B,config.selected());
+        assertTrue(config.ready(LanguageModel.GEMMA));
+        assertFalse(hasText(readySettings,"Not downloaded"));
+        assertTrue(readySettings.findViewWithTag("Use model").performClick());
+        assertSame(LanguageModel.GEMMA,config.selected());
+        assertTrue(config.ready(LanguageModel.GEMMA_1B));
+        assertFalse(hasText(readySettings,"Not downloaded"));
+
+        for(LanguageModel model:LanguageModel.values()){
+            try(java.io.RandomAccessFile state=new java.io.RandomAccessFile(config.files.path(model),"r")){
+                assertEquals(model.bytes,state.length());
+                assertEquals(model==LanguageModel.GEMMA?270:1000,state.readInt());
+            }
+        }
+        assertEquals("previous file",Files.readString(qwen));
+    }
+
+    private void copyForKeyboard(ClipData data){
+        idle(5);
+        ime.getSystemService(ClipboardManager.class).setPrimaryClip(data);
+        ReflectionHelpers.callInstanceMethod(data.getDescription(),"setTimestamp",
+                ReflectionHelpers.ClassParameter.from(long.class,System.currentTimeMillis()));
+        ClipboardManager.OnPrimaryClipChangedListener refresh=ReflectionHelpers.getField(ime,"onClip");
+        refresh.onPrimaryClipChanged();
+    }
+
+    @Test public void structuredClipboardPartsAreTemporaryAndTapOnly()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putBoolean(LanguageSettings.PREDICT,true).putBoolean(ClipHistory.KEY,true).apply();
+        attachRealEditor(android.text.InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("hel");
+        String sample="Verification code: ۱۲۳۴۵۶. Phone: +1 (415) 555-0132. Amount: -۱٬۲۳۴٫۵۰.";
+        copyForKeyboard(ClipData.newPlainText("synthetic",sample));
+        waitFor("Complete word help");
+        View code=find(view,"Insert copied verification code");
+        View phone=find(view,"Insert copied phone number");
+        View amount=find(view,"Insert copied number");
+        assertEquals("۱۲۳۴۵۶",((android.widget.TextView)code).getText().toString());
+        assertEquals("+1 (415) 555-0132",((android.widget.TextView)phone).getText().toString());
+        assertEquals("-۱٬۲۳۴٫۵۰",((android.widget.TextView)amount).getText().toString());
+        assertNotNull(find(view,"Paste full clipboard text"));
+        assertEquals("hel",field.toString());
+
+        copyForKeyboard(ClipData.newPlainText("new clip","Verification code: ۹۸۷۶۵۴."));
+        code.performClick();assertEquals("hel",field.toString());
+        View current=find(view,"Insert copied verification code");
+        tap("Insert copied verification code");
+        current.performClick();
+        assertEquals("hel۹۸۷۶۵۴",field.toString());
+        assertEquals(0,sends);
+        ClipHistory history=ReflectionHelpers.getField(ime,"history");
+        assertTrue(history.matching(android.text.InputType.TYPE_CLASS_TEXT,0).isEmpty());
+        assertFalse(prefs.contains(PersonalWords.DATA));
+
+        ClipData flagged=ClipData.newPlainText("sensitive synthetic",sample);
+        android.os.PersistableBundle extras=new android.os.PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+        flagged.getDescription().setExtras(extras);
+        copyForKeyboard(flagged);
+        assertNull(find(view,"Insert copied verification code"));
+        assertNotNull(find(view,"Insert masked clipboard item"));
+
+        info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;start("");
+        copyForKeyboard(ClipData.newPlainText("private synthetic",sample));
+        assertNull(find(view,"Insert copied verification code"));
+        assertNull(find(view,"Insert copied phone number"));
+    }
+
+    @Test public void termuxClipboardPastePreservesOneLineWithoutEnter()throws Exception{
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
+        attachEditor();
+        info.packageName="com.termux";info.inputType=android.text.InputType.TYPE_NULL;
+        java.util.ArrayList<String> received=new java.util.ArrayList<>();
+        ic=new BaseInputConnection(view,false){
+            @Override public boolean commitText(CharSequence text,int cursor){
+                assertEquals(1,cursor);received.add(text.toString());return true;
+            }
+            @Override public boolean sendKeyEvent(KeyEvent key){fail("Unexpected terminal key event");return false;}
+            @Override public boolean performEditorAction(int action){fail("Unexpected editor action");return false;}
+            @Override public boolean performContextMenuAction(int action){fail("Expected literal clipboard insertion");return false;}
+        };
+        ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
+        start("");
+        String command="  printf '%s' 'سلام  world'  ";
+        copyForKeyboard(ClipData.newPlainText("synthetic command",command));
+        View old=find(view,"Paste copied line into Termux");
+        assertNotNull(old);assertTrue(received.isEmpty());
+        tap("Paste copied line into Termux");
+        old.performClick();
+        assertEquals(java.util.List.of(command),received);
+
+        copyForKeyboard(ClipData.newPlainText("multiline synthetic","printf one\nprintf two"));
+        assertNull(find(view,"Paste copied line into Termux"));
+        copyForKeyboard(ClipData.newPlainText("escape synthetic","printf one\u001b[1;9A"));
+        assertNull(find(view,"Paste copied line into Termux"));
+        copyForKeyboard(ClipData.newPlainText("fresh command","printf two"));
+        View stale=find(view,"Paste copied line into Termux");
+        assertNotNull(stale);
+        copyForKeyboard(ClipData.newPlainText("replacement command","printf three"));
+        stale.performClick();
+        assertEquals(java.util.List.of(command),received);
+        info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;start("");
+        copyForKeyboard(ClipData.newPlainText("private terminal","printf blocked"));
+        assertNull(find(view,"Paste copied line into Termux"));
+        assertEquals(java.util.List.of(command),received);
+    }
+
+    @Test public void automaticWordReplacementInRealEditor()throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        config.prefs.edit().putString("typingLayouts","fa,en,fr").putString("typingActive","fa")
+                .putBoolean(LanguageSettings.PREDICT,true).putBoolean(LanguageSettings.AUTOCORRECT,true)
+                .putBoolean(LanguageSettings.TOUCH,true).apply();
+        attachRealEditor(android.text.InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("");
+        typeKeys("سلکم");
+        assertEquals("سلکم",field.toString());
+        touchKey("Space",null);
+        assertEquals("سلام ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("سلکم",field.toString());
+        touchKey("Space",null);
+        assertEquals("سلکم ",field.toString());
+        assertTrue(new PersonalWords(config.prefs).protectedSpelling("fa","سلکم"));
+        config.prefs.edit().putBoolean(PersonalWords.LEARN,false).apply();
+
+        start("سلكم");
+        touchKey("Space",null);
+        assertEquals("سلام ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("سلكم",field.toString());
+
+        start("");
+        typeKeys("سلکم");
+        touchKey("Period",null);
+        assertEquals("سلکم.",field.toString());
+        touchKey("Space",null);
+        assertEquals("سلام. ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("سلکم.",field.toString());
+
+        start("");
+        typeKeys("سلکم");
+        touchKey("Enter",null);
+        assertEquals("سلام\n",field.toString());
+        assertEquals(0,sends);
+        touchKey("Delete",null);
+        assertEquals("سلکم",field.toString());
+
+        start("");
+        info.imeOptions=EditorInfo.IME_ACTION_SEND;
+        typeKeys("سلکم");
+        touchKey("Enter",null);
+        assertEquals("سلام",field.toString());
+        assertEquals(1,sends);
+        info.imeOptions=EditorInfo.IME_ACTION_NONE;
+
+        config.prefs.edit().putBoolean(LanguageSettings.AUTOCORRECT,false).apply();
+        start("");
+        typeKeys("سل");
+        touchKey("ت","ا");
+        typeKeys("م");
+        assertEquals("سلتم",field.toString());
+        touchKey("Comma",null);
+        assertEquals("سلام،",field.toString());
+        touchKey("Delete",null);
+        assertEquals("سلتم",field.toString());
+
+        start("");
+        typeKeys("سلکم");
+        touchKey("Space",null);
+        assertEquals("سلکم ",field.toString());
+
+        config.prefs.edit().putString("typingActive","en").apply();
+        start("");
+        typeKeys("he");
+        touchKey("k","l");
+        typeKeys("lo");
+        assertEquals("heklo",field.toString());
+        touchKey("Space",null);
+        assertEquals("hello ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("heklo",field.toString());
+
+        config.prefs.edit().putString("typingActive","fr").apply();
+        start("");
+        typeKeys("b");
+        touchKey("p","o");
+        typeKeys("njour");
+        assertEquals("bpnjour",field.toString());
+        touchKey("Space",null);
+        assertEquals("bonjour ",field.toString());
+        touchKey("Delete",null);
+        assertEquals("bpnjour",field.toString());
+    }
+
+    @Test public void autocorrectionLeavesProtectedAndAmbiguousTextAlone()throws Exception {
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        config.prefs.edit().putString("typingActive","fa").putBoolean(LanguageSettings.PREDICT,true)
+                .putBoolean(LanguageSettings.AUTOCORRECT,true).putBoolean(LanguageSettings.TOUCH,true).apply();
+        int text=android.text.InputType.TYPE_CLASS_TEXT;
+        attachRealEditor(text,EditorInfo.IME_ACTION_NONE,null);
+        for (String literal : new String[]{"سلیم","سلامت","سللم","نشانی.سلکم","id_سلکم","سلكم.com","asسلکم","نمي‌دانم"}) {
+            start(literal);
+            touchKey("Space",null);
+            assertEquals(literal+" ",field.toString());
+        }
+        start("سلکم");
+        ic.setComposingRegion(0,field.length());
+        touchKey("Space",null);
+        assertFalse(field.toString().contains("سلام"));
+        for (int type : new int[]{text|0x80,text|0x10,text|0xb0,text|0x20,text|0x60,text}) {
+            info.inputType=type;
+            info.hintText=type==text?"One-time code":null;
+            start("");
+            int before=reads;
+            typeKeys("سلکم");
+            touchKey("Space",null);
+            assertEquals("سلکم ",field.toString());
+            assertEquals(before,reads);
+        }
+        info.hintText=null;
+        info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        start("");
+        int before=reads;
+        typeKeys("سلکم");
+        touchKey("Space",null);
+        assertEquals("سلکم ",field.toString());
+        assertEquals(before,reads);
+        assertFalse(config.prefs.contains(PersonalWords.DATA));
+    }
+
     private void writing(){tap("Open tools");assertNotNull("close",find(view,"Close panel"));assertNotNull("Emoji",find(view,"Emoji"));tap("Open writing tools");}
     @After public void close(){if(ime!=null)ime.onDestroy();}
     @Test public void actualKeyboard()throws Exception{
-        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
         LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
         LanguageModel model=LanguageModel.GEMMA;
         assertNull(config.selected());
         assertFalse(config.enabled(LanguageSettings.ENABLE));
         assertFalse(config.enabled(LanguageSettings.PREDICT));
         assertFalse(config.enabled(LanguageSettings.WARM));
-        assertFalse(config.enabled(LanguageSettings.PAIRS));
         SettingsActivity settings=Robolectric.buildActivity(SettingsActivity.class).setup().get();
         View root=settings.getWindow().getDecorView();
         root.findViewWithTag("On-device AI").performClick();
-        root.findViewWithTag(model.label).performClick();
-        assertSame(model,config.selected());
+        assertNull(config.selected());
         assertFalse(config.files.any(model));
         for(String tag:new String[]{"Writing tools","Word suggestions","Keep model in memory"})
             root.findViewWithTag(tag).performClick();
@@ -119,6 +1509,7 @@ public class LanguageViewsTest {
         Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
         config.files.install(model,s->{});
         config.checked(model,true);
+        assertTrue(config.activate(model));
         assertTrue(config.ready(model));
         ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
         mem.totalMem=mem.availMem=8L<<30;
@@ -152,21 +1543,21 @@ public class LanguageViewsTest {
         waitFor("Complete word helped");
         assertSame(first,find(view,"Complete word help"));
         assertEquals("hel",field.toString());
-        tap("Complete word help");assertEquals("help",field.toString());
+        tap("Complete word help");assertEquals("help ",field.toString());
         start("thank");
         tap("Show typing keyboard");tap("Space");waitFor("Insert word you");
-        tap("Insert word you");assertEquals("thank you",field.toString());
+        tap("Insert word you");assertEquals("thank you ",field.toString());
+        config.prefs.edit().putBoolean("developerMode",true).apply();
         start("how are");
-        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word you");
+        tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word you, model");
         assertEquals("how are ",field.toString());
-        tap("Insert word you");assertEquals("how are you",field.toString());
+        tap("Insert word you, model");assertEquals("how are you ",field.toString());
+        config.prefs.edit().putBoolean("developerMode",false).apply();
         // Persian assistance is independent of model-only predictions.
         config.prefs.edit().putString("typingActive","fa").apply();
         start("با توجه");
         tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert word");
-        assertNull(find(view,"Insert dictionary word"));
-        root.findViewWithTag("Persian dictionary aid").performClick();idle(50);
-        assertTrue(config.enabled(LanguageSettings.PAIRS));
+
         CountDownLatch allowModel=new CountDownLatch(1);
         ExecutorService decoder=ReflectionHelpers.getField(ime,"worker");
         decoder.execute(()->{
@@ -176,7 +1567,7 @@ public class LanguageViewsTest {
         start("با توجه");
         tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert dictionary word به");
         View pair=find(view,"Insert dictionary word به");
-        assertTrue(((android.widget.TextView)pair).getText().toString().contains("واژه‌نامه"));
+        assertTrue(((android.widget.TextView)pair).getText().toString().contains("به"));
         view.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.AT_MOST));
         view.layout(0,0,720,view.getMeasuredHeight());
@@ -190,7 +1581,7 @@ public class LanguageViewsTest {
         assertEquals(x,pair.getWidth()/2f,0);
         assertEquals("با توجه ",field.toString());
         touch(pair,MotionEvent.ACTION_UP,x,y);
-        assertEquals("با توجه به",field.toString());
+        assertEquals("با توجه به ",field.toString());
         start("با توجه");
         tap("Show typing keyboard");tap("Space");idle(240);waitFor("Insert dictionary word به");
         Selection.setSelection(field,0);tap("Insert dictionary word به");
@@ -219,7 +1610,7 @@ public class LanguageViewsTest {
         ReflectionHelpers.setField(ime,"mStartedInputConnection",new BaseInputConnection(view,true));
         tap("Replace text");assertEquals(source,field.toString());
         ReflectionHelpers.setField(ime,"mStartedInputConnection",ic);
-        LanguageModel other=LanguageModel.QWEN;
+        LanguageModel other=LanguageModel.GEMMA_1B;
         Files.copy(Paths.get(".deps",other.file),config.files.path(other).toPath());
         config.files.install(other,s->{});
         config.checked(other,true);
@@ -235,7 +1626,7 @@ public class LanguageViewsTest {
         assertNull(find(view,"Insert word")); // No selected model file. Local pairs still work.
         start("");
         tap("Show typing keyboard");tap("س");tap("ل");tap("ا");waitFor("Complete word سلام");
-        tap("Complete word سلام");assertEquals("سلام",field.toString());
+        tap("Complete word سلام");assertEquals("سلام ",field.toString());
         config.prefs.edit().putString(LanguageSettings.SELECT,model.name()).apply();
         int count=reads;
         for(int type:new int[]{0x81,0x91,0xe1,0x12,1}){
@@ -253,7 +1644,7 @@ public class LanguageViewsTest {
         assertFalse(config.ready(model));
     }
     @Test public void localTypingAndTouchCorrection()throws Exception{
-        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
         LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
         config.prefs.edit().putString("typingLayouts","en,fa,fr").putBoolean(LanguageSettings.PREDICT,true).apply();
         attachEditor();
@@ -343,8 +1734,98 @@ public class LanguageViewsTest {
         }
         return false;
     }
+    @Test public void singleModelWritingAndPrediction()throws Exception{
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        LanguageModel model=LanguageModel.valueOf(System.getProperty("tinyasr.fixture.model","GEMMA"));
+        Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
+        config.files.install(model,s->{});
+        config.checked(model,true);
+        config.prefs.edit().putString(LanguageSettings.SELECT,model.name())
+                .putBoolean(LanguageSettings.ENABLE,true).putBoolean(LanguageSettings.PREDICT,true)
+                .putBoolean(LanguageSettings.WARM,true).apply();
+        ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
+        mem.totalMem=mem.availMem=8L<<30;
+        Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);
+        attachEditor();
+
+        start("how are");tap("Show typing keyboard");tap("Space");
+        assertEquals("how are ",field.toString());
+        for(int i=0;i<220&&find(view,"Insert word you")==null;i++){Thread.sleep(25);idle(25);}
+        Object request=ReflectionHelpers.getField(ime,"wordRequest");
+        assertNotNull("Prediction: "+LanguageRunner.status(model,true)+", request="+(request!=null)
+                +", waiting="+(request!=null&&Boolean.TRUE.equals(ReflectionHelpers.getField(request,"waitingForModel")))
+                +", reads="+reads+
+                ", toolbar="+(ReflectionHelpers.getField(ime,"wordStrip")!=null)
+                +", eligible="+ReflectionHelpers.callInstanceMethod(ime,"canPredict"),find(view,"Insert word you"));
+        tap("Insert word you");
+        assertEquals("how are you ",field.toString());
+
+        String original="She go to schol every day.";
+        start(original);writing();tap("Correct text");waitFor("Replace text");
+        assertEquals(original,field.toString());
+        tap("Replace text");assertEquals("She goes to school every day.",field.toString());
+        tap("Undo writing");assertEquals(original,field.toString());
+
+        if(model==LanguageModel.GEMMA){
+            String meeting="The meeting start at nine tomorrow.";
+            start(meeting);writing();tap("Correct text");waitFor("Replace text");
+            assertEquals(meeting,field.toString());
+            tap("Replace text");assertEquals("The meeting starts at nine tomorrow.",field.toString());
+            tap("Undo writing");assertEquals(meeting,field.toString());
+        }
+
+        String[][] fixtures={
+            {"Continue text","See you tomorrow at","Insert continuation"},
+            {"Formal text","hey can you send the file today?","Replace text"},
+            {"Concise text","I am writing to let you know that we have completed the work.","Replace text"},
+            {"Translate to English","جلسه ساعت سه شروع می‌شود.","Replace text"},
+            {"Translate to Spanish","The train leaves at noon.","Replace text"}
+        };
+        for(String[] item:fixtures){
+            start(item[1]);writing();tap(item[0]);waitFor(item[2]);
+            assertEquals(item[1],field.toString());
+            tap("Cancel proposal");
+            assertEquals(item[1],field.toString());
+        }
+        config.files.remove(model);
+    }
+
+    @Test public void runtimeStatusAndDeferredFileCheck()throws Exception{
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
+        LanguageSettings config=new LanguageSettings(ime,new ModelStore(ime).prefs);
+        LanguageModel model=LanguageModel.GEMMA;
+        Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
+        config.files.install(model,s->{});
+        config.prefs.edit().putString(LanguageSettings.SELECT,model.name())
+                .putBoolean(LanguageSettings.ENABLE,true).apply();
+        assertTrue(config.checkNeeded(model));
+        ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
+        mem.totalMem=mem.availMem=2L<<30;
+        Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);
+        attachEditor();
+        String sample="She go to school every day.";
+        start(sample);
+        writing();tap("Correct text");
+        for(int i=0;i<120&&!hasText(view,"below the local model memory requirement");i++){
+            Thread.sleep(20);idle(25);
+        }
+        assertTrue(hasText(view,"below the local model memory requirement"));
+        assertEquals(sample,field.toString());
+        assertTrue(LanguageRunner.status(model,false).contains("memory requirement"));
+
+        mem.totalMem=mem.availMem=8L<<30;
+        Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);
+        start(sample);
+        writing();tap("Correct text");waitFor("Replace text");
+        assertTrue(config.ready(model));
+        assertTrue(LanguageRunner.status(model,false).contains("Model responded"));
+        tap("Replace text");
+        assertEquals("She goes to school every day.",field.toString());
+        config.files.remove(model);
+    }
     @Test public void automaticIntegrityAndSeparateRepair()throws Exception{
-        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        ime=Robolectric.buildService(VoiceTypingService.class).create().get();
         ModelStore store=new ModelStore(ime);
         LanguageSettings config=new LanguageSettings(ime,store.prefs);
         LanguageModel model=LanguageModel.GEMMA;

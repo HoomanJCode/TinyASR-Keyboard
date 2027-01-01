@@ -11,6 +11,10 @@ final class PersianPairs {
     static final String ASSET="fa-pairs.gzip";
     private final String table;
     private final int[] offsets;
+    // Cache only rows from the bundled table. Unknown input is never stored as a cache key.
+    private final Map<Integer,List<String>> decoded=new LinkedHashMap<Integer,List<String>>(16,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<Integer,List<String>> row){return size()>64;}
+    };
     PersianPairs(InputStream source)throws IOException{
         try(GZIPInputStream in=new GZIPInputStream(source)){
             byte[] data=new byte[1022965];
@@ -39,7 +43,8 @@ final class PersianPairs {
             int cmp=key.compareTo(table.substring(start,tab));
             if(cmp<0)hi=mid;
             else if(cmp>0)lo=mid+1;
-            else return Arrays.asList(table.substring(tab+1,table.indexOf('\n',tab)).split("\t"));
+            else return decoded.computeIfAbsent(mid, ignored->
+                    Collections.unmodifiableList(Arrays.asList(table.substring(tab+1,table.indexOf('\n',tab)).split("\t"))));
         }
         return Collections.emptyList();
     }

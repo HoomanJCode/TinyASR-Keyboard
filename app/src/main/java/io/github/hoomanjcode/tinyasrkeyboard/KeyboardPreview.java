@@ -13,7 +13,10 @@ import java.util.List;
 /** A display-only sample of the active letters and voice controls. No IME or editor. */
 final class KeyboardPreview extends LinearLayout {
     private final SharedPreferences prefs;
-    private boolean dark,borders;
+    private boolean dark,borders,blue;
+    private String demonstrationLanguage;
+    private KeyboardDesign.Geometry geometry;
+    private KeyboardDesign.Style style;
     private int height,ink;
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
@@ -28,14 +31,14 @@ final class KeyboardPreview extends LinearLayout {
     }
     private LinearLayout row(LetterRow.Pattern pattern){
         LinearLayout row=pattern==null?new LinearLayout(getContext()):
-                new LetterRow(getContext(),pattern,dp(3),dark,borders);
+                new LetterRow(getContext(),pattern,dp(geometry.letterGutter()),dark,borders,blue,geometry,style);
         row.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         row.setBaselineAligned(false);
         addView(row);
         return row;
     }
     private void cell(LinearLayout row,View v,KeyFace face,float weight,int h){
-        face.apply(v,dark,borders);
+        face.apply(v,dark,borders,blue,geometry,style,0,0);
         row.addView(v,new LayoutParams(0,dp(h),weight));
         v.setOnTouchListener(null);
         v.setClickable(false);
@@ -54,28 +57,41 @@ final class KeyboardPreview extends LinearLayout {
     }
     private void icon(LinearLayout row,String shape,float weight){
         boolean enter=shape.equals("enter");
-        cell(row,new Glyph(getContext(),shape,enter?0xff163348:ink,18),
+        cell(row,new Glyph(getContext(),shape,enter?style.accentInk(dark,blue?0xffffffff:0xff163348):ink,18),
                 enter?KeyFace.ENTER:KeyFace.MODIFIER,weight,height);
     }
+    void demonstrateLanguage(String language){
+        demonstrationLanguage=language;
+        refresh();
+    }
+
     void refresh(){
         removeAllViews();
         int theme=prefs.getInt("theme",0);
         dark=theme==2||(theme==0&&(getResources().getConfiguration().uiMode&
                 Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
-        ink=dark?0xffedf2fa:0xff21313e;
+        blue=theme==BlueKeyboardTheme.ID;
+        style=KeyboardDesign.style(prefs);
+        KeyboardDesign.Geometry typingGeometry=KeyboardDesign.geometry(prefs);
+        geometry=typingGeometry;
+        ink=style.ink(dark,blue?BlueKeyboardTheme.INK:dark?0xffedf2fa:0xff21313e);
         borders=prefs.getBoolean("keyBorders",false);
-        int requested=prefs.getInt("height",48);
+        int baseHeight=prefs.getInt("height",48);
+        int requested=geometry.height(baseHeight,false);
         height=Math.round(requested*.76f);
+        int inset=6+geometry.side-KeyboardDesign.Geometry.ORIGINAL.side;
+        setPadding(dp(inset),dp(6),dp(inset),dp(6));
         boolean numbers=prefs.getBoolean("numberRow",false);
         boolean shortcut=prefs.getBoolean(NumberPad.SHORTCUT,true);
         List<String> choices=TypingLayouts.sanitize(prefs.getString("typingLayouts","en,fa"));
         String active=prefs.getString("typingActive",prefs.getBoolean("persianText",false)?"fa":"en");
-        TypingLayouts layout=TypingLayouts.by(choices.contains(active)?active:choices.get(0));
+        TypingLayouts layout=TypingLayouts.by(demonstrationLanguage!=null?demonstrationLanguage:
+                choices.contains(active)?active:choices.get(0));
         boolean en=layout.id.equals("en"),fa=layout.id.equals("fa");
-        String digits=layout.rtl?"۱۲۳۴۵۶۷۸۹۰":"1234567890";
+        String digits=layout.arabicScript()?"۱۲۳۴۵۶۷۸۹۰":"1234567890";
         GradientDrawable board=new GradientDrawable();
         board.setCornerRadius(dp(16));
-        board.setColor(dark?0xff232832:0xffdae4ee);
+        board.setColor(style.board(dark,blue?BlueKeyboardTheme.BOARD:dark?0xff232832:0xffdae4ee));
         setBackground(board);
         if(numbers){
             LinearLayout line=row(LetterRow.Pattern.EVEN);
@@ -85,7 +101,7 @@ final class KeyboardPreview extends LinearLayout {
             LetterRow.Pattern pattern=en&&i==1?LetterRow.Pattern.HOME:
                     en&&i==2?LetterRow.Pattern.SHIFT:LetterRow.Pattern.EVEN;
             LinearLayout line=row(en||fa?pattern:null);
-            if(i==2&&!fa)icon(line,"shift",1.5f);
+            if(i==2&&!fa&&!layout.id.equals("he"))icon(line,"shift",1.5f);
             for(int j=0;j<layout.rows[i].length;j++){
                 String hint=!numbers&&(en||fa)&&i==0?(j<10?digits.substring(j,j+1):""):null;
                 label(line,layout.rows[i][j],hint,KeyFace.LETTER,1,height);
@@ -94,25 +110,54 @@ final class KeyboardPreview extends LinearLayout {
         }
         LinearLayout bottom=row(null);
         label(bottom,"?123",null,KeyFace.MODIFIER,1.5f,height);
-        label(bottom,layout.rtl?"،":",",null,KeyFace.LETTER,.9f,height);
+        label(bottom,layout.arabicScript()?"،":",",null,KeyFace.LETTER,.9f,height);
         icon(bottom,"globe",1);
-        label(bottom,layout.label.split(" · ")[0],null,KeyFace.SPACE,2.84f,height);
-        icon(bottom,"wave",1.36f);
+        label(bottom,layout.label.split(" · ")[0],null,KeyFace.SPACE,prefs.getBoolean("quickSwitch",true)?2.84f:4.2f,height);
+        if(prefs.getBoolean("quickSwitch",true))icon(bottom,"wave",1.36f);
         label(bottom,".",null,KeyFace.LETTER,.9f,height);
         icon(bottom,"enter",1.5f);
-        // Keep the voice pad distinct from the typing layout.
+        // Apply typing geometry only to the manual rows. The voice pad retains its own size.
+        geometry=KeyboardDesign.Geometry.ORIGINAL;
+        height=Math.round(48*.76f);
+        String previewDescription=demonstrationLanguage==null&&typingGeometry==KeyboardDesign.Geometry.ORIGINAL
+                &&style==KeyboardDesign.Style.CLASSIC?"":", "+typingGeometry.label+" layout, "+style.label+" keys";
         LinearLayout line=row(null);
         line.setPadding(0,dp(9),0,0);
         line.setLayoutDirection(prefs.getBoolean("mirrorVoice",false)?LAYOUT_DIRECTION_RTL:LAYOUT_DIRECTION_LTR);
-        label(line,"Space",null,KeyFace.SPACE,1.25f,height);
-        label(line,layout.rtl?"،":",",null,KeyFace.MODIFIER,1,height);
-        label(line,".",null,KeyFace.MODIFIER,1,height);
-        icon(line,"back",1);
+        if(blue){
+            icon(line,"left",BlueKeyboardTheme.LEFT);
+            icon(line,"right",BlueKeyboardTheme.RIGHT);
+            icon(line,"back",BlueKeyboardTheme.ENTER);
+            LinearLayout buttons=row(null);
+            buttons.setLayoutDirection(line.getLayoutDirection());
+            boolean quick=prefs.getBoolean("quickSwitch",true);
+            if(shortcut)label(buttons,"123",null,KeyFace.MODIFIER,BlueKeyboardTheme.NUMBER,height);
+            label(buttons,layout.arabicScript()?"،":",",null,KeyFace.LETTER,BlueKeyboardTheme.COMMA,height);
+            float space=BlueKeyboardTheme.SPACE+(shortcut?0:BlueKeyboardTheme.NUMBER)
+                    +(quick?0:BlueKeyboardTheme.SWITCH);
+            label(buttons,"Space",null,KeyFace.SPACE,space,height);
+            if(quick)icon(buttons,"keyboard",BlueKeyboardTheme.SWITCH);
+            label(buttons,".",null,KeyFace.LETTER,BlueKeyboardTheme.PERIOD,height);
+            icon(buttons,"enter",BlueKeyboardTheme.ENTER);
+            setContentDescription("Keyboard preview, "+layout.label+", blue, "+requested
+                    +" dp, borders "+(borders?"on":"off")+previewDescription);
+            return;
+        }
         if(shortcut)label(line,"123",null,KeyFace.MODIFIER,1,height);
-        icon(line,"keyboard",1);
-        icon(line,"enter",1);
+        icon(line,"left",shortcut?1:2);
+        icon(line,"compose",2.7f);
+        icon(line,"right",1);
+        icon(line,"back",1);
+        LinearLayout aux=row(null);
+        aux.setLayoutDirection(line.getLayoutDirection());
+        boolean quick=prefs.getBoolean("quickSwitch",true);
+        label(aux,layout.arabicScript()?"،":",",null,KeyFace.MODIFIER,quick?1:2,height);
+        if(quick)icon(aux,"keyboard",1);
+        label(aux,"Space",null,KeyFace.LETTER,2.7f,height);
+        label(aux,".",null,KeyFace.MODIFIER,1,height);
+        icon(aux,"enter",1);
         setContentDescription("Keyboard preview, "+layout.label+", "+(dark?"dark":"light")+
                 ", "+requested+" dp, borders "+(borders?"on":"off")+
-                ", opens on "+(prefs.getBoolean("openTyping",false)?"Keyboard":"Voice")+", number row "+(numbers?"on":"off")+", number pad shortcut "+(shortcut?"on":"off"));
+                ", quick switch "+(quick?"on":"off")+", number row "+(numbers?"on":"off")+", number pad shortcut "+(shortcut?"on":"off")+previewDescription);
     }
 }

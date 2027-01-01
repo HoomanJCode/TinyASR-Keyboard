@@ -34,6 +34,26 @@ final class LanguageEditor {
             return checked(e,c,text,a,b,offset);
         }catch(RuntimeException ignored){return null;}
     }
+    /** Learning never falls back to the editor's potentially unbounded extracted text. */
+    static LanguageEditor forCorrection(EditorInfo e, InputConnection c) {
+        if (Build.VERSION.SDK_INT < 31 || c == null || e == null) return null;
+        try {
+            SurroundingText result = c.getSurroundingText(48, 40, InputConnection.GET_TEXT_WITH_STYLES);
+            if (result == null) return null;
+            CharSequence text = result.getText();
+            int start = result.getSelectionStart(), end = result.getSelectionEnd();
+            if (text == null || start > 48 || end < start || end > text.length() ||
+                    end - start > 24 || text.length() - end > 40) return null;
+            return checked(e, c, text, start, end, result.getOffset());
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    boolean ownedBy(LanguageEditor other) {
+        return sameField(other.editor, other.connection);
+    }
+
     private static LanguageEditor extracted(EditorInfo e,InputConnection c){
         ExtractedTextRequest request=new ExtractedTextRequest();
         request.flags=InputConnection.GET_TEXT_WITH_STYLES;
@@ -80,6 +100,24 @@ final class LanguageEditor {
         return Character.isLetterOrDigit(cp)||Character.getType(cp)==Character.NON_SPACING_MARK||
             Character.getType(cp)==Character.COMBINING_SPACING_MARK||cp==0x200c||cp=='\''||cp=='’';
     }
+    /** A correction must belong to a whole prose token, away from URL and identifier separators. */
+    String correctionWord(boolean afterPeriod) {
+        if (start != end || (!after.isEmpty() && !Character.isWhitespace(after.codePointAt(0))))
+            return "";
+        int wordEnd = before.length();
+        if (afterPeriod) {
+            if (!before.endsWith(".")) return "";
+            wordEnd--;
+        }
+        int wordStart = wordEnd;
+        while (wordStart > 0 && wordCharacter(before.codePointBefore(wordStart)))
+            wordStart -= Character.charCount(before.codePointBefore(wordStart));
+        if (wordStart == wordEnd) return "";
+        if (wordStart == 0 ? start != before.length()
+                : !Character.isWhitespace(before.codePointBefore(wordStart))) return "";
+        String word = before.substring(wordStart, wordEnd);
+        return word.length() <= 24 && word.codePoints().allMatch(Character::isLetter) ? word : "";
+    }
     boolean endsInsideWord(){return !after.isEmpty()&&wordCharacter(after.codePointAt(0));}
     String prefixPrompt(){
         if(currentWord().isEmpty())return "";
@@ -94,7 +132,7 @@ final class LanguageEditor {
         return original.before.length()<LIMIT?before.equals(suffix):before.endsWith(suffix);
     }
     String prediction(){
-        if(start!=end||!before.endsWith(" ")||(!after.isEmpty()&&Character.isLetterOrDigit(after.charAt(0))))return "";
+        if(start!=end||(before.isEmpty()||" .,،!?؟؛;。".indexOf(before.charAt(before.length()-1))<0)||(!after.isEmpty()&&Character.isLetterOrDigit(after.charAt(0))))return "";
         String str=predictionTail();
         if(str.isEmpty()||!str.matches("(?s).*\\p{L}.*"))return "";
         return str;
@@ -117,21 +155,49 @@ final class LanguageEditor {
         if(line<0&&before.length()!=start)return "";
         return before.substring(line+1);
     }
-    /** The caller must revalidate the editor before and during the batch. */
+    boolean restoreBoundary(String word,BooleanSupplier owns){
+        if(start!=end||word.isEmpty()||!before.endsWith(word))return false;
+        try{
+            if(!owns.getAsBoolean())return false;
+            LanguageEditor now=read(editor,connection);
+            if(equivalent(now))return owns.getAsBoolean();
+            // Only collapse a verified selection we just made. No destructive retry.
+            if(now==null||now.start!=start-word.length()||now.end!=end||
+                    !now.selected.equals(word)||!now.after.equals(after)||
+                    !now.before.endsWith(before.substring(0,before.length()-word.length())))return false;
+            return owns.getAsBoolean() && connection.setSelection(start,start) &&
+                    owns.getAsBoolean() && matches(editor,connection) && owns.getAsBoolean();
+        }catch(RuntimeException disconnected){return false;}
+    }
+    private boolean hasReplacementSelection(LanguageEditor current,int from,int to){
+        if(current==null||current.start!=from||current.end!=to||!current.after.equals(after))return false;
+        int prefixLength=before.length()-(start-from);
+        String prefix=before.substring(0,prefixLength);
+        return current.selected.equals(before.substring(prefixLength)+selected)
+                && (before.length()==LIMIT?current.before.endsWith(prefix):current.before.equals(prefix));
+    }
+
+    /** Revalidate and restore a nonempty selection if a bounded edit is rejected. */
     boolean replace(int from,int to,String replacement,BooleanSupplier owns){
-        if(from<0||to<from||!owns.getAsBoolean())return false;
-        boolean batch=false;
+        if(from<0||from>start||to!=end||start-from>before.length()||!owns.getAsBoolean())return false;
+        boolean batch=false, moved=false, committed=false;
         try{
             batch=connection.beginBatchEdit();
             if(!owns.getAsBoolean()||!matches(editor,connection))return false;
-            if(from!=start||to!=end){
-                if(!connection.setSelection(from,to)||!owns.getAsBoolean())return false;
-                LanguageEditor check=read(editor,connection);
-                if(check==null||check.start!=from||check.end!=to||!check.after.equals(after)||
-                        !check.selected.equals((before+selected).substring(before.length()+selected.length()-(to-from))))return false;
+            if(from!=start){
+                moved=true;
+                if(!connection.setSelection(from,to)||!owns.getAsBoolean()
+                        ||!hasReplacementSelection(read(editor,connection),from,to))return false;
             }
-            return owns.getAsBoolean()&&connection.commitText(replacement,1);
+            committed=owns.getAsBoolean()&&connection.commitText(replacement,1);
+            return committed;
         }catch(RuntimeException ignored){return false;}
-        finally{if(batch)try{connection.endBatchEdit();}catch(RuntimeException ignored){}}
+        finally{
+            if(moved&&!committed)try{
+                if(owns.getAsBoolean()&&hasReplacementSelection(read(editor,connection),from,to))
+                    connection.setSelection(start,end);
+            }catch(RuntimeException ignored){}
+            if(batch)try{connection.endBatchEdit();}catch(RuntimeException ignored){}
+        }
     }
 }

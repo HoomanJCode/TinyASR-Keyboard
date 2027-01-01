@@ -7,7 +7,6 @@ import java.util.function.Consumer;
 
 final class LanguageSettings {
     static final String ENABLE="ai.writing", PREDICT="ai.predict", WARM="ai.warm", SELECT="ai.model";
-    static final String PAIRS="ai.persianPairs";
     static final String AUTOCORRECT="ai.wordAutocorrect", TOUCH="ai.touchCorrection";
     static final String FILES_CHANGED="ai.filesChanged";
     final SharedPreferences prefs;
@@ -19,7 +18,31 @@ final class LanguageSettings {
     LanguageModel selected(){
         String id=prefs.getString(SELECT,"");
         for(LanguageModel model:LanguageModel.values())if(model.name().equals(id))return model;
+        if("QWEN".equals(id)){
+            // Keep downloaded files intact. Only a previously verified Gemma can take over.
+            for(LanguageModel model:LanguageModel.values())if(activate(model))return model;
+        }
         return null;
+    }
+    boolean activate(LanguageModel model){
+        if(!ready(model))return false;
+        prefs.edit().putString(SELECT,model.name()).apply();
+        return true;
+    }
+    void install(LanguageModel model,Consumer<String> progress,boolean repair)throws Exception{
+        if(!repair&&ready(model))return;
+        files.install(model,progress,repair);
+        checked(model,true);
+    }
+    void remove(LanguageModel model)throws java.io.IOException{
+        synchronized(LanguageFiles.class){
+            files.remove(model);
+            SharedPreferences.Editor edit=prefs.edit()
+                .remove("ai.checked."+model.sha).remove("ai.damaged."+model.sha);
+            if(model.name().equals(prefs.getString(SELECT,"")))
+                edit.remove(SELECT).putLong(FILES_CHANGED,System.nanoTime());
+            edit.apply();
+        }
     }
     boolean ready(LanguageModel model){
         return model!=null&&files.present(model)&&
@@ -30,24 +53,24 @@ final class LanguageSettings {
             .remove("ai.damaged."+model.sha).apply();
     }
     boolean damaged(LanguageModel model){
-        return model!=null&&files.any(model)&&(!files.present(model)||
+        return model!=null&&files.installed(model)&&(!files.present(model)||
             prefs.getLong("ai.damaged."+model.sha,-1)==files.path(model).lastModified());
     }
     boolean checkNeeded(LanguageModel model){
         return model!=null&&files.present(model)&&!ready(model)&&!damaged(model);
     }
     boolean verifyIfNeeded(LanguageModel model,Consumer<String> progress,BooleanSupplier cancelled)throws Exception{
+        // A verified model can run while a different model is downloading.
         if(ready(model))return true;
-        if(!checkNeeded(model)||cancelled.getAsBoolean())return false;
-        long stamp=files.path(model).lastModified();
-        boolean good=files.verify(model,progress,cancelled);
-        if(cancelled.getAsBoolean()||!files.present(model)||files.path(model).lastModified()!=stamp)return false;
-        prefs.edit().putLong(good?"ai.checked."+model.sha:"ai.damaged."+model.sha,stamp).apply();
-        return good;
-    }
-    void invalidate(LanguageModel model){
-        prefs.edit().putLong("ai.checked."+model.sha,-1)
-            .putLong(FILES_CHANGED,System.nanoTime()).apply();
+        synchronized(LanguageFiles.class){
+            if(ready(model))return true;
+            if(!checkNeeded(model)||cancelled.getAsBoolean())return false;
+            long stamp=files.path(model).lastModified();
+            boolean good=files.verify(model,progress,cancelled);
+            if(cancelled.getAsBoolean()||!files.present(model)||files.path(model).lastModified()!=stamp)return false;
+            prefs.edit().putLong(good?"ai.checked."+model.sha:"ai.damaged."+model.sha,stamp).apply();
+            return good;
+        }
     }
     boolean enabled(String key){return prefs.getBoolean(key,false);}
 }

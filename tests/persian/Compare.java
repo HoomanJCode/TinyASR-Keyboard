@@ -6,9 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Compare {
     static String chat(LanguageModel m,String user){
-        return m==LanguageModel.QWEN?
-            "<|im_start|>user\n"+user+"<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n":
-            "<start_of_turn>user\n"+user+"<end_of_turn>\n<start_of_turn>model\n";
+        return "<start_of_turn>user\n"+user+"<end_of_turn>\n<start_of_turn>model\n";
     }
     static String infer(NativeLanguage lm,LanguageModel m,String prompt,boolean raw){
         return lm.infer(".deps/"+m.file,prompt,raw,new AtomicBoolean());

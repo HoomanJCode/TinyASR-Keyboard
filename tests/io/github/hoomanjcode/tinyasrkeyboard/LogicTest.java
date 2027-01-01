@@ -10,6 +10,8 @@ public class LogicTest {
   if(!KeyboardLogic.prefix(" ","hello").equals("hello"))throw new AssertionError();count++;
   if(!KeyboardLogic.prefix(null,"hello").equals("hello"))throw new AssertionError();count++;
   for(int m=0;m<4;m++)for(boolean fa:new boolean[]{false,true}){if(KeyboardLogic.rows(fa,m).length!=3)throw new AssertionError();count++;}
+  if(!KeyboardLogic.rows(true,1)[2][6].equals("؟")||!KeyboardLogic.rows(true,2)[2][7].equals("?")
+          ||!KeyboardLogic.rows(false,1)[2][6].equals("?"))throw new AssertionError("question mark");count++;
   String[] expected={"ضصثقفغعهخحج","شسیبلاتنمکگ","ظطزرذدپوچژ"};
   for(int i=0;i<3;i++){
    if(!String.join("",KeyboardLogic.rows(true,0)[i]).equals(expected[i]))throw new AssertionError("Persian row "+i);

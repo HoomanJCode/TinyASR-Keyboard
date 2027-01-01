@@ -25,6 +25,19 @@ public class SpeechModeTest {
             pending = pending.next();
         }
         check(cycle.containsAll(many) && cycle.contains("auto") && pending.id.equals("ar-EG"));
+        SpeechMode four=new SpeechMode(Arrays.asList("fa","en","ar","de"),"auto");
+        SpeechMode ef=four.focus("fa",x->true);
+        check(ef.routes().equals(Arrays.asList("en","fa")));
+        SpeechMode ea=ef.focus("ar",x->true);
+        check(ea.routes().equals(Arrays.asList("en","ar"))&&ea.selected.equals(four.selected));
+        check(ea.focus("de",x->false)==ea&&ea.focus("xx",x->true)==ea);
+        check(ea.focus("en",x->true)==ea);
+        check(ea.next().next().next().next().next().routes().equals(four.selected));
+        check(new SpeechMode(Arrays.asList("ru","fa","fr"),"auto").focus("fr",x->true)
+                .routes().equals(Arrays.asList("ru","fr")));
+        check(ef.match("en-GB").equals("en")&&ef.match("fr-CA")==null);
+        check(new SpeechMode(Arrays.asList("zh-Hant","en"),"en").match("zh-Hans")==null);
+        check(new SpeechMode(Arrays.asList("fr","de"),"de").match("fr-CA").equals("fr"));
         many.clear();
         check(recording.routes().equals(Collections.singletonList("tr")));
         check(new SpeechMode(Arrays.asList("ar-EG","ar-IQ"), "ar-EG").match("ar") == null);

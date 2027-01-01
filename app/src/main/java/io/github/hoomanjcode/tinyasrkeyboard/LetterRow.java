@@ -13,16 +13,26 @@ final class LetterRow extends LinearLayout {
 
     private final Pattern pattern;
     private final int gutter;
-    private final boolean dark,borders;
+    private final boolean dark,borders,blue;
+    private final KeyboardDesign.Geometry geometry;
+    private final KeyboardDesign.Style style;
     private final ArrayList<Runnable> labels=new ArrayList<>();
     private int edgeInset=-1;
 
-    LetterRow(Context context,Pattern pattern,int gutter,boolean dark,boolean borders){
+    LetterRow(Context context,Pattern pattern,int gutter,boolean dark,boolean borders,boolean blue){
+        this(context,pattern,gutter,dark,borders,blue,KeyboardDesign.Geometry.ORIGINAL,KeyboardDesign.Style.CLASSIC);
+    }
+
+    LetterRow(Context context,Pattern pattern,int gutter,boolean dark,boolean borders,boolean blue,
+              KeyboardDesign.Geometry geometry,KeyboardDesign.Style style){
         super(context);
         this.pattern=pattern;
         this.gutter=gutter;
         this.dark=dark;
         this.borders=borders;
+        this.blue=blue;
+        this.geometry=geometry;
+        this.style=style;
         // Reclaim the surface's side gutters, leaving the inactive one-handed area alone.
         LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT);
         params.leftMargin=params.rightMargin=-gutter;
@@ -79,6 +89,6 @@ final class LetterRow extends LinearLayout {
 
     private void extend(View key,int left,int right){
         KeyFace face=key instanceof Glyph?KeyFace.MODIFIER:KeyFace.LETTER;
-        face.apply(key,dark,borders,left,right);
+        face.apply(key,dark,borders,blue,geometry,style,left,right);
     }
 }

@@ -10,23 +10,39 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputContentInfo;
 
 import android.text.InputType;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
-/** Transient current item. Keep only the display label, never ClipData, rich spans or a URI. */
+/** Transient current item. Holds display text and bounded parts, never ClipData, spans or a URI. */
 final class RecentClip {
     static final long TTL=60000;
     static final String MASK="••••";
-    private static final int PREVIEW_LIMIT=32, SCAN_LIMIT=256;
+    private static final int PREVIEW_LIMIT=32, SCAN_LIMIT=256, TERMINAL_LIMIT=16384;
     final long time;
     final String label;
     private final String image;
-    final boolean masked, password;
+    final boolean masked,password,whole,terminal;
+    private final byte[] terminalFingerprint;
+    final List<ClipboardParts.Part> parts;
     final ClipHistory.Item saved;
     RecentClip(ClipHistory.Item item){
         time=item.time;label=item.label;image=null;masked=password=false;saved=item;
+        whole=true;terminal=false;terminalFingerprint=null;parts=Collections.emptyList();
     }
     private RecentClip(long time,String label,String image,boolean masked,boolean password){
+        this(time,label,image,masked,password,true,Collections.emptyList(),false,null);
+    }
+    private RecentClip(long time,String label,String image,boolean masked,boolean password,boolean whole,
+                       List<ClipboardParts.Part> parts){
+        this(time,label,image,masked,password,whole,parts,false,null);
+    }
+    private RecentClip(long time,String label,String image,boolean masked,boolean password,boolean whole,
+                       List<ClipboardParts.Part> parts,boolean terminal,byte[] fingerprint){
         saved=null;this.time=time;
+        this.whole=whole;this.parts=Collections.unmodifiableList(new ArrayList<>(parts));
+        this.terminal=terminal;this.terminalFingerprint=fingerprint;
         this.label=label;
         this.image=image;
         this.masked=masked;
@@ -101,7 +117,8 @@ final class RecentClip {
         StringBuilder out=new StringBuilder();
         for(int i=0;i<value.length();i++){
             char c=value.charAt(i);
-            out.append(c>='۰'&&c<='۹'||c>='٠'&&c<='٩'?(char)('0'+Character.digit(c,10)):c);
+            if(c==' '||c==' ')out.append(' ');
+            else out.append(c>='۰'&&c<='۹'||c>='٠'&&c<='٩'?(char)('0'+Character.digit(c,10)):c);
         }
         return out.toString();
     }
@@ -160,15 +177,92 @@ final class RecentClip {
         CharSequence raw=data.getItemAt(0).getText();
         String label=preview(raw);
         if(label.isEmpty())return null;
-        if(raw.length()>2048)return NumberPad.requested(editor.inputType)?null:masked(stamp,null,false);
+        if(raw.length()>ClipboardParts.LIMIT)return NumberPad.requested(editor.inputType)?null:masked(stamp,null,false);
         String value=raw.toString();
-        boolean secret=privateValue(value);
-        if(!secret&&collecting!=null)collecting.remember(stamp,value,label);
-        if(!compatible(value,editor.inputType))return null;
-        return secret?masked(stamp,null,false):new RecentClip(stamp,label,null,false,false);
+        boolean secret=privateValue(value)||ClipboardParts.hasPrivateLink(value);
+        List<ClipboardParts.Part> eligible=ClipboardParts.extract(value,part->partText(part,editor.inputType)!=null);
+        if(collecting!=null)collecting.remember(stamp,value,label);
+        boolean whole=compatible(value,editor.inputType);
+        if(!whole&&eligible.isEmpty())return null;
+        return new RecentClip(stamp,secret?MASK:label,null,secret,false,whole,eligible);
+    }
+    static RecentClip inspectTerminal(ClipboardManager manager,EditorInfo editor,long dismissed){
+        if(!TermuxInput.eligible(editor))return null;
+        ClipDescription desc=manager.getPrimaryClipDescription();
+        if(desc==null||desc.getTimestamp()==dismissed||!fresh(desc.getTimestamp(),System.currentTimeMillis())
+                ||!text(desc)||sensitive(desc))return null;
+        String value=terminalText(manager,desc.getTimestamp());
+        if(value==null)return null;
+        boolean masked=privateValue(value);
+        String label=masked?MASK:preview(value);
+        if(label.isEmpty())return null;
+        return new RecentClip(desc.getTimestamp(),label,null,masked,false,true,Collections.emptyList(),
+                true,fingerprint(value));
+    }
+
+    private static String terminalText(ClipboardManager manager,long stamp){
+        ClipData data=manager.getPrimaryClip();
+        if(data==null||data.getItemCount()!=1||data.getDescription().getTimestamp()!=stamp||
+                !text(data.getDescription())||sensitive(data.getDescription()))return null;
+        CharSequence chars=data.getItemAt(0).getText();
+        if(chars==null||chars.length()==0||chars.length()>TERMINAL_LIMIT)return null;
+        String value=chars.toString();
+        // A terminal can interpret Enter, escape and other controls as input actions.
+        return value.codePoints().allMatch(cp->visibleCharacter(cp)&&cp!=0x2028&&cp!=0x2029)
+                ?value:null;
+    }
+
+    private static byte[] fingerprint(String value){
+        try{
+            return java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }catch(java.security.NoSuchAlgorithmException impossible){throw new AssertionError(impossible);}
+    }
+
+    static String partText(ClipboardParts.Part part,int type){
+        int category=type&InputType.TYPE_MASK_CLASS;
+        if(category==InputType.TYPE_CLASS_TEXT){
+            int variation=type&InputType.TYPE_MASK_VARIATION;
+            if((variation==InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    ||variation==InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)&&part.kind!=ClipboardParts.Kind.EMAIL)return null;
+            if(variation==InputType.TYPE_TEXT_VARIATION_URI&&part.kind!=ClipboardParts.Kind.URL)return null;
+            return part.value;
+        }
+        if(category==InputType.TYPE_CLASS_PHONE)
+            return part.kind==ClipboardParts.Kind.PHONE&&compatible(part.value,type)?part.value:null;
+        if(category!=InputType.TYPE_CLASS_NUMBER)return null;
+        if(part.kind==ClipboardParts.Kind.CODE)return ClipboardParts.decimalDigits(part.value);
+        return part.kind==ClipboardParts.Kind.NUMBER&&compatible(part.value,type)?part.value:null;
+    }
+
+    boolean pastePart(ClipboardManager manager,EditorInfo editor,InputConnection connection,ClipboardParts.Part part){
+        String insertion=partText(part,editor.inputType);
+        if(!parts.contains(part)||insertion==null||maskedField(editor)||(editor.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0
+                ||!fresh(time,System.currentTimeMillis()))return false;
+        ClipDescription desc=manager.getPrimaryClipDescription();
+        if(desc==null||desc.getTimestamp()!=time||!text(desc)||sensitive(desc))return false;
+        ClipData data=manager.getPrimaryClip();
+        if(data==null||data.getItemCount()!=1||data.getDescription().getTimestamp()!=time||
+                !text(data.getDescription())||sensitive(data.getDescription()))return false;
+        CharSequence raw=data.getItemAt(0).getText();
+        if(raw==null||raw.length()>ClipboardParts.LIMIT)return false;
+        for(ClipboardParts.Part current:ClipboardParts.extract(raw.toString(),candidate->partText(candidate,editor.inputType)!=null)){
+            if(part.kind==current.kind&&part.from==current.from&&part.to==current.to&&part.value.equals(current.value))
+                return connection.commitText(insertion,1);
+        }
+        return false;
     }
     boolean paste(ClipboardManager manager,EditorInfo editor,InputConnection connection){
-        if(password!=maskedField(editor)||!fresh(time,System.currentTimeMillis()))return false;
+        if(!whole||!fresh(time,System.currentTimeMillis()))return false;
+        if(terminal){
+            if(!TermuxInput.eligible(editor))return false;
+            ClipDescription desc=manager.getPrimaryClipDescription();
+            if(desc==null||desc.getTimestamp()!=time||!text(desc)||sensitive(desc))return false;
+            String value=terminalText(manager,time);
+            return value!=null&&java.security.MessageDigest.isEqual(terminalFingerprint,fingerprint(value))
+                    &&connection.commitText(value,1);
+        }
+        if(TermuxInput.terminal(editor)||password!=maskedField(editor))return false;
         // Use the editor's native paste handler once. Dispatch is not proof of insertion.
         if(image==null){
             ClipDescription desc=manager.getPrimaryClipDescription();

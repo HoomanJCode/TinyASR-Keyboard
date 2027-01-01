@@ -21,7 +21,10 @@ final class TermuxInput {
                 &&!KeyboardLogic.password(e.inputType);
     }
 
+    private static final int REVIEW_LIMIT=4096;
     private final int type,field,options;
+    private final StringBuilder staged=new StringBuilder();
+    private boolean reviewFull;
     TermuxInput(EditorInfo e){
         type=e.inputType;
         field=e.fieldId;
@@ -31,6 +34,23 @@ final class TermuxInput {
     boolean matches(EditorInfo e){
         return eligible(e)&&e.inputType==type&&e.fieldId==field&&e.imeOptions==options;
     }
+
+    // Hold whole finalized chunks in the IME. Only explicit Insert crosses into the terminal.
+    boolean stage(String words){
+        if(reviewFull)return false;
+        String line=oneLine(words);
+        if(line.isEmpty())return true;
+        int separator=staged.length()==0?0:1;
+        if(line.length()>REVIEW_LIMIT-staged.length()-separator){
+            reviewFull=true;
+            return false;
+        }
+        if(separator!=0)staged.append(' ');
+        staged.append(line);
+        return true;
+    }
+    boolean reviewFull(){return reviewFull;}
+    String line(){return staged.toString();}
 
     // Show precisely this line for review. Never interpret escape sequences or shell syntax.
     static String oneLine(String words){

@@ -4,39 +4,77 @@
 
 On first launch, follow **Keyboard setup**. Enable TinyASR in Android’s input method settings, choose it as the active keyboard, and grant microphone permission when requested. Open **Speech languages**, select one or more languages, save, then review the file sizes and confirm **Download missing files**. Each transfer is checked against its pinned size and digest. Speech files are also checked before use. Under **Languages → Manage model files**, open an installed file to Repair or Remove it. Repair asks before re-downloading. Removing a shared component can make several speech languages unavailable until it is downloaded again.
 
-The catalog contains 38 speech packs and 94 language, script or dialect codes. The available set and model size vary by selection. Selecting a language does not download it. A missing selected pack is reported when you tap the microphone.
+The catalog contains 38 speech packs and 94 language, script or dialect codes. The available set and model size vary by selection. Selecting a language does not download it. A missing manual language requires a download. Auto can continue on available languages.
+
+## Download progress and recovery
+
+Confirmed speech and writing downloads continue when you close Settings. On Android 13 and later, allow notifications to see progress outside the app. If you decline, use Settings to check progress. Tap **Pause** in the notification or **Pause download** in Settings. Return to the original page and tap **Resume download**. Cancel keeps partial bytes for a later request. The service retries temporary network failures. A server that ignores byte ranges may require a restart. Android can still suspend or stop the app. After a force-stop, reopen Settings and resume manually.
+
+Installed files remain available until replacements pass size and checksum checks. A partial file cannot become active. Switching writing models keeps both downloads on disk. Use **Remove** only when you want to delete a file.
 
 ## Dictate and type
 
-The voice pad opens by default. Use **Preferences → Open on Keyboard** to start on letters. Neither choice starts recording. Tap the microphone to record. Stop finalizes text without calling the editor’s Send action. Enter while recording finalizes and then may call the editor’s configured action. Check the editor before using Enter.
+Android’s keyboard picker offers two entries. **TinyASR Keyboard** opens letters and **TinyASR Voice Typing** opens the voice panel. They share settings and downloads. Upgrading retains the original Keyboard component, which now starts on letters. Enable Voice Typing separately in Android and select it to start on voice. Neither choice starts recording. Tap the microphone to record. A key pressed during ordinary dictation first stops recording and finalizes the current text, then runs the key action. Stop only finalizes. Enter can invoke the editor’s configured Send or Next action after finalization. Check the field before using Enter.
 
-With **Voice typing → Live typing** on, revisions are sent to the focused editor during dictation. Turn it off to keep the draft in the keyboard until Stop. Hold Stop to discard. Hiding the keyboard, locking the screen or switching editors interrupts a take. Text already delivered in live mode can remain in the editor.
+With **Voice typing → Live typing** on, the keyboard commits short chunks continuously. It prefers a quiet gap after six seconds and finalizes a chunk by 20 seconds. Only the current chunk can change. Turn Live typing off for a preview kept in the keyboard until Stop. Hold Stop to discard that preview. Preview-only recording in ordinary editors and Voice Compose still have a two-minute limit. In Voice Compose, an editing key cancels the command. Termux always requires its separate Insert confirmation.
 
-On the voice row, Delete sits between the period and 123. **Preferences → Left-handed voice row** reverses just this row. **Keep ?123 open** is on by default. Tap ABC to return to letters. With the setting off, Space also returns to letters.
+Hiding the keyboard, locking the screen or switching editors interrupts capture. Text already delivered can remain. If finalization takes too long, TinyASR uses the last available draft in the same field. If the editor rejects text, the keyboard stops and shows a message. Some apps enforce their own field length.
 
-Swipe sideways in Tools or tap the page dots. Hold a tile and drag it to a toolbar position to pin it. Use the keyboard key beside Enter to switch to letters. The wave key returns to the voice pad. Switching views does not stop recording. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Swipe the spacebar to move the cursor. Hold it to open Android’s keyboard picker. Hold the globe for the picker or use **Tools → System**.
+**Preferences → Keys → Keypress preview** shows a larger character above a touched key. It is on by default and stays hidden in password fields, editors that request no personalized learning, and Termux. Modifier keys and Space keep their normal touch feedback.
+
+Choose **Theme → Typing layout** for Original, Spacious, or Compact. Choose **Key style** separately for Classic, Soft, Minimal, or High Contrast. Classic keeps the selected base theme. The English and Persian preview switches leave your typing language unchanged. Spacious and Compact change the typing rows and their touch targets. Voice and numeric key sizes stay separate.
+
+Choose **Theme → Blue** for a light blue surface, white keys and a compact speech control. **Key borders** works with every theme. The speech globe changes recognition language. The globe beside the typing spacebar changes the typing layout.
+
+On the voice panel, Delete sits above Enter. **Preferences → Left-handed voice panel** mirrors both shortcut rows. The letter keys keep their positions. **Keep ?123 open** is on by default. Tap ABC to return to letters. With the setting off, Space also returns to letters.
+
+Swipe sideways in Tools or tap the page dots. Hold a tile and drag it to a toolbar position to pin it. Use the keyboard key beside Space for letters and the wave to return. **Preferences → Quick switch** hides or shows these keys. Tools still offers the other panel. Panel changes leave the Android keyboard selection alone. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Tap Space for one space. Swipe Space horizontally to move the cursor. Tap the typing globe to switch language. Hold it to open Android’s keyboard picker, or use **Tools → System**.
 
 Use **Languages → Typing layouts** to choose layouts. Available layouts are defined in `TypingLayouts.java`; the language catalog is separate from the speech packs. Persian has چ and ژ beside Delete, a held ا for hamza, and a held period for نیم‌فاصله. Arabic and Persian remain separate layouts. See [layout details](TYPING-LAYOUTS.md).
 
 ## Speech language modes
 
-The speech chip cycles through the selected languages and Auto. Auto recognizes among the selected language packs and uses the shared language detector. A single selected language uses its recognizer directly. Code switching can lag or miss short borrowed words. Results also depend on the microphone, room noise and device. Check the final text.
+Tap the speech chip to cycle through the selected languages and Auto. With at least three selected, changing layouts can focus Auto on an installed pair. For example, changing from Persian to Arabic can switch EN+FA to EN+AR when all three are enabled and ready. Cycle back to Auto for all ready languages. The [routing rules](TYPING-LAYOUTS.md) describe missing downloads and regional matches. Auto recognizes among the selected language packs and uses the shared language detector. A single selected language uses its recognizer directly. Code switching can lag or miss short borrowed words. Results also depend on the microphone, room noise and device. Check the final text.
+
+**Audio preprocessing** in Voice typing is independently off by default. Enable it before starting a take to reduce DC offset and very low rumble. No speech is trimmed by the filter. The actual benefit depends on the microphone and environment.
+
+**Parallel speech recognition** is off by default under Voice typing. Select Auto with Persian and English and at most one extra installed voice. Select an installed Gemma in On-device AI. The extra recognition sessions use more CPU, memory and battery. This experiment compares timed English candidates inside Persian speech. Other base languages keep the Auto transcript. If the models or resources are unavailable, normal Auto continues. The previous speech glossary and acronym options no longer change dictation. Stored personal vocabulary and typing dictionaries are untouched.
 
 Downloaded speech models are app-private. They are not included in the APK. The recognizer runs on the device. It is not a cloud speech service.
 
+## Try your keyboard
+
+Open **Settings → Try your keyboard**. Choose or enable TinyASR through Android, then tap **Open keyboard**. Enter sample text or tap **Use sample text**. Try the microphone, suggestions or Tools → Writing as you would in another app. **Clear** empties the field. TinyASR does not save the sample or learn word pairs from this field.
+
 ## Optional writing tools
 
-**Settings → On-device AI** lists the two optional writing models. Select one, tap Download, and confirm its terms to start the transfer. The screen shows exact bytes, transfer progress and the result of the automatic integrity check. **Repair** asks before re-downloading. **Remove** deletes the local file. Only one selected AI model is kept.
+**Settings → On-device AI** lists the two optional writing models. Select one, tap Download, and confirm its terms to start the transfer. The screen shows exact bytes, transfer progress and the result of the automatic integrity check. **Repair** asks before re-downloading. **Remove** deletes the local file. One writing model can be active at a time. Writing information shows the latest prediction and writing status for that model during this app session. File integrity, available memory and a usable model response are separate checks.
+
+### Compose by voice
+
+Enable **Writing tools**, place the cursor in an ordinary text field and tap **Compose** on the voice panel. Say a request such as “Please write a short message to thank my friend for helping me with my new project.” Tap Stop. Check the draft, then choose Insert or Cancel. Undo is available immediately after insertion. Compose keeps interim speech out of the editor and never sends a message. Use the ordinary microphone for literal dictation. A very short recording may yield no words. A model may also return an unusable draft.
 
 ### Typing assistance
 
 Open **Settings → On-device AI** to choose which typing aids you want. Each starts off.
 
-- **Word suggestions** shows up to three candidates on the typing page. Local completions and common letter swaps appear while you type. A verified local model can fill an empty slot with a completion or suggest next words after Space. Tap a candidate to complete the current word or insert the next one. Some contexts have fewer candidates or none.
-- **Word autocorrection** fixes clear letter swaps when you press Space. **Adjacent key correction** can correct an edge tap when the actual neighboring key and current prefix support one common word. Most taps stay literal. Backspace immediately after a correction restores what you typed or the key you tapped.
-- **Persian dictionary aid** adds bundled word pairs labeled **واژه‌نامه** after Space on the Persian layout. It works with Word suggestions even while the model is missing, closing, or too large for available memory.
+- **Word suggestions** shows up to three candidates on the typing page. Local completions and common letter swaps appear while you type. A verified local model can fill the last slot while fast candidates stay in place. Tap a candidate to complete the current word or insert the next one. The keyboard adds a trailing space at the end of ordinary text. Some contexts have fewer candidates or none.
+- **Word autocorrection** uses strong dictionary matches to fix a single missing, added, swapped or wrong letter when you end a word. **Adjacent key correction** uses nearby keys for possible mistaps, including earlier in the current word. An ASCII period can be part of an address, so the keyboard waits for Space or Enter before correcting across it. Most taps stay literal. Backspace immediately after a correction restores what you typed.
+- The Persian layout uses its bundled word pairs after Space whenever Word suggestions are on. See **Writing information** for the dictionary credits.
 
-The local word lists cover the eleven built-in letter layouts. Coverage is limited for rare terms, names, and mixed-language input. Model suggestions and writing quality vary by language. The keyboard does not learn from your typing and excludes private fields and Termux from typing assistance. See the [evaluation and model limits](TYPING-CANDIDATES.md).
+With **Word suggestions** and a ready local model, the model can review an automatic correction after Space. It has 600 milliseconds to choose between the two spellings. It can restore your word only while the editor and cursor still match. Backspace still undoes the original automatic correction.
+
+Hold a learned suggestion and choose **Forget this word** to remove it from the learned entries for that typing language. The bundled dictionary stays available.
+
+Under **Preferences → Backup and restore**, choose a local JSON file to save settings or restore a backup. Learned words are optional on export and readable in the exported file. Clipboard contents, model files and recognition diagnostics are excluded. Restore reviews the settings and learned entries before applying them. Merge keeps the larger existing or incoming count. **Replace matching counts** uses the backup count for matching rows. Both choices preserve entries missing from the file and skip new entries when the learned table is full.
+
+**Preferences → Learn word pairs** is on by default. Up to 256 learned word pairs and corrections share the same app-private table. Turn it off to stop learning and using both. **Clear learned words** erases the table. Displaying suggestions requires Word suggestions.
+
+On Android 12 or later, select and rewrite a word or correct it with Backspace and letters. Press Space or move the cursor beyond the word to confirm the edit. When you type its prefix again, TinyASR can offer the corrected word. The editor must provide a usable local text window. TinyASR skips ambiguous edits, protected fields, the sample field and edits in fields where TinyASR recently pasted clipboard content.
+
+A learned next word can appear as soon as you finish typing a known word, after Space or after punctuation. Learning excludes numeric input, passwords, recognized OTP and card fields, private-learning fields, Termux, paste and dictation. Apps can leave confidential fields unmarked. Disable learning before entering sensitive text in ordinary fields.
+
+Bundled word lists cover 28 of 32 layouts. Rare names, mixed text and model output can be unreliable. Developer mode shows dictionary results in green, personal memory in blue, and model results in purple, with the source in the accessibility label. See the [evaluation and model limits](TYPING-CANDIDATES.md).
 
 ### Writing tools
 
@@ -44,13 +82,17 @@ Tools → Writing offers continuation, spelling and grammar correction, concise 
 
 AI inference reads eligible editor text only while the feature is active. It does not access SMS or clipboard APIs, save prompts, or send text to a service. It is excluded from password, PIN, numeric, private-learning and Termux fields. The focused editor receives a change only after you tap to apply it and may store the inserted text itself.
 
-Keeping weights in memory can use hundreds of megabytes. It is off by default. Low-memory devices may not run these models. Voice capture cancels AI work and uses the shared decoder worker. New fields, keyboard dismissal, model changes and memory pressure release weights. A model load or cancellation may still take time. See [host measurements and known limits](LOCAL-WRITING.md).
+Keeping weights in memory can use hundreds of megabytes. It is off by default. Low-memory devices may not run these models. A private app process runs writing inference. If it fails, typing and dictionary suggestions remain available. Retry from Writing tools. Voice capture cancels AI work. New fields, keyboard dismissal, model changes and memory pressure release weights. A model load or cancellation may still take time. See [host measurements and known limits](LOCAL-WRITING.md).
+
+When you copy ordinary plain text, eligible fields can show a compact row of useful parts such as a labeled verification code, phone number, or amount. Tap a part to insert only that value. The nearby clipboard button pastes the full item when the editor supports it. The row expires with the current clipboard item. Protected fields and copies marked sensitive do not show extracted values. Parsed values stay out of learned pairs and clipboard history.
 
 ## Termux
 
 Termux voice typing is off by default. It is intended only for a visible, ordinary line prompt that you understand. The keyboard cannot detect a hidden password prompt or interactive program. A printable character may cause an action. Do not use it for passwords, secrets, raw input or interactive confirmation.
 
-Enable **Voice typing → Termux voice typing**. Check the active session and prompt before recording. Stop to review the final line. Check the entire line and confirm that the same prompt is active. Tap Insert to send one line. TinyASR does not press Enter. If insertion status is uncertain, inspect the terminal before acting again. See [the supported terminal input description](VALIDATION-v08.md#supported-input).
+**Paste in Termux.** When Android exposes a recent plain-text copy, the keyboard can show a preview and a compact **Paste** button in an eligible Termux field. Paste sends the exact single line once, including leading, trailing, and repeated spaces. It skips multiline and control-character copies and never presses Enter. Clipboard history and extraction stay disabled in Termux. The keyboard cannot identify hidden prompts or how interactive programs interpret printable input.
+
+Enable **Voice typing → Termux voice typing**. Check the active session and prompt before recording. Stop to review the final line. Recording can run past two minutes. A 4,096-unit review buffer holds whole decoded chunks in memory and stops the take if another chunk will not fit. Review messages indicate when a chunk was omitted. Check the entire line and confirm that the same prompt is active. Tap Insert to send one line. TinyASR does not press Enter. If insertion status is uncertain, inspect the terminal before acting again. See [the supported terminal input description](VALIDATION-v08.md#supported-input).
 
 ## Clipboard and privacy
 
@@ -60,7 +102,7 @@ A recent text copy can show a one-line preview for one minute. Tap it to paste o
 
 Number and phone fields can show an earlier compatible saved number when the latest copy is unsuitable. Formatting is preserved. Images require an app that accepts the image type. Current text uses the app’s own Paste action once. An app may reject characters, trim a grouped number or fill just the first box of a code. Use the app’s own autofill or enter the rest manually. The keyboard never advances through OTP fields or submits a code. It does not read SMS.
 
-Android password fields and editors that request no personalized learning disable dictation. In password fields the masked chip can ask the active editor to paste after you tap it. The keyboard does not read the clipboard payload in those fields. The keyboard requests microphone and internet permissions. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
+Android password fields and editors that request no personalized learning disable dictation. In password fields the masked chip can ask the active editor to paste after you tap it. The keyboard does not read the clipboard payload in those fields. The keyboard requests microphone, internet and foreground data transfer permissions. Download notifications are optional. Internet is used for downloads you request. Audio and drafts are processed locally. Developer mode can retain local signal measurements, but not audio or transcripts.
 
 ## Troubleshooting
 
