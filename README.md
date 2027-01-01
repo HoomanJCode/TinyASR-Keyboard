@@ -69,3 +69,5 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. It covers build
 ## License and language data
 
 The Pinyin index derives from [Unicode 16.0.0 Unihan](https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip) under [Unicode License v3](app/src/main/assets/Unicode-LICENSE.txt). TinyASR source is Apache-2.0. See the bundled license files and third-party notices. Speech and writing weights remain subject to their respective model terms. The [typing dictionaries](app/src/main/assets/Typing-NOTICE.txt) are derived from wordfreq under CC BY-SA 4.0. The Persian word-pair table is derived from Leipzig counts distributed by WM Keyboard under CC BY 4.0; see [its attribution notice](app/src/main/assets/Persian-NOTICE.txt).
+
+Original TinyASR Keyboard code is available under [Apache License 2.0](LICENSE). Third-party models, libraries, and datasets retain their own terms. See the [third-party inventory draft](docs/legal-draft/THIRD_PARTY_NOTICES.md).

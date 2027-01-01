@@ -47,6 +47,44 @@ final class PersonalWords {
         increment(id + " * " + word);
     }
 
+    void accept(String id,String context,String selection){
+        if(!prefs.getBoolean(LEARN,true))return;
+        String word=normalized(id,selection);
+        if(!learnable(word))return;
+        String[] tokens=normalized(id,context).trim().split("\\s+");
+        int last=tokens.length-1;
+        // Context in the editor might have come from a paste, note, or another keyboard.
+        if(!layout.equals(id)||previous.isEmpty()||!previous.equals(tokens[last])){
+            increment(id+" * "+word);
+            return;
+        }
+        if(last>0&&!previousTwo.isEmpty()&&previousTwo.equals(tokens[last-1]))
+            increment(id+" * "+word,id+" "+previous+" "+word,id+" # "+previousTwo+" "+previous+" "+word);
+        else increment(id+" * "+word,id+" "+previous+" "+word);
+    }
+
+    Map<String,Integer> rankingCounts(){
+        return prefs.getBoolean(LEARN,true)?read():Collections.emptyMap();
+    }
+
+    static int rankingBoost(Map<String,Integer> counts,String id,String context,String candidate){
+        if(counts.isEmpty())return 0;
+        String word=normalized(id,candidate);
+        String[] tokens=normalized(id,context).split("[^\\p{L}\\p{M}\\u200c]+");
+        int accepted=counts.getOrDefault(id+" * "+word,0);
+        int pair=0,trigram=0;
+        int last=tokens.length-1;
+        if(last>=0)pair=counts.getOrDefault(id+" "+tokens[last]+" "+word,0);
+        if(last>0)trigram=counts.getOrDefault(id+" # "+tokens[last-1]+" "+tokens[last]+" "+word,0);
+        int contextual=trigram>0?Math.min(14,9+3*trigram):Math.min(10,4*pair);
+        return Math.min(10,3*accepted)+contextual;
+    }
+
+    private static boolean learnable(String word){
+        return word.length()>=2&&word.length()<=24&&Character.isLetter(word.codePointAt(0))
+                &&word.matches("[\\p{L}\\p{M}\\u200c]+")&&!RecentClip.privateValue(word);
+    }
+
     boolean protectedSpelling(String id,String typed){
         String word=normalized(id,typed);
         Map<String,Integer> words=read();

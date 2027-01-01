@@ -42,28 +42,31 @@ final class TypingLexicon {
         return word;
     }
 
-    List<String> suggest(String typed){
+    List<String> suggest(String typed){return suggest(typed,3);}
+
+    List<String> suggest(String typed,int limit){
         String token=normalize(typed);
-        List<String> result=new ArrayList<>(3);
+        List<String> result=new ArrayList<>(limit);
         if(token.length()<2||token.length()>30)return result;
         // A correction is useful alongside completions, but typed text stays literal here.
         if(!words.containsKey(token)){
             List<String> fixes=transpositions(token);
             if(!fixes.isEmpty())result.add(matchCase(typed,fixes.get(0)));
         }
-        List<Map.Entry<String,Integer>> best=new ArrayList<>(3);
+        List<Map.Entry<String,Integer>> best=new ArrayList<>(limit);
         for(Map.Entry<String,Integer> word:words.tailMap(token,true).entrySet()){
             if(!word.getKey().startsWith(token))break;
             if(word.getKey().equals(token))continue;
             int i=0;
             while(i<best.size()&&best.get(i).getValue()>=word.getValue())i++;
-            if(i<3){
+            if(i<limit){
                 best.add(i,word);
-                if(best.size()>3)best.remove(3);
+                if(best.size()>limit)best.remove(limit);
             }
         }
         for(Map.Entry<String,Integer> word:best){
-            if(result.size()==3)break;
+            if(result.size()==limit)break;
+            if(result.size()>=3&&word.getValue()<325)break;
             result.add(matchCase(typed,word.getKey()));
         }
         return result;
@@ -169,7 +172,9 @@ final class TypingLexicon {
         }
     }
 
-    boolean attested(String word){return words.containsKey(normalize(word));}
+    int frequency(String word){return words.getOrDefault(normalize(word),0);}
+
+    boolean attested(String word){return frequency(word)>0;}
 
     private boolean viable(String word){
         String following=words.ceilingKey(word);

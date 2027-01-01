@@ -24,12 +24,12 @@ final class RecentClip {
     final String label;
     private final String image;
     final boolean masked,password,whole,terminal;
-    private final byte[] terminalFingerprint;
+    private final byte[] textFingerprint;
     final List<ClipboardParts.Part> parts;
     final ClipHistory.Item saved;
     RecentClip(ClipHistory.Item item){
         time=item.time;label=item.label;image=null;masked=password=false;saved=item;
-        whole=true;terminal=false;terminalFingerprint=null;parts=Collections.emptyList();
+        whole=true;terminal=false;textFingerprint=null;parts=Collections.emptyList();
     }
     private RecentClip(long time,String label,String image,boolean masked,boolean password){
         this(time,label,image,masked,password,true,Collections.emptyList(),false,null);
@@ -42,7 +42,7 @@ final class RecentClip {
                        List<ClipboardParts.Part> parts,boolean terminal,byte[] fingerprint){
         saved=null;this.time=time;
         this.whole=whole;this.parts=Collections.unmodifiableList(new ArrayList<>(parts));
-        this.terminal=terminal;this.terminalFingerprint=fingerprint;
+        this.terminal=terminal;this.textFingerprint=fingerprint;
         this.label=label;
         this.image=image;
         this.masked=masked;
@@ -155,36 +155,43 @@ final class RecentClip {
         if(letters&&count>=3)return true;
         return letters&&ascii.indexOf(' ')<0&&(count>0||symbols&&value.length()>=8);
     }
-    static RecentClip inspect(ClipboardManager manager,EditorInfo editor,long dismissed,ClipHistory collecting){
+    static RecentClip inspect(ClipboardManager manager,EditorInfo editor,long dismissed,ClipHistory collecting,boolean openedHistory){
         ClipDescription desc=manager.getPrimaryClipDescription();
-        if(desc==null||desc.getTimestamp()==dismissed||
-                !fresh(desc.getTimestamp(),System.currentTimeMillis()))return null;
+        if(desc==null||desc.getTimestamp()==dismissed)return null;
         long stamp=desc.getTimestamp();
+        long now=System.currentTimeMillis();
+        boolean preview=fresh(stamp,now);
+        if(collecting!=null&&openedHistory&&!collecting.canImport(stamp,now))collecting=null;
+        if(!preview&&(collecting==null||!ClipHistory.fresh(stamp,now)))return null;
         // In a password field even checking whether a text clip is empty would read its payload.
-        if(maskedField(editor))return text(desc)?masked(stamp,null,true):null;
+        if(maskedField(editor))return preview&&text(desc)?masked(stamp,null,true):null;
         if((editor.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return null;
         if(desc.hasMimeType("image/*")){
             String type=accepted(desc,editor);
-            if(type==null)return null;
+            if(!preview||type==null)return null;
             return sensitive(desc)?masked(stamp,type,false):new RecentClip(stamp,"Paste image",type,false,false);
         }
         if(!text(desc))return null;
-        if(sensitive(desc))return masked(stamp,null,false);
+        if(sensitive(desc))return preview?masked(stamp,null,false):null;
         ClipData data=manager.getPrimaryClip();
         if(data==null||data.getItemCount()!=1||data.getDescription().getTimestamp()!=stamp)return null;
         if(!text(data.getDescription()))return null;
-        if(sensitive(data.getDescription()))return masked(stamp,null,false);
+        if(sensitive(data.getDescription()))return preview?masked(stamp,null,false):null;
         CharSequence raw=data.getItemAt(0).getText();
         String label=preview(raw);
         if(label.isEmpty())return null;
-        if(raw.length()>ClipboardParts.LIMIT)return NumberPad.requested(editor.inputType)?null:masked(stamp,null,false);
+        if(raw.length()>ClipboardParts.LIMIT)
+            return !preview||NumberPad.requested(editor.inputType)?null:masked(stamp,null,false);
+        if(!preview&&raw.length()>256)return null;
         String value=raw.toString();
+        if(collecting!=null)collecting.remember(stamp,value,label);
+        if(!preview)return null;
         boolean secret=privateValue(value)||ClipboardParts.hasPrivateLink(value);
         List<ClipboardParts.Part> eligible=ClipboardParts.extract(value,part->partText(part,editor.inputType)!=null);
-        if(collecting!=null)collecting.remember(stamp,value,label);
         boolean whole=compatible(value,editor.inputType);
         if(!whole&&eligible.isEmpty())return null;
-        return new RecentClip(stamp,secret?MASK:label,null,secret,false,whole,eligible);
+        return new RecentClip(stamp,secret?MASK:label,null,secret,false,whole,eligible,
+                false,secret||!whole?null:fingerprint(value));
     }
     static RecentClip inspectTerminal(ClipboardManager manager,EditorInfo editor,long dismissed){
         if(!TermuxInput.eligible(editor))return null;
@@ -259,15 +266,24 @@ final class RecentClip {
             ClipDescription desc=manager.getPrimaryClipDescription();
             if(desc==null||desc.getTimestamp()!=time||!text(desc)||sensitive(desc))return false;
             String value=terminalText(manager,time);
-            return value!=null&&java.security.MessageDigest.isEqual(terminalFingerprint,fingerprint(value))
+            return value!=null&&java.security.MessageDigest.isEqual(textFingerprint,fingerprint(value))
                     &&connection.commitText(value,1);
         }
         if(TermuxInput.terminal(editor)||password!=maskedField(editor))return false;
         // Use the editor's native paste handler once. Dispatch is not proof of insertion.
         if(image==null){
             ClipDescription desc=manager.getPrimaryClipDescription();
-            return desc!=null&&desc.getTimestamp()==time&&text(desc)&&
-                connection.performContextMenuAction(android.R.id.paste);
+            if(desc==null||desc.getTimestamp()!=time||!text(desc))return false;
+            if(textFingerprint!=null){
+                if(sensitive(desc))return false;
+                ClipData current=manager.getPrimaryClip();
+                if(current==null||current.getItemCount()!=1||current.getDescription().getTimestamp()!=time||
+                        !text(current.getDescription())||sensitive(current.getDescription()))return false;
+                CharSequence value=current.getItemAt(0).getText();
+                if(value==null||value.length()>ClipboardParts.LIMIT||
+                        !java.security.MessageDigest.isEqual(textFingerprint,fingerprint(value.toString())))return false;
+            }
+            return connection.performContextMenuAction(android.R.id.paste);
         }
         ClipData data=manager.getPrimaryClip();
         if(data==null||data.getItemCount()!=1||data.getDescription().getTimestamp()!=time||

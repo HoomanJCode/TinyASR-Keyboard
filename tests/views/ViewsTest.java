@@ -2912,7 +2912,11 @@ public class ViewsTest {
         assertEquals("existingچژ",field.toString());
         for(String[] pair:new String[][]{{"ج","چ"},{"ز","ژ"},{"ی","ئ"},{"ا","Hamza above"}}){
             assertTrue(button(pair[0]).performLongClick());
-            tap(pair[1]);
+            AlternateKeys menu=ReflectionHelpers.getField(ime,"alternateKeys");
+            assertNotNull(menu);
+            View alternate=find(menu.content,pair[1]);
+            assertNotNull(alternate);
+            assertTrue(alternate.performClick());
         }
         tap("Comma");
         assertTrue(button("Period").performLongClick());

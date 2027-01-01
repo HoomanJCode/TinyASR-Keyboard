@@ -22,14 +22,15 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
   ns='{http://schemas.android.com/apk/res/android}'
   self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},
-    {'android.permission.'+p for p in ('INTERNET','RECORD_AUDIO','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS')})
+    {'android.permission.'+p for p in ('INTERNET','RECORD_AUDIO','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','SYSTEM_ALERT_WINDOW')})
   self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false')
   services=[i for i in r.findall("application/service") if i.get(ns+"exported")=="true"]
   private={i.get(ns+"name"):i for i in r.findall("application/service") if i.get(ns+"exported")=="false"}
-  self.assertEqual(set(private),{".WritingService",".DownloadService"})
+  self.assertEqual(set(private),{".WritingService",".DownloadService",".VoiceOrbService"})
   self.assertEqual(private[".WritingService"].get(ns+"process"),":writing")
   self.assertEqual(private[".DownloadService"].get(ns+"foregroundServiceType"),"dataSync")
-  self.assertEqual(len(r.findall("application/service")),4)
+  self.assertEqual(private[".VoiceOrbService"].get(ns+"foregroundServiceType"),"specialUse")
+  self.assertEqual(len(r.findall("application/service")),5)
   self.assertEqual({i.get(ns+'label') for i in services},{"TinyASR Keyboard","TinyASR Voice Typing"})
   self.assertTrue(all(i.get(ns+'permission')=='android.permission.BIND_INPUT_METHOD' for i in services))
  def test_privacy_boundaries(self):

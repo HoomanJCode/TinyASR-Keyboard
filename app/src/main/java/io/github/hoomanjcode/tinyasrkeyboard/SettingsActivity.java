@@ -103,7 +103,49 @@ public final class SettingsActivity extends Activity {
     private List<String> typing(){return TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa"));}
     private String mib(long bytes){return String.format(Locale.ROOT,"%.1f MiB",bytes/1048576.);}
 
+    private VoiceNoteOrb noteOrb;
+    private TextView orbSummary;
+    void orbStatus(){
+        if(orbSummary==null||page!=Page.VOICE||store==null)return;
+        String hint;
+        if(VoiceOrbService.active())hint="On. Tap to stop, or use Stop orb in the notification.";
+        else if(!store.prefs.getBoolean(VoiceNote.ENABLED,false))hint="Enable Voice note orb first. Showing over other apps is optional.";
+        else if(!VoiceOrbService.notifications(this))hint="Allow notifications for an ongoing Stop orb control. Return here and tap again.";
+        else if(!Settings.canDrawOverlays(this))hint="Allow TinyASR to display over other apps in Android settings. Return here and tap again to start.";
+        else hint="Tap to show a TinyASR shortcut until stopped. The microphone only runs inside the open note panel.";
+        orbSummary.setText(hint);
+    }
+    private void toggleOverlay(){
+        if(!hasWindowFocus()||isFinishing())return;
+        if(VoiceOrbService.active()){VoiceOrbService.stop();orbStatus();return;}
+        if(!store.prefs.getBoolean(VoiceNote.ENABLED,false)){msg("Enable Voice note orb first.");return;}
+        try{
+            if(!VoiceOrbService.notifications(this)){
+                if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        !=PackageManager.PERMISSION_GRANTED&&!store.prefs.getBoolean("note.notified",false)){
+                    store.prefs.edit().putBoolean("note.notified",true).apply();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},72);
+                }else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+            }else if(!Settings.canDrawOverlays(this)){
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
+            }else if(!VoiceOrbService.start(this))msg("Cannot show the orb. Use Open voice note.");
+        }catch(RuntimeException unavailable){msg("Floating orb unavailable. Use Open voice note.");}
+        orbStatus();
+    }
+    private void syncOrb(){
+        if(noteOrb!=null){noteOrb.remove();noteOrb=null;}
+        if(store==null||page==Page.SETUP||page==Page.TRY||!hasWindowFocus()
+                ||!store.prefs.getBoolean(VoiceNote.ENABLED,false)||!VoiceNoteActivity.unlocked(this))return;
+        View content=findViewById(android.R.id.content);
+        if(content instanceof FrameLayout)noteOrb=new VoiceNoteOrb(this,store.prefs,(FrameLayout)content);
+    }
+
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(VoiceNote.ENABLED.equals(key)){
+            if(!prefs.getBoolean(key,false))VoiceOrbService.stop();
+            syncOrb();orbStatus();
+        }
         if("keyBorders".equals(key)&&borderSwitch!=null){
             borderSwitch.setChecked(prefs.getBoolean(key,false));
         }
@@ -196,17 +238,26 @@ public final class SettingsActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
+        VoiceOrbService.settingsFocus(this,focused);
+        syncOrb();orbStatus();
         // Android's keyboard picker can dismiss without pausing this activity.
         if(focused&&page==Page.SETUP&&setupDone!=null)updateSetup();
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==72)orbStatus();
         if(request==10&&(page==Page.SETUP||page==Page.VOICE)){
             permissionDenied=!allowed()&&!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
             show(page);
         }
     }
+    @Override public void onPause(){
+        VoiceOrbService.settingsFocus(this,false);
+        super.onPause();
+    }
     @Override public void onDestroy(){
+        VoiceOrbService.settingsFocus(this,false);
+        if(noteOrb!=null){noteOrb.remove();noteOrb=null;}
         if(store!=null)store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
         DownloadService.state(this).unregisterOnSharedPreferenceChangeListener(transferListener);
         if(operation!=null)operation.interrupt();
@@ -214,7 +265,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void show(Page next){
-        page=next;
+        page=next;orbSummary=null;
         enableValue=activeValue=downloadStatus=setupTitle=setupHint=null;
         setupDone=null;
         setupProgress=null;
@@ -239,6 +290,7 @@ public final class SettingsActivity extends Activity {
             case PRIVACY:privacy();break;
             case ABOUT:about();break;
         }
+        syncOrb();
     }
     private void link(SettingsUi.Group group,String icon,Page target,String detail){
         group.entry(icon,target.title,detail,()->show(target));
@@ -439,6 +491,15 @@ public final class SettingsActivity extends Activity {
                 "liveTyping",true);
         g.toggle("code","Termux voice typing","Tap Stop to review, then Insert for one line without Enter. Hidden password prompts cannot be detected. Avoid passwords, secrets and interactive or raw prompts. Even one character can trigger an action.",
                 TermuxInput.PREFERENCE,false);
+        SettingsUi.Group notes=ui.group("Voice note");
+        notes.container.setFilterTouchesWhenObscured(true);
+        notes.toggle("mic","Voice note orb",
+                "Show a movable microphone in TinyASR settings. Tap to record, then stop to append text privately on this device. Paste from Clipboard → Voice note.",
+                VoiceNote.ENABLED,false);
+        orbSummary=notes.entry("wave","Show over other apps","",this::toggleOverlay);
+        orbStatus();
+        notes.entry("keyboard","Open voice note","Review or clear saved text without starting the microphone.",
+                ()->VoiceNoteActivity.open(this,false));
         microphone(ui.group("Access"));
         testField();
     }
@@ -642,7 +703,7 @@ public final class SettingsActivity extends Activity {
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
         g.toggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true);
-        g.toggle("copy","Recent history","Remember up to 4 short text copies made while the keyboard is visible for 3 minutes in memory. Turning it off clears them. Unmarked secrets may be hard to detect.",
+        g.toggle("copy","Recent history","Keep up to 4 short copies in memory for 3 minutes. Opening Clipboard can include the current copy. Turning history off clears it. Avoid copying secrets.",
                 ClipHistory.KEY,false);
         g.entry("lock","Current copy","One-minute preview. Private items are masked. Tap once to ask the app to paste. History needs Clipboard actions.",null);
     }
@@ -818,6 +879,8 @@ public final class SettingsActivity extends Activity {
     private void privacy(){
         SettingsUi.Group g=ui.group("On this device");
         g.entry("mic","Audio","Listening starts with a tap. Stop ends capture and finishes the text. Hiding the keyboard ends the take.",null);
+        g.entry("mic","Voice note","Recording only runs in the visible panel. Stop and save appends text in private device storage. Closing early discards the unfinished take. Open voice note to clear it. Paste requires a tap and never copies to the system clipboard.",null);
+        g.entry("info","Show over other apps","Optional display permission and a foreground service keep a small shortcut visible until stopped. The notification opens a review or stops the orb. The service displays only the shortcut. It does not record or read other apps.",null);
         g.entry("wave","Text","Live typing shares revisions with the focused app. Turn it off to review first. The app may keep text it receives.",null);
         g.entry("lock","Private fields","Android password and private input flags block dictation. A terminal cannot reliably identify a hidden password prompt.",null);
         g.entry("download","Network access","Only files you request are downloaded. Speech and optional AI run locally. Browser links open only on tap.",null);
