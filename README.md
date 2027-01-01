@@ -8,7 +8,7 @@ Optional word suggestions use bundled dictionaries on the typing page. A separat
 
 ## Install and set up
 
-The current build script writes `build/TinyASR-Keyboard-v0.10.17-parallel-cloud.apk`; the packaged app reports version 0.10.17-parallel-cloud (version code 29). This experimental branch has no physical-device verification. Install on a compatible ARM64 or x86_64 device only after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. Android requires uninstalling an existing copy before installing over it with a different debug signer; uninstalling removes that app's local settings, dictionaries and downloaded models.
+The current build script writes `build/TinyASR-Keyboard-v0.10.18-parallel-cloud.apk`; the packaged app reports version 0.10.18-parallel-cloud (version code 30). This experimental branch has no physical-device verification. Install on a compatible ARM64 or x86_64 device only after checking that its development signing certificate matches any installed copy. Development keys are local build inputs and do not belong in Git. Android requires uninstalling an existing copy before installing over it with a different debug signer; uninstalling removes that app's local settings, dictionaries and downloaded models.
 
 1. Open **TinyASR Keyboard** and follow **Keyboard setup** to enable one or both entries. Upgrading retains the original Keyboard component, which now starts on letters. Enable Voice Typing separately in Android and select it to start on voice.
 2. Grant microphone permission when asked.

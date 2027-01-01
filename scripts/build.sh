@@ -29,11 +29,13 @@ javac --release 11 -cp "$sdk/platforms/android-34/android.jar" -d $work/classes 
 jar cf $work/classes.jar -C $work/classes .
 "$bt/d8" --lib "$sdk/platforms/android-34/android.jar" --min-api 29 --output $work/dex $work/classes.jar
 cp $work/dex/classes.dex $work/package/classes.dex
+test -s $work/package/classes.dex
 (cd $work/package; zip -q ../unsigned.apk classes.dex lib/arm64-v8a/libtinyasr_keyboard.so lib/x86_64/libtinyasr_keyboard.so lib/arm64-v8a/libtiny_language.so lib/x86_64/libtiny_language.so)
+unzip -Z1 $work/unsigned.apk | grep -Fxq classes.dex
 "$bt/zipalign" -f 4 $work/unsigned.apk $work/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
-apk=build/TinyASR-Keyboard-v0.10.17-parallel-cloud.apk
+apk=build/TinyASR-Keyboard-v0.10.18-parallel-cloud.apk
 "$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$apk" $work/aligned.apk
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/aapt" dump badging "$apk" | head -40

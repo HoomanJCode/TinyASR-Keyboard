@@ -1,6 +1,6 @@
 # Voice note prototype
 
-This integrated source revision extends the in-app prototype at 21d38a7 on ec0b348. It adds an opt-in external shortcut and a display-only foreground service. Source manifest version is 0.10.17-parallel-cloud (29). No APK was built and no physical phone test was run.
+This integrated source revision extends the in-app prototype at 21d38a7 on ec0b348. It adds an opt-in external shortcut and a display-only foreground service. Source manifest version is 0.10.18-parallel-cloud (30). A private test APK was built; no physical phone test was run.
 
 ## Try it inside TinyASR
 

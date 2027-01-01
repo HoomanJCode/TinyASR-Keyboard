@@ -16,7 +16,7 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
   ns="{http://schemas.android.com/apk/res/android}"
   self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
-  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.17-parallel-cloud","29"))
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.18-parallel-cloud","30"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
