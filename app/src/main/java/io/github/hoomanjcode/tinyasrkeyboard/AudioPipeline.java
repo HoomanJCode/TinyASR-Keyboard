@@ -13,9 +13,13 @@ final class AudioPipeline {
     private int filled;
     private long area;
     AudioPipeline(int inputRate) {this(inputRate,false);}
-    AudioPipeline(int inputRate,boolean filter) {
+    AudioPipeline(int inputRate,boolean filter) {this(inputRate,filter,OUT);}
+    static AudioPipeline forFile(int inputRate,boolean filter){
+        return new AudioPipeline(inputRate,filter,8000);
+    }
+    private AudioPipeline(int inputRate,boolean filter,int minimum) {
         this.filter=filter;
-        if (inputRate<OUT || inputRate>192000) throw new IllegalArgumentException("Invalid capture rate");
+        if (inputRate<minimum || inputRate>192000) throw new IllegalArgumentException("Invalid capture rate");
         this.inputRate=inputRate;
     }
     short[] convert(short[] input, int count) {

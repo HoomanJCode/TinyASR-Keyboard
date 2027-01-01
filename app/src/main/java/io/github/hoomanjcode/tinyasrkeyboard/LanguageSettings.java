@@ -8,6 +8,8 @@ import java.util.function.Consumer;
 final class LanguageSettings {
     static final String ENABLE="ai.writing", PREDICT="ai.predict", WARM="ai.warm", SELECT="ai.model";
     static final String AUTOCORRECT="ai.wordAutocorrect", TOUCH="ai.touchCorrection";
+    static final String TOUCH_STRICTNESS="ai.touchStrictness";
+    static final String TOUCH_ASSIST="ai.touchAssist", SPELL_ASSIST="ai.spellAssist";
     static final String FILES_CHANGED="ai.filesChanged";
     final SharedPreferences prefs;
     final LanguageFiles files;
@@ -72,5 +74,10 @@ final class LanguageSettings {
             return good;
         }
     }
+    TouchStrictness strictness(){
+        try{return TouchStrictness.from(prefs.getInt(TOUCH_STRICTNESS,TouchStrictness.BALANCED.ordinal()));}
+        catch(ClassCastException invalid){return TouchStrictness.BALANCED;}
+    }
+
     boolean enabled(String key){return prefs.getBoolean(key,false);}
 }

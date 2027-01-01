@@ -28,9 +28,17 @@ Choose **Theme → Blue** for a light blue surface, white keys and a compact spe
 
 On the voice panel, Delete sits above Enter. **Preferences → Left-handed voice panel** mirrors both shortcut rows. The letter keys keep their positions. **Keep ?123 open** is on by default. Tap ABC to return to letters. With the setting off, Space also returns to letters.
 
-Swipe sideways in Tools or tap the page dots. Hold a tile and drag it to a toolbar position to pin it. Use the keyboard key beside Space for letters and the wave to return. **Preferences → Quick switch** hides or shows these keys. Tools still offers the other panel. Panel changes leave the Android keyboard selection alone. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Tap Space for one space. Swipe Space horizontally to move the cursor. Tap the typing globe to switch language. Hold it to open Android’s keyboard picker, or use **Tools → System**.
+Drag sideways in Tools to move between pages. Release to settle the page, tap a dot or use accessibility scroll actions. Hold a tile and drag it to a toolbar position to pin it. Use the keyboard key beside Space for letters and the wave to return. **Preferences → Quick switch** hides or shows these keys. Tools still offers the other panel. Panel changes leave the Android keyboard selection alone. The 123 key opens the number pad. Numeric and PIN fields route to dedicated pads. Tap Space for one space. Swipe Space horizontally to move the cursor. Tap the typing globe to switch language. Hold it to open Android’s keyboard picker, or use **Tools → System**.
 
 Use **Languages → Typing layouts** to choose layouts. Available layouts are defined in `TypingLayouts.java`; the language catalog is separate from the speech packs. Persian has چ and ژ beside Delete. Hold ا for a small alternate-character popup with آ first, plus hamza and other variants. Slide to a character and release, or hold, lift in place, and tap it. Slide away and release to cancel. Hold period for نیم‌فاصله. Arabic and Persian remain separate layouts. See [layout details](TYPING-LAYOUTS.md).
+
+Under **Languages → Offline typing dictionaries**, check the dictionary for each layout. The layout picker automatically verifies the bundled or installed file before enabling a new language. English and Persian, the other ranked layouts, and Pinyin have bundled files. Afrikaans and Croatian can be downloaded. If any required file is unavailable, confirm its download to finish the selection. See the [typing dictionary catalog](TYPING-DICTIONARIES.md).
+
+## Transcribe a local audio file
+
+In a normal text field, open **Tools → Transcribe audio file** on the second page, or the third page on narrow layouts with Writing enabled. Choose one local audio document. Keep the progress panel open. Tap **Cancel** to stop. This uses your installed speech language and requires no microphone or storage permission. For the most predictable input, use a mono or stereo 16-bit PCM WAV. Other decoders vary by device.
+
+If the same editor and cursor can still be verified, the keyboard attempts one insertion. Otherwise place the cursor at the destination and choose **Tools → Review transcript** within five minutes. Choose **Insert**, **Copy** or **Clear**. Only Copy writes to Android's clipboard. Clear does not erase a copy already shared with the system. Closing or locking the app can interrupt processing. See [limits and device checks](AUDIO-FILES.md).
 
 ## Speech language modes
 
@@ -62,7 +70,7 @@ Open **Settings → On-device AI** to choose which typing aids you want. Each st
 - **Word autocorrection** uses strong dictionary matches to fix a single missing, added, swapped or wrong letter when you end a word. **Adjacent key correction** uses nearby keys for possible mistaps, including earlier in the current word. An ASCII period can be part of an address, so the keyboard waits for Space or Enter before correcting across it. Most taps stay literal. Backspace immediately after a correction restores what you typed.
 - The Persian layout uses its bundled word pairs after Space whenever Word suggestions are on. See **Writing information** for the dictionary credits.
 
-With **Word suggestions** and a ready local model, the model can review an automatic correction after Space. It has 600 milliseconds to choose between the two spellings. It can restore your word only while the editor and cursor still match. Backspace still undoes the original automatic correction.
+Enable the optional **AI assist** under the applicable correction setting to let a ready local model review a Space correction or choose from a bounded set of plausible alternatives. The original stays in place if the request fails, times out or becomes stale. See the [strictness and AI guide](ADJACENT-KEY-SETTINGS.md).
 
 Hold a learned suggestion and choose **Forget this word** to remove it from the learned entries for that typing language. The bundled dictionary stays available.
 

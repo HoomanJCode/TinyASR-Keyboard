@@ -152,6 +152,7 @@ public class ViewsTest {
     }
     private void tap(String name){
         View v=button(name);assertTrue(name,v.isEnabled());assertTrue(name,v.performClick());
+        if(name.startsWith("Tools page"))idle(500);
     }
     private void layout(){
         view.measure(View.MeasureSpec.makeMeasureSpec(width*2,View.MeasureSpec.EXACTLY),0);
@@ -283,12 +284,16 @@ public class ViewsTest {
             MotionEvent e=MotionEvent.obtain(t,t+i*30,action,x,155,0);
             assertTrue(view.dispatchTouchEvent(e));e.recycle();
         }
-        idle(80);layout();
+        idle(400);layout();
+    }
+    private ViewGroup firstToolRow(){
+        ViewGroup viewport=(ViewGroup)((ViewGroup)view.getChildAt(1)).getChildAt(0);
+        return (ViewGroup)((ViewGroup)viewport.getChildAt(0)).getChildAt(0);
     }
     private void exercisePages(boolean rtl)throws Exception{
         int next=rtl?1:-1;
         tap("Open tools");shot(rtl?"tools-rtl":"tools-first");
-        LinearLayout first=(LinearLayout)((ViewGroup)view.getChildAt(1)).getChildAt(0);
+        ViewGroup first=firstToolRow();
         assertEquals(4,first.getChildCount());
         assertTrue((first.getChildAt(0).getLeft()>first.getChildAt(1).getLeft())==rtl);
         for(int i=0;i<4;i++){
@@ -307,7 +312,7 @@ public class ViewsTest {
     @Test @Config(qualifiers="w300dp-h630dp-xhdpi")
     public void narrowTools()throws Exception{
         width=300;layout();tap("Open tools");shot("tools-narrow");
-        assertEquals(3,((ViewGroup)((ViewGroup)view.getChildAt(1)).getChildAt(0)).getChildCount());
+        assertEquals(3,firstToolRow().getChildCount());
         tap("Tools page 2");assertNotNull(button("Resize keyboard"));
     }
     @Test public void snappedTools()throws Exception{exercisePages(false);}

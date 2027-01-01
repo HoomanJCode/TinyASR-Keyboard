@@ -23,3 +23,7 @@ java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.ClipboardPartsT
 
 javac -cp build/logic-tests -d build/logic-tests tests/ModelTransferTest.java
 java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.ModelTransferTest
+
+javac -cp build/logic-tests -d build/logic-tests \
+  app/src/main/java/$pkg/{TypingLexicon,TouchStrictness}.java tests/TypingStrictnessTest.java
+java -cp build/logic-tests io.github.hoomanjcode.tinyasrkeyboard.TypingStrictnessTest

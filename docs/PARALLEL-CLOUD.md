@@ -1,6 +1,6 @@
 # Parallel speech cloud experiment
 
-This source branch combines the parallel speech experiment with the community keyboard, layout and privacy changes from their shared 0.10.13 base. Android version code 28 and version name 0.10.16-parallel-cloud identify this experiment. It keeps the existing package ID and has no physical-device verification. Check signing-certificate continuity before an update. If a different debug signer is used, Android requires uninstalling the existing app first; that removes its local settings, dictionary and downloaded models. Use a separate application ID only for an explicitly requested side-by-side trial.
+This source branch combines the parallel speech experiment with the community keyboard, layout and privacy changes from their shared 0.10.13 base. Android version code 29 and version name 0.10.17-parallel-cloud identify this experiment. It keeps the existing package ID and has no physical-device verification. Check signing-certificate continuity before an update. If a different debug signer is used, Android requires uninstalling the existing app first; that removes its local settings, dictionary and downloaded models. Use a separate application ID only for an explicitly requested side-by-side trial.
 
 ## Settings and scope
 

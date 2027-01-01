@@ -42,7 +42,7 @@ public final class SettingsActivity extends Activity {
     private Page page;
     private boolean dark,busy,permissionGranted;
     private static final String SETUP_SEEN="keyboardSetupSeen";
-    private TextView enableValue,activeValue,downloadStatus,setupTitle,setupHint;
+    private TextView enableValue,activeValue,downloadStatus,dictionaryStatus,setupTitle,setupHint;
     private Button setupDone;
     private ProgressBar setupProgress;
     private LinearLayout batteryOptions;
@@ -79,11 +79,13 @@ public final class SettingsActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);
         }
     }
-    private void resumeControls(boolean writing){
+    private void resumeControls(boolean writing){resumeControls(writing,false);}
+    private void resumeControls(boolean writing,boolean dictionary){
         String pending=DownloadService.pending(this);
-        if(busy||pending.isEmpty()||DownloadService.ai(pending)!=writing)return;
+        if(busy||pending.isEmpty()||DownloadService.ai(pending)!=writing||
+                DownloadService.dictionary(pending)!=dictionary)return;
         String status=DownloadService.status(this);
-        String label="Previously selected speech files";
+        String label=DownloadService.dictionary(pending)?"Previously selected typing dictionaries":"Previously selected speech files";
         if(writing){
             try{label=LanguageModel.valueOf(pending.substring(pending.indexOf(':')+1)).label;}
             catch(IllegalArgumentException outdated){return;}
@@ -266,7 +268,7 @@ public final class SettingsActivity extends Activity {
 
     private void show(Page next){
         page=next;orbSummary=null;
-        enableValue=activeValue=downloadStatus=setupTitle=setupHint=null;
+        enableValue=activeValue=downloadStatus=dictionaryStatus=setupTitle=setupHint=null;
         setupDone=null;
         setupProgress=null;
         batteryOptions=null;
@@ -632,8 +634,48 @@ public final class SettingsActivity extends Activity {
     }
 
     private void restoreBackup(KeyboardBackup.Document backup,boolean replaceCounts){
+        List<String> previous=typing();
+        String wanted=(String)backup.settings.get("typingLayouts");
+        List<String> requested=wanted==null?previous:TypingLayouts.sanitize(wanted);
+        String active=(String)backup.settings.get("typingActive");
+        Map<String,Object> remaining=new LinkedHashMap<>(backup.settings);
+        if(active!=null&&!requested.contains(active))remaining.remove("typingActive");
+        if(previous.containsAll(requested)){
+            commitBackup(new KeyboardBackup.Document(remaining,backup.words),replaceCounts,"");
+            return;
+        }
+        if(backupBusy)return;
+        backupBusy=true;
+        TypingDictionaries dictionaries=new TypingDictionaries(this,store.prefs);
+        new Thread(()->{
+            List<TypingDictionaries.Pack> downloads=null;
+            try{downloads=dictionaries.verifyNeeded(requested,previous);}
+            catch(Exception unavailable){/* Keep the previous typing choices. */}
+            List<TypingDictionaries.Pack> missing=downloads;
+            runOnUiThread(()->{
+                backupBusy=false;
+                if(isDestroyed()||isFinishing())return;
+                boolean current=previous.equals(typing());
+                if(missing==null||!current||!missing.isEmpty()){
+                    remaining.remove("typingLayouts");
+                    remaining.remove("typingActive");
+                }
+                KeyboardBackup.Document checked=new KeyboardBackup.Document(remaining,backup.words);
+                if(missing==null||!current){
+                    commitBackup(checked,replaceCounts," Typing layout choices need review.");
+                }else if(missing.isEmpty()){
+                    commitBackup(checked,replaceCounts,"");
+                }else{
+                    commitBackup(checked,replaceCounts," Typing layout choices are pending dictionary downloads.");
+                    confirmTypingDownload(missing,DownloadService.typing(previous,requested,active));
+                }
+            });
+        },"TinyASR-backup-dictionaries").start();
+    }
+
+    private void commitBackup(KeyboardBackup.Document backup,boolean replaceCounts,String typingStatus){
         int skipped=KeyboardBackup.apply(store.prefs,backup,replaceCounts);
-        msg(skipped==0?"Keyboard backup restored":"Settings restored. Some learned entries were skipped to preserve existing data.");
+        msg((skipped==0?"Keyboard backup restored.":"Settings restored. Some learned entries were skipped.")+typingStatus);
         if(page!=null)show(page);
     }
 
@@ -702,9 +744,9 @@ public final class SettingsActivity extends Activity {
     }
     private void clipboard(){
         SettingsUi.Group g=ui.group("Editor actions");
-        g.toggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true);
-        g.toggle("copy","Recent history","Keep up to 4 short copies in memory for 3 minutes. Opening Clipboard can include the current copy. Turning history off clears it. Avoid copying secrets.",
-                ClipHistory.KEY,false);
+        g.conditionalToggle("clipboard","Clipboard actions","Allow clipboard actions and recent previews. Password fields only offer a masked item when Android allows it.","clipboardActions",true,
+                nested->nested.toggle("copy","Recent history","Keep up to 4 short copies in memory for 3 minutes. Opening Clipboard can include the current copy. Turning history off clears it. Avoid copying secrets.",
+                        ClipHistory.KEY,false));
         g.entry("lock","Current copy","One-minute preview. Private items are masked. Tap once to ask the app to paste. History needs Clipboard actions.",null);
     }
     private void ai(){
@@ -712,9 +754,13 @@ public final class SettingsActivity extends Activity {
         LanguageModel active=config.selected();
         SettingsUi.Group controls=ui.group("On-device typing and writing");
         controls.toggle("writing","Writing tools","Review local drafts in Tools → Writing. Check wording and facts before applying.",LanguageSettings.ENABLE,false);
-        controls.toggle("keyboard","Word suggestions","Show local completions and next words. An active model can add a suggestion and keep your spelling after an automatic correction.",LanguageSettings.PREDICT,false);
-        controls.toggle("writing","Word autocorrection","Fix clear spelling errors at word boundaries. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false);
-        controls.toggle("feedback","Adjacent key correction","Correct clear typos involving neighboring keys in the active layout. Backspace restores what you typed.",LanguageSettings.TOUCH,false);
+        controls.toggle("keyboard","Word suggestions","Show local completions and next words. An active model can add a suggestion.",LanguageSettings.PREDICT,false);
+        controls.conditionalToggle("writing","Word autocorrection","Fix clear spelling errors at word boundaries. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false,
+                nested->nested.toggle("compose","AI assist for word autocorrection","Let a ready local model choose among dictionary spellings or keep yours after Space.",LanguageSettings.SPELL_ASSIST,false));
+        controls.conditionalToggle("feedback","Adjacent key correction","Correct clear typos involving neighboring keys in the active layout. Backspace restores what you typed.",LanguageSettings.TOUCH,false,nested->{
+            nested.touchStrictness();
+            nested.toggle("compose","AI assist for adjacent keys","Let a ready local model choose among dictionary spellings from the touched key’s neighbors after Space.",LanguageSettings.TOUCH_ASSIST,false);
+        });
         controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Voice and low memory release it.",LanguageSettings.WARM,false);
         controls.entry("keyboard","Try your keyboard","Use a sample to check suggestions and Writing.",()->openTest(Page.AI));
         controls.entry("info","Writing information","Model terms, dictionary credits, and optional diagnostics",()->show(Page.AI_INFO));
@@ -909,11 +955,91 @@ public final class SettingsActivity extends Activity {
         SettingsUi.Group group=ui.group("Language selection");
         group.entry("mic","Speech languages",String.join(", ",store.speech()),()->selectMany(true));
         group.entry("keyboard","Typing layouts",String.join(", ",typing()),()->selectMany(false));
+        dictionaryControls();
         group.entry("globe","Speech mode","Typing and speech lists are separate. With 3+ voices, switching layouts focuses Auto on a ready pair, preferring English. Cycle the chip back to Auto for all ready voices.",null);
         ModelStore.Plan plan=store.plan();
         SettingsUi.Group files=ui.group("Offline recognition");
         files.entry("files","Manage model files","See status, repair or remove files",()->show(Page.FILES));
         downloadControls(plan);
+    }
+
+    private void dictionaryControls(){
+        SettingsUi.Group group=ui.group("Offline typing dictionaries");
+        group.entry("files","Manage typing dictionaries","Local status, download sizes and source notices",this::manageTypingDictionaries);
+        if(busy&&DownloadService.dictionary(DownloadService.pending(this))){
+            dictionaryStatus=group.entry("download","Dictionary transfer",progress,null);
+            ui.block(ui.pill("Pause download",false,this::stopDownload),8);
+        }
+        resumeControls(false,true);
+    }
+
+    private void manageTypingDictionaries(){
+        TypingDictionaries dictionaries=new TypingDictionaries(this,store.prefs);
+        List<TypingDictionaries.Pack> packs=TypingDictionaries.packs();
+        CharSequence[] entries=packs.stream()
+                .map(pack->pack.label+" · "+dictionaries.state(pack)+" · "+pack.bytes+" bytes")
+                .toArray(CharSequence[]::new);
+        new AlertDialog.Builder(this).setTitle("Typing dictionaries").setItems(entries,(dialog,index)->{
+            TypingDictionaries.Pack pack=packs.get(index);
+            AlertDialog detail=new AlertDialog.Builder(this).setTitle(pack.label)
+                    .setMessage(pack.kind()+" · "+pack.bytes+" bytes\n"+dictionaries.state(pack)+"\n"+pack.license)
+                    .setNeutralButton("Source and notice",(view,button)->aiLink(pack.notice))
+                    .setNegativeButton("Close",null).setPositiveButton("Check pack",null).create();
+            detail.setOnShowListener(ignored->detail.getButton(-1).setOnClickListener(view->
+                    checkTypingSelection(detail,Collections.singletonList(pack.id),Collections.emptyList(),missing->{
+                        detail.dismiss();
+                        if(missing.isEmpty())msg("Dictionary ready offline.");
+                        else confirmTypingDownload(missing,DownloadService.dictionaries(missing));
+                    })));
+            detail.show();
+        }).setNegativeButton("Close",null).show();
+    }
+
+    private void checkTypingSelection(AlertDialog dialog,List<String> requested,List<String> previous,
+                                      java.util.function.Consumer<List<TypingDictionaries.Pack>> complete){
+        if(busy||DownloadService.busy()){msg("Finish or pause the active download first.");return;}
+        Button action=dialog.getButton(-1);
+        action.setEnabled(false);
+        CharSequence label=action.getText();
+        action.setText("Checking dictionaries…");
+        TypingDictionaries dictionaries=new TypingDictionaries(this,store.prefs);
+        new Thread(()->{
+            try{
+                List<TypingDictionaries.Pack> missing=dictionaries.verifyNeeded(requested,previous);
+                runOnUiThread(()->{
+                    if(isDestroyed()||!dialog.isShowing())return;
+                    action.setText(label);
+                    action.setEnabled(true);
+                    if(busy||DownloadService.busy())msg("Finish or pause the active download first.");
+                    else complete.accept(missing);
+                });
+            }catch(Exception unavailable){
+                runOnUiThread(()->{
+                    if(isDestroyed()||!dialog.isShowing())return;
+                    action.setText(label);
+                    action.setEnabled(true);
+                    msg("Could not verify the typing dictionaries. Try again.");
+                });
+            }
+        },"TinyASR-typing-check").start();
+    }
+
+    private void confirmTypingDownload(List<TypingDictionaries.Pack> packs,String job){
+        if(busy){msg("Pause or finish the active download first.");return;}
+        String pending=DownloadService.pending(this);
+        if(!pending.isEmpty()&&!job.equals(pending)){
+            msg("Resume or cancel the saved download first.");return;
+        }
+        StringBuilder detail=new StringBuilder();
+        for(TypingDictionaries.Pack pack:packs){
+            if(detail.length()>0)detail.append('\n');
+            detail.append(pack.label).append(" · ").append(pack.kind()).append(" · ")
+                    .append(pack.bytes).append(" bytes · ").append(pack.license);
+        }
+        detail.append("\n\nFiles are verified against their published version.");
+        if(job.startsWith("typing:"))detail.append(" Your typing layout choices take effect after verification.");
+        new AlertDialog.Builder(this).setTitle("Download typing dictionaries?").setMessage(detail)
+                .setNegativeButton("Cancel",null).setPositiveButton("Download",(dialog,button)->beginTransfer(job)).show();
     }
 
     private void files(){
@@ -949,12 +1075,13 @@ public final class SettingsActivity extends Activity {
             bytes+=p.compressedSize;
         }
         String state=missing==0?"Ready offline.":missing+" missing · "+mib(bytes)+" to download";
-        downloadStatus=ui.text(busy?progress:!lastError.isEmpty()?lastError:state,14,ui.quiet);
+        boolean dictionaryBusy=busy&&DownloadService.dictionary(DownloadService.pending(this));
+        downloadStatus=ui.text(busy&&!dictionaryBusy?progress:!lastError.isEmpty()?lastError:state,14,ui.quiet);
         downloadStatus.setPaddingRelative(dp(8),0,dp(8),0);
         ui.block(downloadStatus,14);
         resumeControls(false);
-        if(busy)ui.block(ui.pill(operation==null?"Pause download":"Cancel check",false,this::stopDownload),12);
-        else if(missing>0&&!DownloadService.pending(this).equals(DownloadService.speech(
+        if(busy&&!dictionaryBusy)ui.block(ui.pill(operation==null?"Pause download":"Cancel check",false,this::stopDownload),12);
+        else if(!busy&&missing>0&&!DownloadService.pending(this).equals(DownloadService.speech(
                 plan.files.stream().filter(pack->!store.present(pack)).collect(java.util.stream.Collectors.toList()),false)))
             ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
     }
@@ -963,26 +1090,62 @@ public final class SettingsActivity extends Activity {
     }
     private void updateProgress(String status){
         progress=status;
-        if(downloadStatus!=null)downloadStatus.setText(status);
+        if(DownloadService.dictionary(DownloadService.pending(this))){
+            if(dictionaryStatus!=null)dictionaryStatus.setText(status);
+        }else if(downloadStatus!=null)downloadStatus.setText(status);
     }
     private void selectMany(boolean speech){
         if(busy){msg("Finish or cancel the current download first");return;}
         List<String> all=speech?store.languages():new ArrayList<>(TypingLayouts.all.keySet());if(speech)all.sort(Comparator.comparing(ModelStore::display));
-        LinkedHashSet<String> selected=new LinkedHashSet<>(speech?store.speech():typing());List<String> visible=new ArrayList<>();
+        List<String> existing=speech?store.speech():typing();
+        LinkedHashSet<String> selected=new LinkedHashSet<>(existing);List<String> visible=new ArrayList<>();
+        TypingDictionaries dictionaries=speech?null:new TypingDictionaries(this,store.prefs);
         LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(14),dp(2),dp(14),dp(2));EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Search name or language code");box.addView(search);
         ListView list=new ListView(this);list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);box.addView(list,new LinearLayout.LayoutParams(-1,dp(300)));
         Runnable filter=()->{String q=search.getText().toString().toLowerCase(Locale.ROOT);visible.clear();List<String> names=new ArrayList<>();for(String c:all){
             String name=speech?ModelStore.display(c):TypingLayouts.by(c).label;Locale l=Locale.forLanguageTag(c);
-            if((c+" "+name+" "+l.getDisplayName(l)).toLowerCase(Locale.ROOT).contains(q)){visible.add(c);names.add(name);}}
+            if((c+" "+name+" "+l.getDisplayName(l)).toLowerCase(Locale.ROOT).contains(q)){
+                if(!speech){
+                    TypingDictionaries.Pack pack=TypingDictionaries.forLayout(c);
+                    name+=pack==null?" · no verified dictionary":" · "+dictionaries.state(pack)+" · "+pack.bytes+" bytes";
+                }
+                visible.add(c);names.add(name);
+            }}
             list.clearChoices();list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_multiple_choice,names));for(int i=0;i<visible.size();i++)list.setItemChecked(i,selected.contains(visible.get(i)));
         };filter.run();
-        list.setOnItemClickListener((v,b,pos,id)->{String c=visible.get(pos);if(list.isItemChecked(pos))selected.add(c);else selected.remove(c);});
+        list.setOnItemClickListener((v,b,pos,id)->{
+            String code=visible.get(pos);
+            if(!list.isItemChecked(pos)){selected.remove(code);return;}
+            if(!speech&&!existing.contains(code)&&TypingDictionaries.forLayout(code)==null){
+                list.setItemChecked(pos,false);
+                msg("A verified typing dictionary is not available for this layout.");
+                return;
+            }
+            selected.add(code);
+        });
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int a,int c,int f){}public void afterTextChanged(Editable e){}public void onTextChanged(CharSequence t,int a,int b,int c){filter.run();}});
         AlertDialog d=new AlertDialog.Builder(this).setTitle(speech?"Speech languages":"Typing layouts").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();d.setOnShowListener(ignore->d.getButton(-1).setOnClickListener(v->{
             if(selected.isEmpty()){msg("Choose at least one");return;}
             List<String> codes=new ArrayList<>(selected);
             if(speech){try{if(codes.size()>1)NativeLid.validate(codes,store.lidClasses);store.selectSpeech(codes);}catch(Exception|LinkageError bad){msg(bad.getMessage());return;}}
-            else{store.prefs.edit().putString("typingLayouts",String.join(",",codes)).apply();}
+            else{
+                List<String> previous=typing();
+                checkTypingSelection(d,codes,previous,missing->{
+                    if(!new ArrayList<>(selected).equals(codes)){
+                        msg("Selection changed. Tap Save to check it.");
+                        return;
+                    }
+                    if(!typing().equals(previous)){msg("Typing layouts changed. Open the picker again.");return;}
+                    d.dismiss();
+                    if(!missing.isEmpty())confirmTypingDownload(missing,DownloadService.typing(previous,codes));
+                    else{
+                        store.prefs.edit().putString("typingLayouts",String.join(",",codes)).apply();
+                        lastError="";
+                        refresh();
+                    }
+                });
+                return;
+            }
             lastError="";d.dismiss();refresh();
         }));d.show();d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }

@@ -63,6 +63,14 @@ final class PersonalWords {
         else increment(id+" * "+word,id+" "+previous+" "+word);
     }
 
+    String authoredContext(String id,String before){
+        if(!layout.equals(id)||previous.isEmpty())return "";
+        String context=normalized(id,before.trim());
+        if(!context.equals(previous)&&!context.endsWith(" "+previous))return "";
+        String two=previousTwo.isEmpty()?"":previousTwo+" "+previous;
+        return !two.isEmpty()&&(context.equals(two)||context.endsWith(" "+two))?two:previous;
+    }
+
     Map<String,Integer> rankingCounts(){
         return prefs.getBoolean(LEARN,true)?read():Collections.emptyMap();
     }

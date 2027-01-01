@@ -6,7 +6,7 @@ import java.util.*;
 enum Shortcut {
     EMOJI("Emoji","emoji"), PASTE("Clipboard","clipboard"), EDIT("Text editing","edit"), SETTINGS("Settings","settings"),
     THEME("Theme","theme"), HAND("One-handed","hand"), RESIZE("Resize","resize"), LANGUAGE("Next language","globe"),
-    VOICE("Voice pad","wave"), LAYOUTS("Layouts","layouts"), SPEECH("Speech","mic"), SYSTEM("System","switch");
+    VOICE("Voice pad","wave"), LAYOUTS("Layouts","layouts"), SPEECH("Speech","mic"), SYSTEM("System","switch"), AUDIO("Transcribe audio file","audioFile");
 
     final String label,icon;
     Shortcut(String label,String icon){this.label=label;this.icon=icon;}

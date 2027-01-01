@@ -39,6 +39,25 @@ public class DownloadService extends Service {
         for(ModelStore.Pack file:files)names.add(file.file);
         return (repair?"repair-speech:":"speech:")+String.join(",",names);
     }
+    static String dictionaries(List<TypingDictionaries.Pack> packs){
+        List<String> codes=new ArrayList<>();
+        for(TypingDictionaries.Pack pack:packs)codes.add(pack.id);
+        return "dict:"+String.join(",",codes);
+    }
+    static String typing(List<String> before,List<String> after){return typing(before,after,null);}
+    static String typing(List<String> before,List<String> after,String active){
+        return "typing:"+String.join(",",before)+";"+String.join(",",after)+
+                (active!=null&&after.contains(active)?";"+active:"");
+    }
+    static boolean dictionary(String job){return job.startsWith("dict:")||job.startsWith("typing:");}
+    private static List<String> typingSelection(String job,boolean target)throws IOException{
+        String[] lists=job.substring("typing:".length()).split(";",-1);
+        if(lists.length<2||lists.length>3)throw new ModelTransfer.Invalid("Typing selection changed");
+        String list=lists[target?1:0];
+        List<String> clean=TypingLayouts.sanitize(list);
+        if(!String.join(",",clean).equals(list))throw new ModelTransfer.Invalid("Typing selection changed");
+        return clean;
+    }
     static boolean ai(String job){return job.startsWith("ai:")||job.startsWith("repair-ai:");}
     static void start(Context context,String job){
         if(busy()||job.isEmpty())return;
@@ -84,7 +103,7 @@ public class DownloadService extends Service {
         paused=false;
         notifications=getSystemService(NotificationManager.class);
         try{
-            notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"Model downloads",
+            notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"Offline downloads",
                     NotificationManager.IMPORTANCE_LOW));
             startForeground(NOTIFICATION,notification("Preparing…",true),ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         }catch(RuntimeException restricted){
@@ -102,7 +121,7 @@ public class DownloadService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(active?android.R.drawable.stat_sys_download:android.R.drawable.stat_sys_download_done)
-                .setContentTitle(ai(job)?"TinyASR · Writing model":"TinyASR · Speech files")
+                .setContentTitle(ai(job)?"TinyASR · Writing model":dictionary(job)?"TinyASR · Typing dictionaries":"TinyASR · Speech files")
                 .setContentText(status).setContentIntent(settings).setOnlyAlertOnce(true)
                 .setOngoing(active).setAutoCancel(!active);
         if(active){
@@ -148,7 +167,8 @@ public class DownloadService extends Service {
                 try{
                     transfer(job,this::progress);
                     success=true;
-                    message=ai(job)?"Verified · Choose Use model in Settings":"Speech files ready";
+                    message=ai(job)?"Verified · Choose Use model in Settings":
+                            dictionary(job)?"Typing dictionaries ready":"Speech files ready";
                     break;
                 }catch(ModelTransfer.Invalid invalid){
                     message=invalid.getMessage()+" · Tap to review";
@@ -175,6 +195,20 @@ public class DownloadService extends Service {
             LanguageModel m=LanguageModel.valueOf(names);
             LanguageSettings settings=new LanguageSettings(this,store.prefs);
             settings.install(m,status->update.accept(m.label+" · "+status),repair);
+        }else if(dictionary(request)){
+            TypingDictionaries dictionaries=new TypingDictionaries(this,store.prefs);
+            List<TypingDictionaries.Pack> packs=new ArrayList<>();
+            if(request.startsWith("typing:"))
+                packs=dictionaries.verifyNeeded(typingSelection(request,true),typingSelection(request,false));
+            else for(String code:names.split(",",-1)){
+                TypingDictionaries.Pack pack=TypingDictionaries.forLayout(code);
+                if(pack==null)throw new ModelTransfer.Invalid("Dictionary catalog changed");
+                packs.add(pack);
+            }
+            for(TypingDictionaries.Pack pack:packs){
+                ModelTransfer.check();
+                dictionaries.install(pack,ModelTransfer.https(pack.source),status->update.accept(pack.label+" · "+status));
+            }
         }else{
             Map<String,ModelStore.Pack> all=new HashMap<>();
             for(ModelStore.Pack p:store.packs)all.put(p.file,p);
@@ -191,6 +225,8 @@ public class DownloadService extends Service {
     }
     private void finish(String result,boolean complete){
         if(owner!=this)return;
+        if(paused&&complete){complete=false;result="Paused · Tap Resume to continue";}
+        if(complete&&job.startsWith("typing:"))result=finishTypingSelection(this,job);
         owner=null;
         running="";
         SharedPreferences.Editor changes=state(this).edit().remove(ID).putString(STATUS,result);
@@ -200,6 +236,25 @@ public class DownloadService extends Service {
         notifyStatus(result,false);
         stopSelf();
     }
+    static String finishTypingSelection(Context context,String request){
+        try{
+            ModelStore store=new ModelStore(context);
+            List<String> previous=typingSelection(request,false);
+            List<String> selected=typingSelection(request,true);
+            if(!TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa")).equals(previous)||
+                    !new TypingDictionaries(context,store.prefs).needed(selected,previous).isEmpty())
+                return "Dictionaries ready · Review typing layouts";
+            SharedPreferences.Editor changed=store.prefs.edit().putString("typingLayouts",String.join(",",selected));
+            String[] requestParts=request.substring("typing:".length()).split(";",-1);
+            if(requestParts.length==3&&selected.contains(requestParts[2]))
+                changed.putString("typingActive",requestParts[2]);
+            changed.apply();
+            return "Dictionaries ready · Typing layouts updated";
+        }catch(Exception unavailable){
+            return "Review typing layouts in Settings";
+        }
+    }
+
     // Android 15 can time-limit dataSync services. Remain buildable with the pinned API 34 SDK.
     public void onTimeout(int startId,int type){
         if(owner==this){

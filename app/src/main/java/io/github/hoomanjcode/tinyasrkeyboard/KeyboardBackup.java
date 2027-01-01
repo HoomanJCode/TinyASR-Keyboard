@@ -28,7 +28,7 @@ final class KeyboardBackup {
             "quickSwitch","mirrorVoice","keepSymbols","numberRow","haptic","keyBorders",
             "clipboardActions","liveTyping",NumberPad.SHORTCUT,KeyPreview.ENABLED,ParallelSpeech.PREF,
             TermuxInput.PREFERENCE,ClipHistory.KEY,PersonalWords.LEARN,LanguageSettings.ENABLE,
-            LanguageSettings.PREDICT,LanguageSettings.AUTOCORRECT,LanguageSettings.TOUCH,LanguageSettings.WARM));
+            LanguageSettings.PREDICT,LanguageSettings.AUTOCORRECT,LanguageSettings.TOUCH,LanguageSettings.TOUCH_ASSIST,LanguageSettings.SPELL_ASSIST,LanguageSettings.WARM));
 
     static final class Document {
         final Map<String,Object> settings;
@@ -54,6 +54,7 @@ final class KeyboardBackup {
         if(FLAGS.contains(key))return value instanceof Boolean;
         switch(key){
             case "theme":return number(value,0,3);
+            case LanguageSettings.TOUCH_STRICTNESS:return number(value,0,2);
             case "hand":return number(value,0,2);
             case "height":return number(value,40,64);
         }

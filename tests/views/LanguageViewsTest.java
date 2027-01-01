@@ -1412,6 +1412,360 @@ public class LanguageViewsTest {
         assertEquals("سلاک ",field.toString());
     }
 
+    @Test public void adjacentOptionsAreNestedAndPreserveTheirValues()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        View screen=openAI();
+        View parent=screen.findViewWithTag("Adjacent key correction");
+        View nested=screen.findViewWithTag("Adjacent key correction options");
+        android.widget.SeekBar slider=screen.findViewWithTag("Adjacent key strictness slider");
+        View assist=screen.findViewWithTag("AI assist for adjacent keys");
+        assertNotNull(parent);assertNotNull(nested);assertNotNull(slider);assertNotNull(assist);
+        assertEquals(View.GONE,nested.getVisibility());
+        parent.performClick();
+        assertEquals(View.VISIBLE,nested.getVisibility());
+        assertEquals(1,slider.getProgress());
+        slider.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT,new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT));
+        assertEquals(0,prefs.getInt(LanguageSettings.TOUCH_STRICTNESS,-1));
+        assist.performClick();
+        assertTrue(prefs.getBoolean(LanguageSettings.TOUCH_ASSIST,false));
+        parent.performClick();
+        assertEquals(View.GONE,nested.getVisibility());
+        parent.performClick();
+        assertEquals(View.VISIBLE,nested.getVisibility());
+        assertEquals(0,slider.getProgress());
+        assertTrue(prefs.getBoolean(LanguageSettings.TOUCH_ASSIST,false));
+
+        KeyboardBackup.Document backup=KeyboardBackup.decode(
+                new java.io.ByteArrayInputStream(KeyboardBackup.encode(prefs,java.util.Collections.emptyList(),false)),
+                java.util.Collections.emptyList());
+        assertEquals(0,backup.settings.get(LanguageSettings.TOUCH_STRICTNESS));
+        assertEquals(true,backup.settings.get(LanguageSettings.TOUCH_ASSIST));
+    }
+
+    @Test public void strictnessUsesMeasuredKeysAndSupportsShortWordsOnlyAtLow()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putString("typingLayouts","en,fa").putString("typingActive","en")
+                .putBoolean(LanguageSettings.TOUCH,true).putBoolean(PersonalWords.LEARN,false).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        ExecutorService dictionary=ReflectionHelpers.getField(ime,"lexiconWorker");
+        dictionary.submit(()->{}).get(8,TimeUnit.SECONDS);
+        idle(80);
+        start("u");touchKey("w",null);touchKey("Space",null);
+        assertEquals("uw ",field.toString());
+        prefs.edit().putInt(LanguageSettings.TOUCH_STRICTNESS,TouchStrictness.LOW.ordinal()).apply();
+        start("u");touchKey("w",null);touchKey("Space",null);
+        assertEquals("us ",field.toString());
+        start("yo");touchKey("h",null);touchKey("Space",null);
+        assertEquals("you ",field.toString());
+        start("wa");touchKey("s",null);touchKey("Space",null);
+        assertEquals("was ",field.toString());
+
+        prefs.edit().putString("typingActive","fa")
+                .putInt(LanguageSettings.TOUCH_STRICTNESS,TouchStrictness.HIGH.ordinal()).apply();
+        start("");
+        dictionary.submit(()->{}).get(8,TimeUnit.SECONDS);
+        idle(80);
+        for(KeyboardDesign.Geometry profile:KeyboardDesign.Geometry.values()){
+            prefs.edit().putString(KeyboardDesign.LAYOUT,profile.name()).apply();
+            start("سلا");touchKey("ک",null);touchKey("Space",null);
+            assertEquals(profile.name(),"سلاک ",field.toString());
+            start("سلا");touchKey("ک","م");touchKey("Space",null);
+            assertEquals(profile.name(),"سلام ",field.toString());
+            start("سل");touchKey("ک","م");touchKey("م",null);touchKey("Space",null);
+            assertEquals(profile.name(),"سلکم ",field.toString());
+        }
+    }
+
+    @Test public void optionalAdjacentAiChoosesOnlyOfferedNeighborAndRunsWithoutPredictions()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var store=new ModelStore(ime);
+        var settings=new LanguageSettings(ime,store.prefs);
+        store.prefs.edit().putString("typingActive","en").putBoolean(LanguageSettings.TOUCH,true)
+                .putBoolean(LanguageSettings.TOUCH_ASSIST,true).putBoolean(LanguageSettings.PREDICT,false)
+                .putBoolean(PersonalWords.LEARN,false).apply();
+        Path model=settings.files.path(LanguageModel.GEMMA).toPath();
+        try(java.io.RandomAccessFile ready=new java.io.RandomAccessFile(model.toFile(),"rw")){
+            ready.setLength(LanguageModel.GEMMA.bytes);
+        }
+        settings.checked(LanguageModel.GEMMA,true);
+        store.prefs.edit().putString(LanguageSettings.SELECT,LanguageModel.GEMMA.name()).apply();
+        CountDownLatch release=new CountDownLatch(1);
+        ExecutorService decoder=ReflectionHelpers.getField(ime,"worker");
+        decoder.execute(()->{
+            try{release.await(14,TimeUnit.SECONDS);}
+            catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+        });
+        try{
+            ExecutorService dictionary=ReflectionHelpers.getField(ime,"lexiconWorker");
+            dictionary.submit(()->{}).get(8,TimeUnit.SECONDS);
+            idle(80);
+            attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+            info.packageName="synthetic.editor";
+
+            start("");typeKeys("dirg");touchKey("Space",null);
+            assertEquals("dirg ",field.toString());
+            Object review=ReflectionHelpers.getField(ime,"correctionReview");
+            assertNotNull(review);
+            Object offer=ReflectionHelpers.getField(review,"offer");
+            assertEquals(java.util.List.of("dirt"),ReflectionHelpers.getField(offer,"options"));
+            deliverCorrectionReview(review,"1");
+            assertEquals("dirt ",field.toString());
+            touchKey("Delete",null);
+            assertEquals("dirg",field.toString());
+
+            start("");typeKeys("dirg");touchKey("Space",null);
+            review=ReflectionHelpers.getField(ime,"correctionReview");
+            assertNotNull(review);
+            deliverCorrectionReview(review,"1. dirt");
+            assertEquals("dirg ",field.toString());
+
+            start("");typeKeys("dirg");touchKey("Space",null);
+            review=ReflectionHelpers.getField(ime,"correctionReview");
+            assertNotNull(review);
+            idle(650);
+            deliverCorrectionReview(review,"1");
+            assertEquals("dirg ",field.toString());
+
+            start("");typeKeys("dirp");touchKey("Space",null);
+            assertEquals("dirp ",field.toString());
+            assertNull(ReflectionHelpers.getField(ime,"correctionReview"));
+
+            start("");typeKeys("dirg");touchKey("Space",null);
+            review=ReflectionHelpers.getField(ime,"correctionReview");
+            assertNotNull(review);
+            start("other");
+            deliverCorrectionReview(review,"1");
+            assertEquals("other",field.toString());
+
+            start("dirg");touchKey("Space",null);
+            assertEquals("dirg ",field.toString());
+            assertNull(ReflectionHelpers.getField(ime,"correctionReview"));
+
+            store.prefs.edit().putBoolean(LanguageSettings.TOUCH,false)
+                    .putBoolean(LanguageSettings.AUTOCORRECT,true)
+                    .putBoolean(LanguageSettings.SPELL_ASSIST,true).apply();
+            start("");typeKeys("dirg");touchKey("Space",null);
+            review=ReflectionHelpers.getField(ime,"correctionReview");
+            assertNotNull(review);
+            offer=ReflectionHelpers.getField(review,"offer");
+            assertEquals(false,ReflectionHelpers.getField(offer,"adjacent"));
+            java.util.List<String> choices=ReflectionHelpers.getField(offer,"options");
+            assertTrue(choices.contains("dirt"));
+            deliverCorrectionReview(review,Integer.toString(choices.indexOf("dirt")+1));
+            assertEquals("dirt ",field.toString());
+
+            info.imeOptions=EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            start("");typeKeys("dirg");touchKey("Space",null);
+            assertNull(ReflectionHelpers.getField(ime,"correctionReview"));
+        }finally{
+            ime.onWindowHidden();
+            release.countDown();
+            Files.deleteIfExists(model);
+        }
+    }
+
+    @Test public void typingPickerEnablesBundledLayoutsAndKeepsChoicesOnDownloadCancel()throws Exception{
+        Intent request=new Intent(RuntimeEnvironment.getApplication(),SettingsActivity.class).putExtra("page","languages");
+        var activity=Robolectric.buildActivity(SettingsActivity.class,request).setup().get();
+        var prefs=new ModelStore(activity).prefs;
+        prefs.edit().putString("typingLayouts","en,fa").apply();
+        View root=activity.getWindow().getDecorView();
+        assertTrue(root.findViewWithTag("Typing layouts").performClick());
+        idle(30);
+        AlertDialog picker=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        android.widget.ListView list=typingPickerList(picker.getWindow().getDecorView());
+        int italian=typingPickerIndex(list,"Italiano");
+        assertTrue(list.performItemClick(null,italian,list.getItemIdAtPosition(italian)));
+        assertTrue(list.isItemChecked(italian));
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        for(int i=0;i<150&&picker.isShowing();i++){idle(10);Thread.sleep(5);}
+        assertFalse(picker.isShowing());
+        assertEquals("en,fa,it",prefs.getString("typingLayouts",""));
+        assertEquals("",DownloadService.pending(activity));
+
+        assertTrue(root.findViewWithTag("Typing layouts").performClick());
+        idle(30);
+        picker=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        list=typingPickerList(picker.getWindow().getDecorView());
+        int swahili=typingPickerIndex(list,"Kiswahili");
+        assertTrue(list.performItemClick(null,swahili,list.getItemIdAtPosition(swahili)));
+        assertFalse(list.isItemChecked(swahili));
+        int croatian=typingPickerIndex(list,"Hrvatski");
+        assertTrue(list.performItemClick(null,croatian,list.getItemIdAtPosition(croatian)));
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        for(int i=0;i<150&&picker.isShowing();i++){idle(10);Thread.sleep(5);}
+        AlertDialog confirm=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotSame(picker,confirm);
+        assertTrue(confirm.isShowing());
+        confirm.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        assertEquals("en,fa,it",prefs.getString("typingLayouts",""));
+        assertEquals("",DownloadService.pending(activity));
+    }
+
+    private static android.widget.ListView typingPickerList(View root){
+        if(root instanceof android.widget.ListView)return (android.widget.ListView)root;
+        if(root instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)root;
+            for(int i=0;i<group.getChildCount();i++){
+                android.widget.ListView list=typingPickerList(group.getChildAt(i));
+                if(list!=null)return list;
+            }
+        }
+        return null;
+    }
+
+    private static int typingPickerIndex(android.widget.ListView list,String name){
+        assertNotNull(list);
+        for(int i=0;i<list.getCount();i++)if(list.getItemAtPosition(i).toString().startsWith(name))return i;
+        throw new AssertionError("No typing layout "+name);
+    }
+
+    @Test public void allKnownBundledTypingPacksVerifyOfflineIncludingPinyinAndAliases()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        TypingDictionaries dictionaries=new TypingDictionaries(ime,prefs);
+        assertSame(TypingDictionaries.forLayout("en"),TypingDictionaries.forLayout("en-GB"));
+        assertSame(TypingDictionaries.forLayout("fr"),TypingDictionaries.forLayout("fr-CA"));
+        List<String> bundled=new java.util.ArrayList<>();
+        for(String id:TypingLayouts.all.keySet()){
+            TypingDictionaries.Pack pack=TypingDictionaries.forLayout(id);
+            if(pack==null){assertEquals("sw",id);continue;}
+            if(pack.asset!=null)bundled.add(id);
+        }
+        assertTrue(dictionaries.verifyNeeded(bundled,java.util.List.of()).isEmpty());
+        assertEquals(29,bundled.size());
+        for(String id:bundled)assertTrue(id,dictionaries.ready(TypingDictionaries.forLayout(id)));
+        assertEquals(TypingDictionaries.Format.RANKED,TypingDictionaries.forLayout("fa").format);
+        assertEquals(TypingDictionaries.Format.HEADWORDS,TypingDictionaries.forLayout("hr").format);
+        var pack=TypingDictionaries.forLayout(Pinyin.ID);
+        assertEquals(TypingDictionaries.Format.PINYIN,pack.format);
+        assertTrue(dictionaries.openPinyin(pack).chars("ni").contains("你"));
+        assertNull(dictionaries.open(pack));
+        assertEquals(java.util.Set.of("af","hr"),dictionaries.verifyNeeded(java.util.List.of("en","af","hr"),
+                java.util.List.of("en","fa")).stream().map(item->item.id).collect(java.util.stream.Collectors.toSet()));
+        try{
+            dictionaries.verifyNeeded(java.util.List.of("en","sw"),java.util.List.of("en"));
+            fail("An unresolved dictionary cannot newly enable a layout");
+        }catch(ModelTransfer.Invalid expected){
+            assertTrue(dictionaries.verifyNeeded(java.util.List.of("en","sw"),java.util.List.of("en","sw")).isEmpty());
+        }
+
+        prefs.edit().putString("typingLayouts","en,zh-Hans").putString("typingActive","zh-Hans").apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        start("ni");
+        waitFor("Convert to 你");
+        tap("Convert to 你");
+        assertEquals("你",field.toString());
+    }
+
+    @Test public void missingBundledPacksRequireVerifiedCopiesAndKeepAnExistingLocale()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putString("typingLayouts","fa,sw").putString(PersonalWords.DATA,"en * testing 1\n").apply();
+        // A store without resources simulates an edition that omitted the bundled assets.
+        TypingDictionaries dictionaries=new TypingDictionaries(ime.getNoBackupFilesDir(),prefs,null);
+        var english=TypingDictionaries.forLayout("en");
+        var pinyin=TypingDictionaries.forLayout("zh-Hans");
+        var previous=java.util.List.of("fa","sw");
+        var requested=java.util.List.of("fa","en-GB","zh-Hans","sw");
+        assertEquals(java.util.List.of(english,pinyin),dictionaries.verifyNeeded(requested,previous));
+        assertEquals("fa,sw",prefs.getString("typingLayouts",""));
+        byte[] englishBytes=Files.readAllBytes(Path.of("app/src/main/assets",english.asset));
+        dictionaries.install(english,offset->dictionaryFixture(englishBytes,offset),unused->{});
+        assertTrue(dictionaries.open(english,"en-GB").suggest("hel").contains("help"));
+        assertEquals(java.util.List.of(pinyin),dictionaries.verifyNeeded(requested,previous));
+        byte[] pinyinBytes=Files.readAllBytes(Path.of("app/src/main/assets",pinyin.asset));
+        dictionaries.install(pinyin,offset->dictionaryFixture(pinyinBytes,offset),unused->{});
+        assertTrue(dictionaries.openPinyin(pinyin).chars("ni").contains("你"));
+        assertTrue(dictionaries.verifyNeeded(requested,previous).isEmpty());
+        assertEquals("en * testing 1\n",prefs.getString(PersonalWords.DATA,""));
+        assertEquals("fa,sw",prefs.getString("typingLayouts",""));
+    }
+
+    @Test public void dictionarySelectionWaitsForBothPacksAndKeepsLegacyLayoutsOffline()throws Exception {
+        Path first=Path.of(".deps/dictionary-fixtures/af_ZA.dic");
+        Path second=Path.of(".deps/dictionary-fixtures/hr_HR.dic");
+        org.junit.Assume.assumeTrue(Files.isRegularFile(first)&&Files.isRegularFile(second));
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        ModelStore store=new ModelStore(ime);
+        TypingDictionaries dictionaries=new TypingDictionaries(ime,store.prefs);
+        TypingDictionaries.Pack af=TypingDictionaries.forLayout("af"),hr=TypingDictionaries.forLayout("hr");
+        assertNotNull(af);assertNotNull(hr);
+        var old=java.util.List.of("en","fa");
+        var target=java.util.List.of("af","hr");
+        String job=DownloadService.typing(old,target);
+        store.prefs.edit().putString("typingLayouts","en,fa").putString(PersonalWords.DATA,"en * testing 1\n").apply();
+        assertEquals(java.util.List.of(af,hr),dictionaries.needed(target,old));
+        assertTrue(dictionaries.verifyNeeded(java.util.List.of("af","en"),java.util.List.of("af")).isEmpty());
+        assertFalse(dictionaries.ready(af));
+        assertFalse(dictionaries.ready(hr));
+
+        byte[] afData=Files.readAllBytes(first);
+        try{
+            dictionaries.install(af,offset->dictionaryFixture(afData,offset),status->{
+                if(status.startsWith("Downloading"))Thread.currentThread().interrupt();
+            });
+            fail("A paused dictionary must stay partial");
+        }catch(java.io.InterruptedIOException expected){
+            Thread.interrupted();
+            assertTrue(dictionaries.partial(af).length()>0);
+        }
+        assertFalse(dictionaries.ready(af));
+        assertEquals("en,fa",store.prefs.getString("typingLayouts",""));
+        long partial=dictionaries.partial(af).length();
+        dictionaries.install(af,offset->{
+            assertEquals(partial,offset);
+            return dictionaryFixture(afData,offset);
+        },unused->{});
+        assertTrue(dictionaries.ready(af));
+        assertNotNull(dictionaries.open(af));
+        assertTrue(DownloadService.finishTypingSelection(ime,job).contains("Review"));
+        assertEquals("en,fa",store.prefs.getString("typingLayouts",""));
+
+        byte[] hrData=Files.readAllBytes(second);
+        byte[] bad=hrData.clone();bad[300]^=1;
+        try{
+            dictionaries.install(hr,offset->dictionaryFixture(bad,offset),unused->{});
+            fail("A corrupted dictionary cannot become ready");
+        }catch(ModelTransfer.Invalid expected){
+            assertFalse(dictionaries.ready(hr));
+        }
+        dictionaries.install(hr,offset->dictionaryFixture(hrData,offset),unused->{});
+        assertTrue(DownloadService.finishTypingSelection(ime,job).contains("updated"));
+        assertEquals("af,hr",store.prefs.getString("typingLayouts",""));
+        assertTrue(dictionaries.open(hr).suggest("knj",10).contains("knjiga"));
+        assertTrue(dictionaries.needed(target,old).isEmpty());
+        assertEquals("en * testing 1\n",store.prefs.getString(PersonalWords.DATA,""));
+
+        java.io.File installed=dictionaries.installed(hr);
+        long originalTime=installed.lastModified();
+        try(java.io.RandomAccessFile mutation=new java.io.RandomAccessFile(installed,"rw")){
+            mutation.seek(300);mutation.write(bad[300]);
+        }
+        assertTrue(installed.setLastModified(originalTime));
+        assertNull(dictionaries.open(hr));
+        assertFalse(dictionaries.ready(hr));
+        assertEquals("af,hr",store.prefs.getString("typingLayouts",""));
+    }
+
+    private static java.net.HttpURLConnection dictionaryFixture(byte[] bytes,long offset)throws java.io.IOException{
+        return new java.net.HttpURLConnection(new java.net.URL("https://example.invalid/fixture")){
+            @Override public int getResponseCode(){return offset==0?200:206;}
+            @Override public long getContentLengthLong(){return bytes.length-offset;}
+            @Override public String getHeaderField(String name){
+                return "Content-Range".equals(name)?"bytes "+offset+"-"+(bytes.length-1)+"/"+bytes.length:null;
+            }
+            @Override public java.io.InputStream getInputStream(){
+                return new java.io.ByteArrayInputStream(bytes,(int)offset,bytes.length-(int)offset);
+            }
+            @Override public void connect(){}
+            @Override public void disconnect(){}
+            @Override public boolean usingProxy(){return false;}
+        };
+    }
+
     @Test public void coldPersianCorrectionWaitsForLexiconWithoutReplacingLate() throws Exception {
         ime=Robolectric.buildService(KeyboardService.class).create().get();
         var prefs=new ModelStore(ime).prefs;

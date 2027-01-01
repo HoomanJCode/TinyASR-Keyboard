@@ -16,7 +16,7 @@ class Catalog(unittest.TestCase):
   r=ET.parse(root/"app/src/main/AndroidManifest.xml").getroot()
   ns="{http://schemas.android.com/apk/res/android}"
   self.assertEqual(r.get("package"),"io.github.hoomanjcode.tinyasrkeyboard")
-  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.16-parallel-cloud","28"))
+  self.assertEqual((r.get(ns+"versionName"),r.get(ns+"versionCode")),("0.10.17-parallel-cloud","29"))
  def test_manifest(self):
   import xml.etree.ElementTree as ET
   r=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
@@ -24,6 +24,13 @@ class Catalog(unittest.TestCase):
   self.assertEqual({x.get(ns+'name') for x in r.findall('uses-permission')},
     {'android.permission.'+p for p in ('INTERNET','RECORD_AUDIO','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','SYSTEM_ALERT_WINDOW')})
   self.assertEqual(r.find('application').get(ns+'usesCleartextTraffic'),'false')
+  audio=next(a for a in r.findall('application/activity') if a.get(ns+'name')=='.AudioFileActivity')
+  self.assertEqual(audio.get(ns+'exported'),'false')
+  self.assertEqual(audio.get(ns+'excludeFromRecents'),'true')
+  for filename in ('AudioFileActivity.java','AudioDocument.java','FilePcm.java','FileTranscript.java'):
+   source=next((root/'app/src/main/java').rglob(filename)).read_text()
+   for forbidden in ('AudioRecord','RECORD_AUDIO','HttpURLConnection','takePersistableUriPermission','openOutputStream','deleteDocument','Log.'):
+    self.assertNotIn(forbidden,source)
   services=[i for i in r.findall("application/service") if i.get(ns+"exported")=="true"]
   private={i.get(ns+"name"):i for i in r.findall("application/service") if i.get(ns+"exported")=="false"}
   self.assertEqual(set(private),{".WritingService",".DownloadService",".VoiceOrbService"})
@@ -35,14 +42,20 @@ class Catalog(unittest.TestCase):
   self.assertTrue(all(i.get(ns+'permission')=='android.permission.BIND_INPUT_METHOD' for i in services))
  def test_privacy_boundaries(self):
   code='\n'.join(p.read_text() for p in (root/'app/src/main/java').rglob('*.java'))
-  for forbidden in ('setPrimaryClip','coerceToText','READ_SMS','RECEIVE_SMS','NotificationListenerService','AccessibilityService','newWakeLock','SCREEN_OFF_TIMEOUT','ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','WordProbe'):
+  # The single reviewed audio export is the only clipboard writer.
+  self.assertEqual(code.count('setPrimaryClip'),1)
+  self.assertEqual(code.count('.copyFromReview('),1)
+  self.assertEqual(code.count('job.copyFromReview(clipboardManager)'),1)
+  for forbidden in ('coerceToText','READ_SMS','RECEIVE_SMS','NotificationListenerService','AccessibilityService','newWakeLock','SCREEN_OFF_TIMEOUT','ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','WordProbe'):
    self.assertFalse(forbidden in code,forbidden)
   self.assertNotIn('android.permission.WAKE_LOCK',(root/'app/src/main/AndroidManifest.xml').read_text())
  def test_transient_clipboard(self):
   sources={p.name:p.read_text() for p in (root/'app/src/main/java').rglob('*.java')}
-  for api,file in [('getPrimaryClip','RecentClip.java'),('addPrimaryClipChangedListener','KeyboardService.java'),
+  for api,file in [('setPrimaryClip','FileTranscript.java'),('getPrimaryClip','RecentClip.java'),('addPrimaryClipChangedListener','KeyboardService.java'),
                    ('removePrimaryClipChangedListener','KeyboardService.java')]:
    self.assertEqual([name for name,code in sources.items() if api in code],[file])
+  self.assertIn('EXTRA_IS_SENSITIVE,true',sources['FileTranscript.java'])
+  self.assertIn('preview!=job||!fileVisible()||!clipboardEnabled()',sources['KeyboardService.java'])
   clip=sources['RecentClip.java']
   for forbidden in ('SharedPreferences','FileOutputStream','Log.','HttpURLConnection','openInputStream'):
    self.assertNotIn(forbidden,clip)

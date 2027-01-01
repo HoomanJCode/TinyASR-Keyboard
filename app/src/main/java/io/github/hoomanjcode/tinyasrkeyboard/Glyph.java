@@ -32,6 +32,9 @@ final class Glyph extends View {
             points(c,8,7,8,10);points(c,16,7,16,10);points(c,12,14,12,17);break;
         case "info":
             c.drawCircle(12,12,9,p);c.drawPoint(12,8,p);points(c,12,12,12,17);break;
+        case "audioFile":
+            points(c,14,2,4,2,4,22,20,22,20,8,14,2,14,8,20,8);
+            c.drawLine(8,13,8,16,p);c.drawLine(12,10,12,19,p);c.drawLine(16,12,16,17,p);break;
         case "files":
             points(c,3,6,10,6,12,8,21,8,21,19,3,19,3,6);points(c,3,11,21,11);break;
         case "battery":

@@ -49,6 +49,21 @@ final class Writing {
                 +"\nCORRECTION: "+correction);
     }
 
+    static String spellingChoice(String context,String original,List<String> options){
+        StringBuilder prompt=new StringBuilder("Choose the intended spelling only if clear in context. Keep names and uncertain spellings. Reply with exactly 0 to keep or the option number.\n");
+        if(!context.isEmpty())prompt.append("Context: ").append(context).append('\n');
+        prompt.append("0: ").append(original).append('\n');
+        for(int i=0;i<options.size();i++)prompt.append(i+1).append(": ").append(options.get(i)).append('\n');
+        return prompt.toString();
+    }
+
+    static int selectedSpelling(String answer,int count){
+        String token=answer==null?"":answer.trim();
+        if(token.length()!=1)return -1;
+        int index=token.charAt(0)-'1';
+        return index>=0&&index<count?index:-1;
+    }
+
     static boolean vetoCorrection(String response){
         return response!=null&&response.length()<=24&&"ORIGINAL".equals(response.trim());
     }

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.hoomanjcode.tinyasrkeyboard" android:versionCode="28" android:versionName="0.10.16-parallel-cloud">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.hoomanjcode.tinyasrkeyboard" android:versionCode="29" android:versionName="0.10.17-parallel-cloud">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.INTERNET" />
@@ -12,6 +12,7 @@
     <service android:name=".VoiceOrbService" android:exported="false" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keep the explicitly enabled movable TinyASR shortcut visible over apps until Stop orb. No recording in this service. Tapping opens a foreground note activity." />
     </service>
+    <activity android:name=".AudioFileActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="io.github.hoomanjcode.tinyasrkeyboard.audio" android:theme="@android:style/Theme.Material.Light.Dialog" />
     <activity android:name=".VoiceNoteActivity" android:launchMode="singleTop" android:taskAffinity="io.github.hoomanjcode.tinyasrkeyboard.note" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
     <activity android:name=".SettingsActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
     <service android:name=".WritingService" android:exported="false" android:process=":writing"/>

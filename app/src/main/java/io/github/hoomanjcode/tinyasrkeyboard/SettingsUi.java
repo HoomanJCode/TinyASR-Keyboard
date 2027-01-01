@@ -179,6 +179,56 @@ final class SettingsUi {
             add(row);
             return summary;
         }
+        void conditionalToggle(String symbol,String title,String detail,String key,boolean fallback,
+                               java.util.function.Consumer<Group> children){
+            Switch parent=toggle(symbol,title,detail,key,fallback);
+            Group nested=new Group();
+            nested.container.setTag(title+" options");
+            nested.container.setPaddingRelative(dp(22),dp(2),dp(8),dp(5));
+            children.accept(nested);
+            add(nested.container);
+            nested.container.setVisibility(parent.isChecked()?View.VISIBLE:View.GONE);
+            parent.setOnCheckedChangeListener((control,checked)->{
+                prefs.edit().putBoolean(key,checked).apply();
+                nested.container.setVisibility(checked?View.VISIBLE:View.GONE);
+            });
+        }
+        void touchStrictness(){
+            LinearLayout row=column();
+            row.setTag("Adjacent key strictness");
+            row.setPaddingRelative(dp(16),dp(12),dp(16),dp(12));
+            TextView title=text("Strictness",16,ink);
+            row.addView(title);
+            SeekBar slider=new SeekBar(host);
+            slider.setTag("Adjacent key strictness slider");
+            slider.setContentDescription("Adjacent key correction strictness");
+            slider.setMax(2);
+            slider.setMinimumHeight(dp(48));
+            slider.setProgressTintList(ColorStateList.valueOf(accent));
+            slider.setThumbTintList(ColorStateList.valueOf(accent));
+            TouchStrictness initial;
+            try{initial=TouchStrictness.from(prefs.getInt(LanguageSettings.TOUCH_STRICTNESS,1));}
+            catch(ClassCastException invalid){initial=TouchStrictness.BALANCED;}
+            slider.setProgress(initial.ordinal());
+            row.addView(slider,-1,-2);
+            TextView state=text("",13,quiet);
+            row.addView(state);
+            java.util.function.Consumer<TouchStrictness> describe=level->{
+                state.setText(level.label+" · "+level.description);
+                if(android.os.Build.VERSION.SDK_INT>=30)slider.setStateDescription(level.label);
+            };
+            describe.accept(initial);
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
+                    TouchStrictness level=TouchStrictness.from(value);
+                    describe.accept(level);
+                    if(user)prefs.edit().putInt(LanguageSettings.TOUCH_STRICTNESS,level.ordinal()).apply();
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar){}
+                @Override public void onStopTrackingTouch(SeekBar bar){}
+            });
+            add(row);
+        }
         Switch toggle(String symbol,String title,String detail,String key,boolean fallback){
             LinearLayout row=item(symbol,title);
             // Keep the glyph beside the switch even when its warning spans several lines.

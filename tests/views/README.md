@@ -1,6 +1,6 @@
 # Android view checks for 0.10.7
 
-Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog is unchanged, verify the new JNI libraries, compare the certificate before attempting any update, and check the manifest says 0.10.16-parallel-cloud (28), both ABIs are present and `zipalign -c -P 16 4` passes.
+Run from the repository root on Linux with the existing SDK, Java 17, host compiler, cached test dependencies and public replay fixtures. Use the [build, host JNI and replay commands](../../docs/VALIDATION-v07.md#repeat) through the last routing check. Set `VIEW_DEPS` to the populated Robolectric cache. Confirm the catalog is unchanged, verify the new JNI libraries, compare the certificate before attempting any update, and check the manifest says 0.10.17-parallel-cloud (29), both ABIs are present and `zipalign -c -P 16 4` passes.
 
 ## One view run
 

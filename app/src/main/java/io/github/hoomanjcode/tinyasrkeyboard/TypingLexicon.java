@@ -14,11 +14,17 @@ final class TypingLexicon {
     private static final int TOUCH_LEAD = 36;
     private final String layout;
     private final Locale locale;
+    private final boolean ranked;
     private final NavigableMap<String,Integer> words = new TreeMap<>();
 
-    TypingLexicon(String layout, InputStream data) throws IOException {
+    private TypingLexicon(String layout,boolean ranked){
         this.layout=layout;
-        locale=Locale.forLanguageTag(layout);
+        this.locale=Locale.forLanguageTag(layout);
+        this.ranked=ranked;
+    }
+
+    TypingLexicon(String layout, InputStream data) throws IOException {
+        this(layout,true);
         try(BufferedReader rows=new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(data),StandardCharsets.UTF_8))){
             String line;
@@ -28,6 +34,29 @@ final class TypingLexicon {
                 words.put(line.substring(0,tab),Integer.parseInt(line.substring(tab+1)));
             }
         }
+    }
+
+    static TypingLexicon hunspell(String layout,InputStream data)throws IOException{
+        TypingLexicon lexicon=new TypingLexicon(layout,false);
+        try(BufferedReader rows=new BufferedReader(new InputStreamReader(data,StandardCharsets.UTF_8))){
+            String header=rows.readLine();
+            if(header==null||!header.replace("\ufeff","").trim().matches("[0-9]{1,6}"))
+                throw new IOException("Invalid dictionary header");
+            String line;
+            int scanned=0;
+            while((line=rows.readLine())!=null){
+                if(++scanned>120000||line.length()>512)throw new IOException("Dictionary too large");
+                int end=0;
+                while(end<line.length()&&line.charAt(end)!='/'&&!Character.isWhitespace(line.charAt(end)))end++;
+                String word=line.substring(0,end);
+                if(word.length()<2||word.length()>30||!word.equals(word.toLowerCase(lexicon.locale)))continue;
+                word=lexicon.normalize(word);
+                if(word.codePoints().allMatch(cp->Character.UnicodeScript.of(cp)==Character.UnicodeScript.LATIN
+                        &&Character.isLetter(cp)))lexicon.words.put(word,1);
+            }
+            if(lexicon.words.size()<1000)throw new IOException("Dictionary has too few usable letter words");
+        }
+        return lexicon;
     }
 
     String normalize(String text){
@@ -66,7 +95,7 @@ final class TypingLexicon {
         }
         for(Map.Entry<String,Integer> word:best){
             if(result.size()==limit)break;
-            if(result.size()>=3&&word.getValue()<325)break;
+            if(ranked&&result.size()>=3&&word.getValue()<325)break;
             result.add(matchCase(typed,word.getKey()));
         }
         return result;
@@ -87,27 +116,47 @@ final class TypingLexicon {
 
     String autocorrect(String typed, TypingLayouts keys, boolean wordCorrection,
             Map<Integer,List<String>> nearbyKeys) {
-        String word = normalize(typed);
+        return autocorrect(typed,keys,wordCorrection,nearbyKeys,TouchStrictness.BALANCED);
+    }
+
+    String autocorrect(String typed,TypingLayouts keys,boolean wordCorrection,Map<Integer,List<String>> nearbyKeys,
+                       TouchStrictness strictness){
+        if(!ranked)return null;
+        String word=correctionToken(typed);
+        if(word.isEmpty())return null;
+        if(word.length()>=strictness.minimumLength&&!nearbyKeys.isEmpty()){
+            Substitution touch=new Substitution();
+            for(Map.Entry<Integer,List<String>> item:nearbyKeys.entrySet())
+                for(String letter:item.getValue())consider(touch,word,item.getKey(),normalize(letter));
+            String answer=touch.confident(strictness.frequency(word.length()),strictness.lead(word.length()));
+            if(answer!=null)return answer;
+        }
+        if(!wordCorrection||word.length()<4)return null;
+        return fullCorrection(typed,word,keys);
+    }
+
+    private String correctionToken(String typed){
+        String word=normalize(typed);
         // Preserve existing words and plausible prefixes, including normalized Persian variants.
         // Treat cased and mixed-script tokens as intentional.
-        if (word.length() < 4 || word.length() > 24 || !typed.equals(typed.toLowerCase(locale))
-                || !word.codePoints().allMatch(Character::isLetter) || viable(word)) return null;
+        if (word.length() < 2 || word.length() > 24 || !typed.equals(typed.toLowerCase(locale))
+                || !word.codePoints().allMatch(Character::isLetter) || viable(word)) return "";
         Character.UnicodeScript script = Character.UnicodeScript.of(word.codePointAt(0));
-        if (!word.codePoints().allMatch(cp -> Character.UnicodeScript.of(cp) == script))
-            return null;
+        return word.codePoints().allMatch(cp->Character.UnicodeScript.of(cp)==script)?word:"";
+    }
 
-        if (!nearbyKeys.isEmpty()) {
-            Substitution touch = new Substitution();
-            for (Map.Entry<Integer,List<String>> item : nearbyKeys.entrySet())
-                for(String letter : item.getValue()) consider(touch,word,item.getKey(),normalize(letter));
-            String answer = touch.confident(COMMON, TOUCH_LEAD);
-            if (answer != null) return answer;
-        }
-        if (!wordCorrection) return null;
-
+    private String fullCorrection(String typed,String word,TypingLayouts keys){
         List<String> swaps = transpositions(word);
-        Substitution alternatives = new Substitution();
-        for (String swap : swaps) alternatives.add(swap, words.get(swap));
+        Substitution alternatives=spellingChoices(typed,word,keys,swaps);
+        if (swaps.size() == 1 && swaps.get(0).equals(alternatives.best))
+            return alternatives.confident(COMMON, TOUCH_LEAD);
+        return alternatives.confident(STRONG_SUBSTITUTION, SUBSTITUTION_LEAD);
+    }
+
+    private Substitution spellingChoices(String typed,String word,TypingLayouts keys,List<String> swaps){
+        Substitution alternatives=new Substitution();
+        for(String swap:swaps)alternatives.add(swap,words.get(swap));
+        Character.UnicodeScript script=Character.UnicodeScript.of(word.codePointAt(0));
         // Only propose letters on this layout or its held variants. Limit candidates to one edit.
         // A change of normalization length is safe to leave literal.
         if (typed.length() == word.length()) {
@@ -132,9 +181,28 @@ final class TypingLexicon {
                 i=next;
             }
         }
-        if (swaps.size() == 1 && swaps.get(0).equals(alternatives.best))
-            return alternatives.confident(COMMON, TOUCH_LEAD);
-        return alternatives.confident(STRONG_SUBSTITUTION, SUBSTITUTION_LEAD);
+        return alternatives;
+    }
+
+    List<String> correctionChoices(String typed,TypingLayouts keys,boolean spelling,
+                                   Map<Integer,List<String>> neighbors,TouchStrictness strictness){
+        if(!ranked)return Collections.emptyList();
+        String word=correctionToken(typed);
+        int length=word.length();
+        if(length==0||length<(spelling?4:strictness.minimumLength))return Collections.emptyList();
+        Substitution candidates;
+        if(spelling)candidates=spellingChoices(typed,word,keys,transpositions(word));
+        else{
+            candidates=new Substitution();
+            for(Map.Entry<Integer,List<String>> cell:neighbors.entrySet())
+                for(String letter:cell.getValue())consider(candidates,word,cell.getKey(),normalize(letter));
+        }
+        // A model gets bounded alternatives, never arbitrary output. Short words need substantial support.
+        int floor=length<=3?strictness.frequency(length):spelling?400:360;
+        List<String> result=candidates.seen.stream().filter(candidate->words.get(candidate)>=floor)
+                .sorted(Comparator.<String>comparingInt(words::get).reversed().thenComparing(x->x))
+                .limit(4).collect(java.util.stream.Collectors.toList());
+        return result.size()>3?Collections.emptyList():result;
     }
 
     private void consider(Substitution choices, String word, int index, String letter) {
@@ -182,6 +250,7 @@ final class TypingLexicon {
     }
 
     boolean mayCorrectTap(String prefix,String literal){
+        if(!ranked)return false;
         String word=normalize(prefix+literal);
         return prefix.length()>=2&&prefix.length()<24&&word.equals(prefix+literal)
                 &&word.codePoints().allMatch(Character::isLetter)&&!viable(word);

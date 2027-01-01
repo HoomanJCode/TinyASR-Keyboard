@@ -96,19 +96,24 @@ final class ModelTransfer {
             retryFull=false;
         }
     }
-    private static boolean verified(File file,long size,String sha,Consumer<String> progress)throws Exception{
+    static boolean verified(File file,long size,String sha,Consumer<String> progress)throws Exception{
+        try(InputStream in=new FileInputStream(file)){
+            return verified(in,size,sha,progress);
+        }
+    }
+
+    static boolean verified(InputStream in,long size,String sha,Consumer<String> progress)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
         byte[] buffer=new byte[128*1024];
         long count=0;
         int n,last=-1;
-        try(InputStream in=new FileInputStream(file)){
-            while((n=in.read(buffer))!=-1){
-                check();
-                count+=n;
-                digest.update(buffer,0,n);
-                int percent=(int)(count*100/size);
-                if(percent!=last){progress.accept("Verifying · "+percent+"%");last=percent;}
-            }
+        while((n=in.read(buffer))!=-1){
+            check();
+            count+=n;
+            if(count>size)return false;
+            digest.update(buffer,0,n);
+            int percent=(int)(count*100/size);
+            if(percent!=last){progress.accept("Verifying · "+percent+"%");last=percent;}
         }
         check();
         return count==size&&new java.math.BigInteger(1,digest.digest()).equals(new java.math.BigInteger(sha,16));

@@ -24,7 +24,7 @@ The app stores settings and downloaded models in app-private storage. You can cl
 
 ## Network and diagnostics
 
-Confirmed model downloads contact GitHub’s raw file host for speech and Hugging Face or its delivery hosts for optional writing models. These hosts can receive your IP address, the requested file and ordinary connection metadata. Opening an upstream or license link uses Android’s link handler. Those sites have their own policies. Speech and writing can run offline after the required downloads.
+Confirmed downloads contact GitHub’s raw file host for speech files and optional typing dictionaries, and Hugging Face or its delivery hosts for optional writing models. These hosts can receive your IP address, the requested file and ordinary connection metadata. Opening an upstream or license link uses Android’s link handler. Those sites have their own policies. Speech and writing can run offline after the required downloads.
 
 Optional developer diagnostics show local status, timings and signal-level information. The inspected app manifest declares microphone, Internet, foreground-service and notification permissions. Notification permission supports background transfer progress on supported Android versions. Local operating system and app storage controls apply.
 
