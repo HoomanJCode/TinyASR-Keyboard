@@ -83,7 +83,7 @@ final class KeyboardPreview extends LinearLayout {
         setPadding(dp(inset),dp(6),dp(inset),dp(6));
         boolean numbers=prefs.getBoolean("numberRow",false);
         boolean shortcut=prefs.getBoolean(NumberPad.SHORTCUT,true);
-        List<String> choices=TypingLayouts.sanitize(prefs.getString("typingLayouts","en,fa"));
+        List<String> choices=TypingLayouts.sanitize(prefs.getString("typingLayouts","en"));
         String active=prefs.getString("typingActive",prefs.getBoolean("persianText",false)?"fa":"en");
         TypingLayouts layout=TypingLayouts.by(demonstrationLanguage!=null?demonstrationLanguage:
                 choices.contains(active)?active:choices.get(0));

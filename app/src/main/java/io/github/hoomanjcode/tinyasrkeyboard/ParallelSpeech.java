@@ -9,6 +9,7 @@ import java.util.function.*;
 final class ParallelSpeech implements AutoCloseable {
     interface Policy extends AutoCloseable {
         boolean allowed();
+        default boolean canJudge(){return allowed();}
         String choose(MixedTail.Request r,AtomicBoolean cancel)throws Exception;
         void close();
     }
@@ -36,7 +37,8 @@ final class ParallelSpeech implements AutoCloseable {
         };
     }
     private final AtomicBoolean disabled=new AtomicBoolean(),closed=new AtomicBoolean();
-    private final AtomicInteger workers=new AtomicInteger();
+    private final AtomicInteger workers=new AtomicInteger(), alternateSessions=new AtomicInteger();
+    private final AtomicLong alternateSamples=new AtomicLong();
     private final List<Lane> lanes=new ArrayList<>();
     private final Policy policy;
     private final Factory factory;
@@ -45,7 +47,7 @@ final class ParallelSpeech implements AutoCloseable {
     private final ThreadPoolExecutor judge;
     private final BooleanSupplier cancelled;
     private final AtomicBoolean busy=new AtomicBoolean();
-    private long checkAt,askAt,expected;
+    private long checkAt,askAt,expected,primarySamples;
     private int currentRevision=-1;
     private PendingSpeech.Segment current;
     private String reason="";
@@ -55,7 +57,7 @@ final class ParallelSpeech implements AutoCloseable {
         private Decoder engine;
         private StreamingText text;
         private long samples;
-        private boolean english;
+        private boolean comparison;
         private PendingSpeech.Segment owner;
         void schedule(Runnable r){
             try{worker.execute(r);}
@@ -67,9 +69,10 @@ final class ParallelSpeech implements AutoCloseable {
                 clear();
                 if(inactive()||segment.retired)return;
                 try{
-                    english=lang(code,"en");owner=segment;samples=0;
+                    comparison=code.equals(segment.alternateLanguage);owner=segment;samples=0;
                     engine=factory.open(code);
                     text=new StreamingText(code,true);
+                    alternateSessions.incrementAndGet();
                 }catch(Exception|LinkageError|OutOfMemoryError e){disabled.set(true);clear();}
             });
         }
@@ -80,7 +83,8 @@ final class ParallelSpeech implements AutoCloseable {
                     if(inactive()||segment.retired||owner!=segment)return;
                     int last=text.revision();
                     text.apply(engine.push(copy,count));samples+=count;
-                    if(english && segment.merge && text.revision()!=last)
+                    alternateSamples.addAndGet(count);
+                    if(comparison && segment.merge && text.revision()!=last)
                         publish(segment,false);
                 }catch(Exception|LinkageError|OutOfMemoryError e){disabled.set(true);}
                 finally{Arrays.fill(copy,(short)0);}
@@ -96,7 +100,7 @@ final class ParallelSpeech implements AutoCloseable {
                 try{
                     if(inactive()||segment.retired||owner!=segment)return;
                     text.apply(engine.finish());
-                    if(english && segment.merge)publish(segment,true);
+                    if(comparison)publish(segment,true);
                 }catch(Exception|LinkageError|OutOfMemoryError e){disabled.set(true);}
                 finally{clear();wake.offer(true);}
             });
@@ -132,7 +136,7 @@ final class ParallelSpeech implements AutoCloseable {
         result.whenComplete((s,e)->{token.set(true);wake.offer(true);});
         judge.execute(()->{
             try {
-                if(!inactive() && !token.get() && policy.allowed() && now()<r.deadline)
+                if(!inactive() && !token.get() && now()<r.deadline && policy.canJudge())
                     result.complete(policy.choose(r,token));
                 else result.complete("");
             } catch(Exception|LinkageError|OutOfMemoryError error) {result.complete("");}
@@ -143,11 +147,21 @@ final class ParallelSpeech implements AutoCloseable {
     void begin(String base)throws Exception {
         tick();
         expected=0;
-        current=pending.begin(base,lang(base,"fa")&&!inactive());
+        String alternate=null;
+        for(String code:codes){
+            if(lang(base,"fa")&&lang(code,"en") || lang(base,"en")&&lang(code,"fa")){
+                alternate=code;
+                break;
+            }
+        }
+        current=pending.begin(base,lang(base,"fa")&&!inactive()&&policy.canJudge(),alternate);
         int i=0;
         if(!inactive())for(String code:codes)if(!base.equals(code))lanes.get(i++).start(current,code);
     }
-    void offer(short[] pcm,int n){expected+=n;if(!inactive())for(Lane lane:lanes)lane.block(current,pcm,n);}
+    void offer(short[] pcm,int n){
+        expected+=n;primarySamples+=n;
+        if(!inactive())for(Lane lane:lanes)lane.block(current,pcm,n);
+    }
     void preview(StreamingText text)throws Exception {
         if(current.primary==null || currentRevision!=text.revision()){
             currentRevision=text.revision();
@@ -170,6 +184,9 @@ final class ParallelSpeech implements AutoCloseable {
         }
         pending.tick(time,inactive());
     }
+    boolean awaitUpdate(long millis)throws InterruptedException {
+        return wake.poll(millis,TimeUnit.MILLISECONDS)!=null;
+    }
     void finish()throws Exception {
         long end=now()+PendingSpeech.GRACE;
         while(pending.pending() && !cancelled.getAsBoolean()){
@@ -177,11 +194,13 @@ final class ParallelSpeech implements AutoCloseable {
             if(!pending.pending())break;
             long left=end-now();
             if(left<=0){pending.expire();break;}
-            wake.poll(Math.min(45,left),TimeUnit.MILLISECONDS);
+            awaitUpdate(Math.min(45,left));
         }
     }
     String summary(){
         return " • parallel "+codes.size()+(disabled.get()&&reason.isEmpty()?" · decoder fallback":reason)
+                +" • alternate sessions "+alternateSessions.get()+" • alternate samples "+alternateSamples.get()
+                +" • primary samples "+primarySamples+" • alternate fallbacks "+pending.alternateFallbacks
                 +" • Gemma "+pending.merged+"/"+pending.checked+" • timeouts "+pending.timeouts;
     }
     public void close(){

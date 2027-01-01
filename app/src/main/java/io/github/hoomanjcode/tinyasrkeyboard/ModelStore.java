@@ -19,11 +19,34 @@ final class ModelStore {
   String local(){return file.substring(0,file.length()-3);}
   String label(){return file.replace(".tzf.gz","")+" · "+Math.round(compressedSize/1048576.0)+" MB";}
  }
- ModelStore(Context c)throws Exception {root=new File(c.getNoBackupFilesDir(),"models-"+PIN.substring(0,8));if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create model directory");prefs=c.getSharedPreferences("keyboard",Context.MODE_PRIVATE);JSONObject data;try(InputStream in=c.getAssets().open("catalog.json")){data=new JSONObject(new String(readAll(in),java.nio.charset.StandardCharsets.UTF_8));}if(!PIN.equals(data.getString("revision"))||!BASE.equals(data.getString("base")))throw new IOException("Untrusted catalog revision");vad=new Pack(data.getJSONObject("vad"));lid=new Pack(data.getJSONObject("lid"));JSONArray lc=data.getJSONArray("lidClasses");for(int i=0;i<lc.length();i++)lidClasses.add(lc.getString(i));JSONArray a=data.getJSONArray("models");for(int i=0;i<a.length();i++)packs.add(new Pack(a.getJSONObject(i)));}
+ ModelStore(Context c)throws Exception {root=new File(c.getNoBackupFilesDir(),"models-"+PIN.substring(0,8));if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create model directory");prefs=c.getSharedPreferences("keyboard",Context.MODE_PRIVATE);JSONObject data;try(InputStream in=c.getAssets().open("catalog.json")){data=new JSONObject(new String(readAll(in),java.nio.charset.StandardCharsets.UTF_8));}if(!PIN.equals(data.getString("revision"))||!BASE.equals(data.getString("base")))throw new IOException("Untrusted catalog revision");vad=new Pack(data.getJSONObject("vad"));lid=new Pack(data.getJSONObject("lid"));JSONArray lc=data.getJSONArray("lidClasses");for(int i=0;i<lc.length();i++)lidClasses.add(lc.getString(i));JSONArray a=data.getJSONArray("models");for(int i=0;i<a.length();i++)packs.add(new Pack(a.getJSONObject(i)));initializeLanguages();}
+ // Earlier releases stored the active layout separately and could omit the
+ // implicit pair entirely. Materialize defaults exactly once before any edits.
+ private void initializeLanguages(){
+  synchronized(ModelStore.class){
+   if(prefs.contains("languagesInitialized"))return;
+   SharedPreferences.Editor edit=prefs.edit();
+   boolean priorPersian=choices("fa").stream().anyMatch(this::hasFile);
+   boolean oldPair=priorPersian||prefs.contains("keyboardSetupSeen")||prefs.contains("persianText")||
+       prefs.contains("typingActive")||prefs.contains("speechLanguages")||prefs.contains("voiceLanguage");
+   if(!prefs.contains("typingLayouts")){
+    String active=prefs.getString("typingActive","");
+    String layouts=oldPair?"en,fa":"en";
+    if(TypingLayouts.all.containsKey(active)&&!TypingLayouts.sanitize(layouts).contains(active))layouts+=","+active;
+    edit.putString("typingLayouts",layouts);
+   }
+   if(!prefs.contains("voiceLanguage")){
+    String fallback=priorPersian?"fa":"en";
+    String first=prefs.getString("speechLanguages",fallback).split(",",-1)[0];
+    edit.putString("voiceLanguage",languages().contains(first)?first:fallback);
+   }
+   edit.putBoolean("languagesInitialized",true).apply();
+  }
+ }
  static byte[] readAll(InputStream in)throws IOException {ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}
  List<String> languages(){TreeSet<String> set=new TreeSet<>();for(Pack p:packs)set.addAll(p.codes);return new ArrayList<>(set);}
  List<Pack> choices(String code){List<Pack> a=new ArrayList<>();for(Pack p:packs)if(p.codes.contains(code))a.add(p);a.sort(Comparator.comparingLong(p->p.compressedSize));return a;}
- String language(){String code=prefs.getString("voiceLanguage","fa");return languages().contains(code)?code:"en";}
+ String language(){String code=prefs.getString("voiceLanguage","en");return languages().contains(code)?code:"en";}
  Pack selected(String code){List<Pack> a=choices(code);String preferred=prefs.getString("pack:"+code,"");for(Pack p:a)if(p.file.equals(preferred))return p;for(Pack p:a)if(present(p))return p;return a.isEmpty()?null:a.get(0);}
  void choose(String code,Pack p){if(p!=null&&p.codes.contains(code))prefs.edit().putString("voiceLanguage",code).putString("pack:"+code,p.file).apply();}
  File path(Pack p){return new File(root,p.local());}

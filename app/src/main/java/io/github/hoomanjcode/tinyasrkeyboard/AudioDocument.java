@@ -42,9 +42,9 @@ final class AudioDocument {
                     }
                     Map<String,String> paths=new LinkedHashMap<>();
                     for(String code:plan.routes.keySet())paths.put(code,models.path(plan.routes.get(code)).toString());
-                    ParallelPolicy policy=mode.automatic()&&models.prefs.getBoolean(ParallelSpeech.PREF,false)
-                            &&ParallelSpeech.supported(mode.routes())
-                            ?new ParallelPolicy(app,new LanguageSettings(app,models.prefs),paths.size()):null;
+                    LanguageSettings language=new LanguageSettings(app,models.prefs);
+                    ParallelPolicy policy=mode.automatic()&&ParallelSpeech.supported(mode.routes())
+                            &&ParallelPolicy.enabled(models)?new ParallelPolicy(app,language,paths.size()):null;
                     try{
                         route=new SpeechRoute(paths,models.path(models.vad).toString(),models.path(models.lid).toString(),
                                 ignored->{},cache,new SpeechRoute.Segments(){

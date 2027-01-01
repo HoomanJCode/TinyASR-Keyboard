@@ -35,7 +35,7 @@ unzip -Z1 $work/unsigned.apk | grep -Fxq classes.dex
 "$bt/zipalign" -f 4 $work/unsigned.apk $work/aligned.apk
 # Standard development-only signing key. Never reuse any third-party identity or key.
 if [ ! -f "$base/test-signing.jks" ]; then keytool -genkeypair -keystore "$base/test-signing.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=TinyASR Keyboard Development,O=Development Build,C=US'; fi
-apk=build/TinyASR-Keyboard-v0.10.18-parallel-cloud.apk
+apk=build/TinyASR-Keyboard-v0.10.19-parallel-cloud.apk
 "$bt/apksigner" sign --ks "$base/test-signing.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$apk" $work/aligned.apk
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/aapt" dump badging "$apk" | head -40

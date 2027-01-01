@@ -86,6 +86,8 @@ final class Glyph extends View {
         case "emoji":c.drawCircle(12,12,9,p);c.drawPoint(9,9,p);c.drawPoint(15,9,p);c.drawArc(7,8,17,17,18,144,false,p);break;
         case "switch":points(c,3,8,20,8,16,4);points(c,21,16,4,16,8,20);break;
         case "keyboard":c.drawRoundRect(2,5,22,19,2,2,p);for(int x=6;x<21;x+=4)c.drawPoint(x,9,p);c.drawLine(7,15,17,15,p);break;
+        case "trash":points(c,4,6,20,6);points(c,9,5,9,3,15,3,15,5);
+            points(c,6,6,7,21,17,21,18,6);points(c,10,10,10,17);points(c,14,10,14,17);break;
         case "close":points(c,6,6,18,18);points(c,18,6,6,18);break;
         case "settings":
             Path gear=new Path();

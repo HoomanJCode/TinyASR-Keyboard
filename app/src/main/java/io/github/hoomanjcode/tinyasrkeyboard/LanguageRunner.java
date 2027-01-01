@@ -63,7 +63,7 @@ final class LanguageRunner {
     }
     boolean available(){
         LanguageModel model=settings.selected();
-        return settings.ready(model)||settings.checkNeeded(model);
+        return settings.ready(model);
     }
     boolean reviewAvailable(){
         LanguageModel model=settings.selected();
@@ -97,8 +97,7 @@ final class LanguageRunner {
             try{
                 if(token.get())return;
                 failure=memoryProblem(model);
-                if(failure.isEmpty()&&settings.selected()==model&&(review?settings.ready(model):
-                        settings.verifyIfNeeded(model,unused->{},token::get))){
+                if(failure.isEmpty()&&settings.selected()==model&&settings.ready(model)){
                     if(token.get()||settings.selected()!=model)return;
                     if(words&&paused==model)throw new java.io.IOException();
                     result=nativeModel.infer(model,settings.files.path(model).lastModified(),prompt,mode,token);

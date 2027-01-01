@@ -241,7 +241,7 @@ public class DownloadService extends Service {
             ModelStore store=new ModelStore(context);
             List<String> previous=typingSelection(request,false);
             List<String> selected=typingSelection(request,true);
-            if(!TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa")).equals(previous)||
+            if(!TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en")).equals(previous)||
                     !new TypingDictionaries(context,store.prefs).needed(selected,previous).isEmpty())
                 return "Dictionaries ready · Review typing layouts";
             SharedPreferences.Editor changed=store.prefs.edit().putString("typingLayouts",String.join(",",selected));

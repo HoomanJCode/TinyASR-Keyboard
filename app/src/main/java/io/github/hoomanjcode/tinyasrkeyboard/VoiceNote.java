@@ -9,6 +9,7 @@ import java.util.Objects;
 /** Single credential-private, no-backup text note. No audio or transcript history. */
 final class VoiceNote {
     static final String ENABLED="note.orb";
+    static final String REVIEW_ONLY="note.reviewOnly";
     static final int LIMIT=8192;
     static final int START_ROOM=256;
     private static final String NAME="voice-note.txt";
@@ -57,14 +58,30 @@ final class VoiceNote {
     }
 
     String append(Snapshot expected,String finalText)throws IOException {
+        return write(expected,expected.text,finalText);
+    }
+
+    // Serial note writer only. Every revision replaces this take's suffix,
+    // never the prefix, and must still own the last successful file generation.
+    final class Draft {
+        private final String prefix;
+        private Snapshot current;
+        Draft(Snapshot original){current=original;prefix=original.text;}
+        void update(String revision)throws IOException{
+            synchronized(LOCK){current=new Snapshot(write(current,prefix,revision));}
+        }
+        void clear()throws IOException{VoiceNote.this.clear(current);}
+    }
+    private String write(Snapshot expected,String previous,String finalText)throws IOException{
         synchronized(LOCK){
-            String previous=read();
-            expected.verify(previous);
+            String actual=read();
+            expected.verify(actual);
             String suffix=Objects.requireNonNull(finalText).trim();
-            if(suffix.isEmpty())return previous;
+            if(suffix.isEmpty())return actual;
             if(suffix.length()>LIMIT)throw new Full();
             String next=previous.isEmpty()?suffix:previous+"\n"+suffix;
             if(next.length()>LIMIT)throw new Full();
+            if(next.equals(actual))return actual;
             if(!StandardCharsets.UTF_8.newEncoder().canEncode(next))throw new IOException("Invalid text");
             try{
                 try(FileOutputStream stream=new FileOutputStream(pending.toFile())){

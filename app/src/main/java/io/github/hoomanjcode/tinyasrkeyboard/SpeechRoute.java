@@ -51,7 +51,7 @@ final class SpeechRoute implements AutoCloseable,LanguageRouter.Sink{
     }
    });
    if(parallel!=null)router.parallel();
-   if(parallel==null){diagnostics=" • Auto · capacity, busy or Gemma unavailable";policy.close();}
+   if(parallel==null){diagnostics=" • Auto · parallel capacity or busy";policy.close();}
   }
  }
  void push(short[] pcm,int n)throws Exception{router.push(pcm,n);}

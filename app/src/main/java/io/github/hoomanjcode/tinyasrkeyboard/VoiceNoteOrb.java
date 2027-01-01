@@ -2,7 +2,6 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
@@ -24,15 +23,14 @@ final class VoiceNoteOrb {
         diameter=Math.round(52*density);edge=Math.round(10*density);
         slop=ViewConfiguration.get(host).getScaledTouchSlop();
         fraction=prefs.getFloat(POSITION,.70f);
-        button=new Glyph(host,"mic",0xffffffff,26);
-        GradientDrawable background=new GradientDrawable();
-        background.setShape(GradientDrawable.OVAL);
-        background.setColor(0xff275e89);
-        button.setBackground(background);
-        button.setElevation(5*density);
+        NoteStyle style=new NoteStyle(host,prefs);
+        button=new Glyph(host,"mic",style.ink,24);
+        style.orb(button);
+        button.setElevation(4*density);
         button.setFocusable(true);
         button.setFilterTouchesWhenObscured(true);
-        button.setContentDescription("Record a voice note. Drag to reposition.");
+        button.setContentDescription(prefs.getBoolean(VoiceNote.REVIEW_ONLY,false)
+                ?"Open voice note. Drag to reposition.":"Record a voice note. Drag to reposition.");
         button.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View v,AccessibilityNodeInfo info){
                 super.onInitializeAccessibilityNodeInfo(v,info);

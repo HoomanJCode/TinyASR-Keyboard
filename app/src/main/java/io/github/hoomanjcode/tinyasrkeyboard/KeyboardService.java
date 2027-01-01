@@ -195,7 +195,10 @@ public class KeyboardService extends InputMethodService {
             return;
         }
         if (LanguageSettings.PREDICT.equals(key) && !prefs.getBoolean(key, false)) showWordSlots(false);
-        if(key!=null&&(key.startsWith("ai.checked.")||key.startsWith("ai.damaged.")))return;
+        if(LanguageSettings.verificationKey(key)){
+            LanguageModel selected=this.language==null?null:this.language.selected();
+            if(selected==null||!key.endsWith(selected.sha))return;
+        }
         if("developerMode".equals(key)||PersonalWords.LEARN.equals(key)||PersonalWords.CLEAR.equals(key)||PersonalWords.DATA.equals(key)&&!prefs.contains(key)){
             resetLearning();clearWords();queueWords();
         }
@@ -551,7 +554,7 @@ public class KeyboardService extends InputMethodService {
         if(live!=null){Toast.makeText(this,"Finish dictation before switching keyboards",Toast.LENGTH_SHORT).show();return;}
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
     }
-    private java.util.List<String> layouts(){return TypingLayouts.sanitize(store==null?"en":store.prefs.getString("typingLayouts","en,fa"));}
+    private java.util.List<String> layouts(){return TypingLayouts.sanitize(store==null?"en":store.prefs.getString("typingLayouts","en"));}
     private ModelStore.Plan plan(java.util.List<String> routes){
         ModelStore.Plan selected=plans.get(routes);
         if(selected==null||!store.ready(selected)){
@@ -780,12 +783,11 @@ public class KeyboardService extends InputMethodService {
         if(needsPermission()){message("Allow microphone access in TinyASR Keyboard");openSettings("voice");return;}
         SpeechMode active=store.speechMode();
         boolean parallel=command==null && !protectedField() && !terminalConnection() && proseField()
-                && active.automatic() && pref(ParallelSpeech.PREF,false)
-                && language!=null && ParallelSpeech.supported(active.selected);
+                && active.automatic() && ParallelPolicy.enabled(store);
         if(parallel && active.routes().size()!=active.selected.size()){
-            if(store.ready(plan(active.selected)) && language.ready(language.selected()))
+            if(store.ready(plan(active.selected)))
                 active=new SpeechMode(active.selected,SpeechMode.AUTO);
-            else parallel=false;
+            else parallel=ParallelSpeech.supported(active.routes());
         }
         speech=active;
         ModelStore.Plan plan=plan(active.routes());
@@ -2938,7 +2940,7 @@ public class KeyboardService extends InputMethodService {
         }
         LinearLayout controls=row();
         String label="Key borders · "+(borders()?"On":"Off");
-        tool(controls,label,label,48,borders()?primary():normal(),true,
+        if(!keyStyle().forceBorder())tool(controls,label,label,48,borders()?primary():normal(),true,
                 ()->store.prefs.edit().putBoolean("keyBorders",!borders()).apply());
         tool(controls,"Done","Finish theme",48,mod(),true,()->{mode=symbolPage();theming=false;render();});
     }
@@ -3181,8 +3183,13 @@ public class KeyboardService extends InputMethodService {
                 case MotionEvent.ACTION_DOWN:downX=x;downY=y;moved=false;break;
                 case MotionEvent.ACTION_MOVE:
                 case MotionEvent.ACTION_UP:
-                    moved|=Math.hypot(x-downX,y-downY)>Math.min(key.getWidth(),key.getHeight())*.18;
+                    float shortSide=Math.min(key.getWidth(),key.getHeight());
+                    float systemSlop=ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
+                    // On narrow keys, a drag of a large fraction of the key is still deliberate.
+                    float tapSlop=Math.min(Math.max(systemSlop,shortSide*.18f),shortSide*.40f);
+                    moved|=Math.hypot(x-downX,y-downY)>tapSlop;
                     break;
+                case MotionEvent.ACTION_POINTER_DOWN:
                 case MotionEvent.ACTION_CANCEL:moved=true;break;
                 default:break;
             }

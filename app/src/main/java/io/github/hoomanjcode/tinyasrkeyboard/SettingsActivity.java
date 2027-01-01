@@ -102,16 +102,18 @@ public final class SettingsActivity extends Activity {
     private String lastError="",progress="";
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    private List<String> typing(){return TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en,fa"));}
+    private List<String> typing(){return TypingLayouts.sanitize(store.prefs.getString("typingLayouts","en"));}
     private String mib(long bytes){return String.format(Locale.ROOT,"%.1f MiB",bytes/1048576.);}
 
     private VoiceNoteOrb noteOrb;
     private TextView orbSummary;
     void orbStatus(){
         if(orbSummary==null||page!=Page.VOICE||store==null)return;
+        boolean enabled=store.prefs.getBoolean(VoiceNote.ENABLED,false);
+        SettingsUi.dependent(ui.body.findViewWithTag("Show over other apps"),enabled);
+        if(!enabled)return;
         String hint;
         if(VoiceOrbService.active())hint="On. Tap to stop, or use Stop orb in the notification.";
-        else if(!store.prefs.getBoolean(VoiceNote.ENABLED,false))hint="Enable Voice note orb first. Showing over other apps is optional.";
         else if(!VoiceOrbService.notifications(this))hint="Allow notifications for an ongoing Stop orb control. Return here and tap again.";
         else if(!Settings.canDrawOverlays(this))hint="Allow TinyASR to display over other apps in Android settings. Return here and tap again to start.";
         else hint="Tap to show a TinyASR shortcut until stopped. The microphone only runs inside the open note panel.";
@@ -144,10 +146,17 @@ public final class SettingsActivity extends Activity {
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(key!=null&&(LanguageSettings.verificationKey(key)||LanguageSettings.SELECT.equals(key)
+                ||LanguageSettings.FILES_CHANGED.equals(key)||key.startsWith("checkedSpeech.")
+                ||key.startsWith("badSpeech.")||key.equals("speechLanguages"))){
+            if(!busy&&(page==Page.AI||page==Page.VOICE))refresh();
+        }
         if(VoiceNote.ENABLED.equals(key)){
             if(!prefs.getBoolean(key,false))VoiceOrbService.stop();
             syncOrb();orbStatus();
         }
+        if(KeyboardDesign.STYLE.equals(key)&&borderSwitch!=null)
+            SettingsUi.dependent(ui.body.findViewWithTag("Key borders"),!KeyboardDesign.style(prefs).forceBorder());
         if("keyBorders".equals(key)&&borderSwitch!=null){
             borderSwitch.setChecked(prefs.getBoolean(key,false));
         }
@@ -168,7 +177,7 @@ public final class SettingsActivity extends Activity {
         if("developerMode".equals(key)){
             boolean enabled=prefs.getBoolean(key,false);
             if(!enabled)prefs.edit().remove("lastCaptureSummary").apply();
-            if(developerOptions!=null)developerOptions.setVisibility(enabled?View.VISIBLE:View.GONE);
+            if(developerOptions!=null)SettingsUi.dependent(developerOptions,enabled);
         }
     };
 
@@ -235,7 +244,7 @@ public final class SettingsActivity extends Activity {
             if(permissionGranted!=allowed()||!setupLanguages.equals(store.speech())||
                     setupFilesReady!=store.ready(store.plan()))show(page);
             else updateSetup();
-        }else if(page==Page.VOICE&&permissionGranted!=allowed())show(page);
+        }else if(page==Page.VOICE)show(page);
         else if(!busy&&(page==Page.AI||page==Page.FILES||page==Page.LANGUAGES))refresh();
     }
     @Override public void onWindowFocusChanged(boolean focused){
@@ -481,10 +490,11 @@ public final class SettingsActivity extends Activity {
     }
     private void voice(){
         SettingsUi.Group g=ui.group("Dictation");
-        g.toggle("wave","Parallel speech recognition",
-                "Experimental. In Auto, use Persian and English speech models and local Gemma together. "
-                +"Choose two or three languages, download their speech files and select Gemma in On-device AI. "
-                +"Uses more battery, RAM and CPU. Falls back to Auto when unavailable.",
+        if(ParallelPolicy.configured(store))
+            g.toggle("wave","Parallel speech recognition",
+                    "Experimental. In Auto, choose two or three verified speech languages including Persian and English. "
+                    +"An optional verified Gemma model can help choose between aligned candidates. "
+                    +"Uses more battery, RAM and CPU. Falls back to Auto when necessary.",
                 ParallelSpeech.PREF,false);
         g.toggle("sliders","Audio preprocessing",
                 "Reduce DC offset and very low rumble before recognition. Applies to the next recording. "
@@ -740,6 +750,7 @@ public final class SettingsActivity extends Activity {
         layoutValue.setTag(KeyboardDesign.LAYOUT);
         styleValue.setTag(KeyboardDesign.STYLE);
         borderSwitch=ui.group(null).toggle("borders","Key borders","Outline typing and voice pad keys.","keyBorders",false);
+        SettingsUi.dependent(ui.body.findViewWithTag("Key borders"),!style.forceBorder());
         testField();
     }
     private void clipboard(){
@@ -753,16 +764,19 @@ public final class SettingsActivity extends Activity {
         LanguageSettings config=new LanguageSettings(this,store.prefs);
         LanguageModel active=config.selected();
         SettingsUi.Group controls=ui.group("On-device typing and writing");
-        controls.toggle("writing","Writing tools","Review local drafts in Tools → Writing. Check wording and facts before applying.",LanguageSettings.ENABLE,false);
+        boolean readyForAI=config.ready(active);
+        if(readyForAI)controls.toggle("writing","Writing tools","Review local drafts in Tools → Writing. Check wording and facts before applying.",LanguageSettings.ENABLE,false);
         controls.toggle("keyboard","Word suggestions","Show local completions and next words. An active model can add a suggestion.",LanguageSettings.PREDICT,false);
-        controls.conditionalToggle("writing","Word autocorrection","Fix clear spelling errors at word boundaries. Backspace restores what you typed.",LanguageSettings.AUTOCORRECT,false,
+        String correction="Fix clear spelling errors at word boundaries. Backspace restores what you typed.";
+        if(!readyForAI)controls.toggle("writing","Word autocorrection",correction,LanguageSettings.AUTOCORRECT,false);
+        else controls.conditionalToggle("writing","Word autocorrection",correction,LanguageSettings.AUTOCORRECT,false,
                 nested->nested.toggle("compose","AI assist for word autocorrection","Let a ready local model choose among dictionary spellings or keep yours after Space.",LanguageSettings.SPELL_ASSIST,false));
         controls.conditionalToggle("feedback","Adjacent key correction","Correct clear typos involving neighboring keys in the active layout. Backspace restores what you typed.",LanguageSettings.TOUCH,false,nested->{
             nested.touchStrictness();
-            nested.toggle("compose","AI assist for adjacent keys","Let a ready local model choose among dictionary spellings from the touched key’s neighbors after Space.",LanguageSettings.TOUCH_ASSIST,false);
+            if(readyForAI)nested.toggle("compose","AI assist for adjacent keys","Let a ready local model choose among dictionary spellings from the touched key’s neighbors after Space.",LanguageSettings.TOUCH_ASSIST,false);
         });
-        controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Voice and low memory release it.",LanguageSettings.WARM,false);
-        controls.entry("keyboard","Try your keyboard","Use a sample to check suggestions and Writing.",()->openTest(Page.AI));
+        if(readyForAI)controls.toggle("battery","Keep model in memory","Faster repeats while the keyboard is visible. Voice and low memory release it.",LanguageSettings.WARM,false);
+        controls.entry("keyboard","Try your keyboard",readyForAI?"Use a sample to check suggestions and Writing.":"Use a sample to check local typing.",()->openTest(Page.AI));
         controls.entry("info","Writing information","Model terms, dictionary credits, and optional diagnostics",()->show(Page.AI_INFO));
         if(!config.files.storageAvailable()){
             ui.group("Active model").entry("info","Model storage unavailable",
@@ -925,7 +939,7 @@ public final class SettingsActivity extends Activity {
     private void privacy(){
         SettingsUi.Group g=ui.group("On this device");
         g.entry("mic","Audio","Listening starts with a tap. Stop ends capture and finishes the text. Hiding the keyboard ends the take.",null);
-        g.entry("mic","Voice note","Recording only runs in the visible panel. Stop and save appends text in private device storage. Closing early discards the unfinished take. Open voice note to clear it. Paste requires a tap and never copies to the system clipboard.",null);
+        g.entry("mic","Voice note","Recording only runs in the visible panel. Live text is saved privately on this device. Closing stops recording and finishes the note. Open voice note to clear it. Paste requires a tap and never copies to the system clipboard.",null);
         g.entry("info","Show over other apps","Optional display permission and a foreground service keep a small shortcut visible until stopped. The notification opens a review or stops the orb. The service displays only the shortcut. It does not record or read other apps.",null);
         g.entry("wave","Text","Live typing shares revisions with the focused app. Turn it off to review first. The app may keep text it receives.",null);
         g.entry("lock","Private fields","Android password and private input flags block dictation. A terminal cannot reliably identify a hidden password prompt.",null);
@@ -948,7 +962,7 @@ public final class SettingsActivity extends Activity {
                     .setMessage(store.prefs.getString("lastCaptureSummary","No completed capture in Developer mode."))
                     .setPositiveButton("OK",null).show();
         });
-        developerOptions.setVisibility(store.prefs.getBoolean("developerMode",false)?View.VISIBLE:View.GONE);
+        SettingsUi.dependent(developerOptions,store.prefs.getBoolean("developerMode",false));
     }
 
     private void languages(){
@@ -1074,7 +1088,8 @@ public final class SettingsActivity extends Activity {
             missing++;
             bytes+=p.compressedSize;
         }
-        String state=missing==0?"Ready offline.":missing+" missing · "+mib(bytes)+" to download";
+        String state=missing==0?(plan.files.stream().allMatch(store::checked)?"Ready offline.":
+                "Installed · checks before use. Use voice typing once to verify for parallel recognition."):missing+" missing · "+mib(bytes)+" to download";
         boolean dictionaryBusy=busy&&DownloadService.dictionary(DownloadService.pending(this));
         downloadStatus=ui.text(busy&&!dictionaryBusy?progress:!lastError.isEmpty()?lastError:state,14,ui.quiet);
         downloadStatus.setPaddingRelative(dp(8),0,dp(8),0);
@@ -1086,7 +1101,7 @@ public final class SettingsActivity extends Activity {
             ui.block(ui.pill("Download missing files · "+mib(bytes),true,this::download),12);
     }
     private void refresh(){
-        if(page==Page.AI||page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
+        if(page==Page.VOICE||page==Page.AI||page==Page.LANGUAGES||page==Page.FILES||page==Page.HOME||page==Page.SETUP)show(page);
     }
     private void updateProgress(String status){
         progress=status;
@@ -1111,7 +1126,22 @@ public final class SettingsActivity extends Activity {
                 }
                 visible.add(c);names.add(name);
             }}
-            list.clearChoices();list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_multiple_choice,names));for(int i=0;i<visible.size();i++)list.setItemChecked(i,selected.contains(visible.get(i)));
+            List<String> filtered=new ArrayList<>(visible);
+            list.clearChoices();
+            list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_multiple_choice,names){
+                @Override public boolean areAllItemsEnabled(){return speech;}
+                @Override public boolean isEnabled(int index){
+                    String id=filtered.get(index);
+                    return speech||existing.contains(id)||TypingDictionaries.forLayout(id)!=null;
+                }
+                @Override public View getView(int index,View recycled,ViewGroup parent){
+                    View v=super.getView(index,recycled,parent);
+                    boolean enabled=isEnabled(index);
+                    v.setEnabled(enabled);v.setAlpha(enabled?1f:.55f);
+                    return v;
+                }
+            });
+            for(int i=0;i<visible.size();i++)list.setItemChecked(i,selected.contains(visible.get(i)));
         };filter.run();
         list.setOnItemClickListener((v,b,pos,id)->{
             String code=visible.get(pos);

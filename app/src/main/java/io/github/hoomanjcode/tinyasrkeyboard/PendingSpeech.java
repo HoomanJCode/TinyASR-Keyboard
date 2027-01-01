@@ -25,7 +25,8 @@ final class PendingSpeech {
     static final class Segment {
         final MixedTail.Owner key;
         final MixedTail tail;
-        final String lang;
+        final String alternateLanguage;
+        String outputLanguage;
         final int id;
         final boolean merge;
         volatile Result other;
@@ -38,8 +39,8 @@ final class PendingSpeech {
         String display="",shown=null;
         MixedTail.Request ticket;
         CompletableFuture<String> reply;
-        Segment(int id,String lang,boolean merge) {
-            this.lang=lang;this.id=id;this.merge=merge;
+        Segment(int id,String lang,boolean merge,String alternateLanguage) {
+            this.outputLanguage=lang;this.id=id;this.merge=merge;this.alternateLanguage=alternateLanguage;
             key=new MixedTail.Owner(0,0,id);
             tail=new MixedTail(key);
         }
@@ -53,11 +54,11 @@ final class PendingSpeech {
     private final Output out;
     private final Judge judge;
     private int next,watermark;
-    int checked,merged,timeouts;
+    int checked,merged,timeouts,alternateFallbacks;
     PendingSpeech(Output out,Judge judge){this.out=out;this.judge=judge;}
-    Segment begin(String lang,boolean pair) throws Exception {
+    Segment begin(String lang,boolean pair,String alternateLanguage) throws Exception {
         if(queue.size()==MAX_PENDING){fallback(queue.getFirst());drain();}
-        Segment s=new Segment(next++,lang,pair);
+        Segment s=new Segment(next++,lang,pair,alternateLanguage);
         queue.addLast(s);
         return s;
     }
@@ -90,6 +91,18 @@ final class PendingSpeech {
         // Both routes get the same 16 kHz span. The final must cover it exactly.
         if(s.cut && alt!=null && alt.last && s.expected>=0 && alt.samples!=s.expected){
             fallback(s);return;
+        }
+        if(s.cut && s.expected>0 && s.primary.raw.isEmpty() && s.alternateLanguage!=null && !unavailable) {
+            s.display=s.primary.raw;
+            if(alt==null || !alt.last)return;
+            // A sealed, complete alternate can recover an otherwise empty segment.
+            if(valid(alt.track) && !alt.track.raw.isEmpty()) {
+                s.display=alt.track.raw;
+                s.outputLanguage=s.alternateLanguage;
+                alternateFallbacks++;
+            }
+            s.ready=true;
+            return;
         }
         if(!s.merge || unavailable || !valid(s.primary) || (alt!=null && !valid(alt.track))) {
             s.display=s.primary.raw;s.ready=s.cut;
@@ -139,13 +152,13 @@ final class PendingSpeech {
             Segment s=queue.getFirst();
             if(!s.ready){
                 if(!s.display.equals(s.shown) && !s.display.isEmpty()){
-                    s.shown=s.display;out.preview(s.id,s.lang,s.display);
+                    s.shown=s.display;out.preview(s.id,s.outputLanguage,s.display);
                 }
                 break;
             }
             if(s.id!=watermark)throw new IllegalStateException("Out of order");
             queue.removeFirst();watermark++;
-            try {out.commit(s.id,s.lang,s.display,s.through);}
+            try {out.commit(s.id,s.outputLanguage,s.display,s.through);}
             finally {s.release();}
         }
     }

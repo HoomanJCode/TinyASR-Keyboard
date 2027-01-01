@@ -14,7 +14,7 @@ import android.widget.*;
 final class SettingsUi {
     private final Activity host;
     private final SharedPreferences prefs;
-    private final LinearLayout body;
+    final LinearLayout body;
     final boolean dark;
     final int background,ink,quiet,card,accent,highlight;
     private final boolean rtl;
@@ -133,6 +133,19 @@ final class SettingsUi {
         return group;
     }
 
+    static void dependent(View view,boolean available){
+        view.setVisibility(available?View.VISIBLE:View.GONE);
+        view.setImportantForAccessibility(available?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        enableTree(view,available);
+    }
+    private static void enableTree(View view,boolean enabled){
+        view.setEnabled(enabled);
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)enableTree(group.getChildAt(i),enabled);
+        }
+    }
     final class Group {
         final LinearLayout container=column();
         private void corners(View row,boolean first,boolean last){
@@ -173,7 +186,7 @@ final class SettingsUi {
             row.setScreenReaderFocusable(true);
             if(click!=null){
                 row.setFocusable(true);
-                row.setOnClickListener(v->click.run());
+                row.setOnClickListener(v->{if(v.isEnabled())click.run();});
                 row.addView(icon("forward",quiet,19),dp(22),dp(28));
             }
             add(row);
@@ -187,10 +200,10 @@ final class SettingsUi {
             nested.container.setPaddingRelative(dp(22),dp(2),dp(8),dp(5));
             children.accept(nested);
             add(nested.container);
-            nested.container.setVisibility(parent.isChecked()?View.VISIBLE:View.GONE);
+            dependent(nested.container,parent.isChecked());
             parent.setOnCheckedChangeListener((control,checked)->{
                 prefs.edit().putBoolean(key,checked).apply();
-                nested.container.setVisibility(checked?View.VISIBLE:View.GONE);
+                dependent(nested.container,checked);
             });
         }
         void touchStrictness(){
@@ -222,7 +235,7 @@ final class SettingsUi {
                 @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
                     TouchStrictness level=TouchStrictness.from(value);
                     describe.accept(level);
-                    if(user)prefs.edit().putInt(LanguageSettings.TOUCH_STRICTNESS,level.ordinal()).apply();
+                    if(user&&bar.isEnabled())prefs.edit().putInt(LanguageSettings.TOUCH_STRICTNESS,level.ordinal()).apply();
                 }
                 @Override public void onStartTrackingTouch(SeekBar bar){}
                 @Override public void onStopTrackingTouch(SeekBar bar){}
@@ -249,13 +262,13 @@ final class SettingsUi {
             control.setTrackTintList(new ColorStateList(states,new int[]{
                     dark?0xff486986:0xffa9cce8,dark?0xff505863:0xffd7dde5}));
             control.setOnCheckedChangeListener((v,checked)->{
-                if(checked!=prefs.getBoolean(key,fallback))prefs.edit().putBoolean(key,checked).apply();
+                if(v.isEnabled()&&checked!=prefs.getBoolean(key,fallback))prefs.edit().putBoolean(key,checked).apply();
             });
             labels.addView(control,-1,-2);
             TextView description=text(detail,13,quiet);
             description.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             labels.addView(description);
-            row.setOnClickListener(v->control.performClick());
+            row.setOnClickListener(v->{if(control.isEnabled())control.performClick();});
             row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.setFocusable(false);
             add(row);

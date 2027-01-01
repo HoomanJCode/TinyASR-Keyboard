@@ -44,6 +44,16 @@ public final class VoiceNoteTest {
         String full=next.append(next.snapshot(),"😀".repeat(VoiceNote.LIMIT/2));
         check(!VoiceNote.room(full)&&full.equals(first.read()));
         next.clear(next.snapshot());
+        first.append(first.snapshot(),"one");
+        VoiceNote.Draft take=next.new Draft(next.snapshot());
+        take.update("tw");
+        check(new VoiceNote(root.toFile()).read().equals("one\ntw"));
+        take.update("two");take.update("two");take.update("");
+        check(first.read().equals("one\ntwo"));
+        try{take.update("x".repeat(VoiceNote.LIMIT));throw new AssertionError();}catch(VoiceNote.Full ok){}
+        check(first.read().equals("one\ntwo"));
+        take.clear();
+        try{take.update("late");throw new AssertionError();}catch(VoiceNote.Changed ok){check(true);}
         check(Files.notExists(root.resolve("voice-note.txt")));
         Files.delete(root);
         check(!VoiceNote.drag(3,4,5));

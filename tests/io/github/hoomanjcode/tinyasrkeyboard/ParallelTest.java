@@ -41,9 +41,9 @@ public final class ParallelTest {
     static void ordered()throws Exception{
         Recorder rec=new Recorder();
         PendingSpeech p=new PendingSpeech(rec,rec);
-        var a=p.begin("fa",true);
+        var a=p.begin("fa",true,null);
         p.cut(a,code(),100,0);
-        var b=p.begin("fa",true);
+        var b=p.begin("fa",true,null);
         b.primary=Regression.fa(Regression.FA);
         p.tick(100,false);
         check(rec.commits.isEmpty(),"A withheld as B records");
@@ -63,8 +63,8 @@ public final class ParallelTest {
         check(rec.commits.size()==2,"duplicate flush harmless");
 
         rec=new Recorder();p=new PendingSpeech(rec,rec);
-        a=p.begin("fa",true);p.cut(a,code(),100,0);
-        b=p.begin("fa",true);p.cut(b,code(),200,10);
+        a=p.begin("fa",true,null);p.cut(a,code(),100,0);
+        b=p.begin("fa",true,null);p.cut(b,code(),200,10);
         b.other=cli(true,200);p.tick(40,false);
         a.other=cli(true,100);p.tick(60,false);
         rec.results.get(0).complete("1");p.tick(110,false);
@@ -73,20 +73,20 @@ public final class ParallelTest {
         check(rec.commits.equals(List.of(CODE,RESULT)),"out-of-order replies respect A/B watermark");
 
         rec=new Recorder();p=new PendingSpeech(rec,rec);
-        a=p.begin("fa",true);p.cut(a,code(),100,0);
-        b=p.begin("en",false);p.cut(b,Regression.words("after",-1,0,500),200,50);
+        a=p.begin("fa",true,null);p.cut(a,code(),100,0);
+        b=p.begin("en",false,null);p.cut(b,Regression.words("after",-1,0,500),200,50);
         p.tick(1049,false);
         check(rec.commits.isEmpty(),"short grace period");
         p.tick(1050,false);a.other=cli(true,100);p.tick(1060,false);
         check(rec.commits.equals(List.of(CODE,"after")),"missing alternate timeout, late result ignored");
 
         rec=new Recorder();p=new PendingSpeech(rec,rec);
-        a=p.begin("fa",true);a.other=cli(true,100);p.cut(a,code(),100,0);p.tick(0,false);
+        a=p.begin("fa",true,null);a.other=cli(true,100);p.cut(a,code(),100,0);p.tick(0,false);
         p.cancel();rec.results.get(0).complete("1");p.tick(100,false);
         check(rec.commits.isEmpty() && !p.pending(),"manual edit or owner loss discards pending work");
 
         rec=new Recorder();p=new PendingSpeech(rec,rec);
-        a=p.begin("fa",true);a.primary=code();a.other=cli(false,100);p.tick(0,false);
+        a=p.begin("fa",true,null);a.primary=code();a.other=cli(false,100);p.tick(0,false);
         a.other=cli(false,200);p.tick(210,false);
         a.other=cli(false,300);p.tick(280,false);
         check(!rec.results.get(0).isCancelled(),"identical streaming revision does not starve judge");
@@ -95,7 +95,7 @@ public final class ParallelTest {
         a.other=cli(true,300);p.cut(a,code(),300,500);p.tick(510,false);
         check(rec.commits.equals(List.of(RESULT)),"live decision survives matching final");
         for(int i=1;i<=500;i++){
-            var segment=p.begin("fa",true);
+            var segment=p.begin("fa",true,null);
             p.cut(segment,code(),300+i,i+550);p.tick(i+551,false);
         }
         check(rec.commits.size()==498,"bounded three pending segments during long speech");
@@ -123,11 +123,9 @@ public final class ParallelTest {
             }
             public void close(){closed.set(true);}
         };
-        Semaphore updates=new Semaphore(0);
         ParallelSpeech.Factory open=lang->new ParallelSpeech.Decoder(){
             public byte[] push(short[] pcm,int count){
                 frames.computeIfAbsent(lang,k->new ArrayList<>()).add(pcm[0]);
-                if(lang.equals("en"))updates.release();
                 return json("partial","open",w(lang.equals("en")?"UI":"mot",.56,.96));
             }
             public byte[] finish(){return json("commit","words",w("UI",.56,.96));}
@@ -144,14 +142,13 @@ public final class ParallelTest {
             for(short i=1;i<=2;i++){
                 short[] pcm=filter.convert(new short[]{(short)(i*12000)},1);
                 primary.add(pcm[0]);parallel.offer(pcm,1);pcm[0]=0;
-                if(!updates.tryAcquire(2,TimeUnit.SECONDS))throw new AssertionError("alternate stalled");
+                if(!parallel.awaitUpdate(2000))throw new AssertionError("alternate did not publish");
                 long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
                 do{
                     parallel.preview(main);
                     if(i==1 ? !rec.previews.isEmpty() : rec.previews.contains(Regression.EN))break;
                     Thread.sleep(5);
                 }while(System.nanoTime()<end);
-                if(i==1)Thread.sleep(40);
             }
             check(done.getCount()==0 && rec.previews.contains(Regression.EN) && rec.commits.isEmpty(),
                     "real pipeline: synthetic UI judged before Stop, "+langs.size()+" lanes");
@@ -164,6 +161,37 @@ public final class ParallelTest {
         while(!closed.get() && System.nanoTime()<limit)Thread.sleep(5);
         check(closed.get(),"judge released on owner queue");
     }
+    private static void emptyPrimaryFallback()throws Exception{
+        Recorder rec=new Recorder();
+        PendingSpeech pending=new PendingSpeech(rec,rec);
+        MixedTail.Track empty=new MixedTail.Track("",List.of());
+        var first=pending.begin("en",false,"fa");
+        first.expected=100;
+        pending.cut(first,empty,100,0);
+        first.other=new PendingSpeech.Result(code(),100,false);
+        pending.tick(25,false);
+        check(rec.commits.isEmpty(),"empty primary waits for a sealed alternate");
+        first.other=new PendingSpeech.Result(code(),100,true);
+        pending.tick(35,false);
+        check(rec.commits.equals(List.of(CODE)) && first.outputLanguage.equals("fa")
+                && pending.alternateFallbacks==1 && rec.prompts.isEmpty(),
+                "complete alternate recovers an empty segment without a writing model");
+        var second=pending.begin("en",false,"fa");
+        second.expected=100;
+        second.other=new PendingSpeech.Result(code(),90,true);
+        pending.cut(second,empty,200,40);
+        pending.tick(45,false);
+        check(rec.commits.equals(List.of(CODE,"")) && pending.alternateFallbacks==1,
+                "truncated alternate cannot recover even an empty primary");
+        var third=pending.begin("en",false,"fa");
+        third.expected=100;
+        third.other=new PendingSpeech.Result(code(),100,true);
+        pending.cut(third,Regression.words("original",-1,0,500),300,50);
+        pending.tick(55,false);
+        check(rec.commits.equals(List.of(CODE,"","original")) && third.outputLanguage.equals("en"),
+                "alternate cannot replace a nonempty primary without judgment");
+    }
+
     public static void main(String[] args)throws Exception{
         for(int rate:new int[]{16000,44100,48000}){
             short[] input=new short[rate*2+43];
@@ -204,7 +232,7 @@ public final class ParallelTest {
         check(new AudioPipeline(16000,true).convert(new short[]{0},1)[0]==0,"fresh capture clears all filter state");
         Recorder rec=new Recorder();
         PendingSpeech order=new PendingSpeech(rec,rec);
-        var truncated=order.begin("fa",true);
+        var truncated=order.begin("fa",true,null);
         truncated.expected=500;
         truncated.other=cli(true,450);
         order.cut(truncated,code(),600,1);order.tick(2,false);
@@ -229,7 +257,7 @@ public final class ParallelTest {
             router.finish();
         }
         check(n.get()==960000 && cuts.get()>=8,"one minute, short rolls and exact sample order");
-        ordered();threaded(List.of("fa","en"));threaded(List.of("fa","en","fr"));
+        emptyPrimaryFallback();ordered();threaded(List.of("fa","en"));threaded(List.of("fa","en","fr"));
         System.out.println(checks+" integration checks passed. Synthetic decoder and judge.");
     }
 }

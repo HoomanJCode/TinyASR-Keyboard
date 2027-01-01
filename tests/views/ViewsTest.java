@@ -99,6 +99,7 @@ public class ViewsTest {
         ime=Robolectric.buildService(component).create().get();
         picker=org.robolectric.shadow.api.Shadow.extract(ime.getSystemService(Context.INPUT_METHOD_SERVICE));
         store=new ModelStore(ime);
+        store.prefs.edit().putString("typingLayouts","en,fa").apply();
         store.selectSpeech(Arrays.asList("en","fa"));
         for(ModelStore.Pack file:store.plan().files){
             Files.copy(ROOT.resolve(file.local()),store.path(file).toPath(),StandardCopyOption.REPLACE_EXISTING);
@@ -1975,6 +1976,74 @@ public class ViewsTest {
             assertEquals("Insert word دوست",previousLabel);
         }finally{previous.onDestroy();}
     }
+    @Test public void parallelMicrophoneCommitsWhileRecordingWithoutGemma()throws Exception{
+        parallelMicrophone(false);
+    }
+    @Test public void parallelMicrophoneWithInstalledGemmaPreservesCommittedSegments()throws Exception{
+        parallelMicrophone(true);
+    }
+    private void parallelMicrophone(boolean withGemma)throws Exception{
+        Assume.assumeTrue(Files.isRegularFile(ROOT.resolve("parallel-mixed.pcm")));
+        Clip clip=source("parallel-mixed.pcm");
+        android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
+        memory.totalMem=8L<<30;memory.availMem=5L<<30;
+        Shadows.shadowOf(ime.getSystemService(android.app.ActivityManager.class)).setMemoryInfo(memory);
+        if(withGemma){
+            LanguageModel model=LanguageModel.GEMMA;
+            Path fixture=Paths.get(".deps",model.file);
+            Assume.assumeTrue(Files.isRegularFile(fixture));
+            LanguageSettings config=new LanguageSettings(ime,store.prefs);
+            Files.copy(fixture,config.files.path(model).toPath(),StandardCopyOption.REPLACE_EXISTING);
+            config.files.install(model,s->{});
+            config.checked(model,true);
+            assertTrue(config.activate(model));
+        }
+
+        store.setMode(new SpeechMode(store.speech(),SpeechMode.AUTO));
+        store.prefs.edit().putBoolean("developerMode",true).putBoolean("liveTyping",true).apply();
+        SettingsActivity page=Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        settingsTap(page,"Voice typing");
+        Switch setting=option(page.getWindow().getDecorView(),"Parallel speech recognition");
+        assertFalse(setting.isChecked());
+        setting.performClick();
+        assertTrue(store.prefs.getBoolean(ParallelSpeech.PREF,false));
+
+        editor(true);
+        start();
+        String original=field.toString();
+        tap("Start dictation");
+        long feedDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(38);
+        while(clip.samples<clip.pcm.limit() && ReflectionHelpers.getField(ime,"live")!=null
+                && System.nanoTime()<feedDeadline){
+            Thread.sleep(20);
+            idle(20);
+        }
+        assertEquals(store.prefs.getString("lastCaptureSummary",""),clip.pcm.limit(),clip.samples);
+        int liveCommits=commits;
+        String livePrefix=field.subSequence(0,BaseInputConnection.getComposingSpanStart(field)<0?
+                field.length():BaseInputConnection.getComposingSpanStart(field)).toString();
+        assertTrue(livePrefix.startsWith(original));
+        long stop=System.nanoTime();
+        tap("Stop dictation");
+        waitFor(()->ReflectionHelpers.getField(ime,"live")==null);
+        long stopMillis=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-stop);
+        String summary=store.prefs.getString("lastCaptureSummary","");
+        assertTrue(summary,summary.contains("parallel 2"));
+        assertTrue(summary,summary.matches("(?s).*alternate sessions [1-9][0-9]*.*"));
+        assertTrue(summary,summary.matches("(?s).*alternate samples [1-9][0-9]*.*"));
+        if(!withGemma)assertTrue(summary,summary.contains("Gemma 0/0"));
+        if(Boolean.getBoolean("tinyasr.syntheticMetrics"))
+            System.out.println("Synthetic mic withGemma="+withGemma+" stopMillis="+stopMillis
+                    +" liveCommits="+liveCommits+" finalCommits="+commits+" "+summary);
+        assertTrue(liveCommits>=1);
+        assertTrue(commits>=liveCommits);
+        assertTrue(field.toString().startsWith(livePrefix));
+        assertTrue(field.length()>original.length());
+        assertEquals(-1,BaseInputConnection.getComposingSpanStart(field));
+        assertEquals(0,sends);
+        assertEquals(AudioRecord.STATE_UNINITIALIZED,clip.device.getState());
+    }
+
     @Test public void developerOrigins()throws Exception{
         Assume.assumeTrue(Files.exists(ROOT.resolve("command.pcm")));
         LanguageSettings config=new LanguageSettings(ime,store.prefs);

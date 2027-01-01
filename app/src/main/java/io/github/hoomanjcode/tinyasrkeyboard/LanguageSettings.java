@@ -47,8 +47,10 @@ final class LanguageSettings {
         }
     }
     boolean ready(LanguageModel model){
-        return model!=null&&files.present(model)&&
-            prefs.getLong("ai.checked."+model.sha,-1)==files.path(model).lastModified();
+        if(model==null||!files.present(model))return false;
+        long stamp=files.path(model).lastModified();
+        return stamp>0&&prefs.getLong("ai.checked."+model.sha,-1)==stamp
+                &&prefs.getLong("ai.damaged."+model.sha,-1)!=stamp;
     }
     void checked(LanguageModel model,boolean verified){
         prefs.edit().putLong("ai.checked."+model.sha,verified?files.path(model).lastModified():-1)
@@ -79,5 +81,15 @@ final class LanguageSettings {
         catch(ClassCastException invalid){return TouchStrictness.BALANCED;}
     }
 
-    boolean enabled(String key){return prefs.getBoolean(key,false);}
+    static boolean verificationKey(String key){
+        return key!=null&&(key.startsWith("ai.checked.")||key.startsWith("ai.damaged."));
+    }
+    boolean enabled(String key){
+        if(!prefs.getBoolean(key,false))return false;
+        if(TOUCH_ASSIST.equals(key)&&!enabled(TOUCH))return false;
+        if(SPELL_ASSIST.equals(key)&&!enabled(AUTOCORRECT))return false;
+        if(ENABLE.equals(key)||WARM.equals(key)||TOUCH_ASSIST.equals(key)||SPELL_ASSIST.equals(key))
+            return ready(selected());
+        return true; // Local predictions and dictionary corrections also work without Gemma.
+    }
 }

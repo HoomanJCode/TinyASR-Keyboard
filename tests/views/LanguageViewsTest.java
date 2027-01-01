@@ -1415,6 +1415,12 @@ public class LanguageViewsTest {
     @Test public void adjacentOptionsAreNestedAndPreserveTheirValues()throws Exception{
         ime=Robolectric.buildService(KeyboardService.class).create().get();
         var prefs=new ModelStore(ime).prefs;
+        LanguageSettings setup=new LanguageSettings(ime,prefs);
+        try(var fixture=new java.io.RandomAccessFile(setup.files.path(LanguageModel.GEMMA),"rw")){
+            fixture.setLength(LanguageModel.GEMMA.bytes);
+        }
+        setup.checked(LanguageModel.GEMMA,true);
+        assertTrue(setup.activate(LanguageModel.GEMMA));
         View screen=openAI();
         View parent=screen.findViewWithTag("Adjacent key correction");
         View nested=screen.findViewWithTag("Adjacent key correction options");
@@ -1441,6 +1447,76 @@ public class LanguageViewsTest {
                 java.util.Collections.emptyList());
         assertEquals(0,backup.settings.get(LanguageSettings.TOUCH_STRICTNESS));
         assertEquals(true,backup.settings.get(LanguageSettings.TOUCH_ASSIST));
+    }
+
+    @Test public void ordinaryTapDriftStillProducesAdjacentCorrectionAtSpace()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var prefs=new ModelStore(ime).prefs;
+        prefs.edit().putString("typingLayouts","fa,en").putString("typingActive","fa")
+                .putBoolean(LanguageSettings.TOUCH,true).putBoolean(LanguageSettings.AUTOCORRECT,false)
+                .putBoolean(PersonalWords.LEARN,false).apply();
+        attachRealEditor(InputType.TYPE_CLASS_TEXT,EditorInfo.IME_ACTION_NONE,null);
+        ExecutorService dictionaries=ReflectionHelpers.getField(ime,"lexiconWorker");
+        for(String layout:java.util.List.of("fa","en")){
+            prefs.edit().putString("typingActive",layout).apply();
+            start("");
+            dictionaries.submit(()->{}).get(8,TimeUnit.SECONDS);
+            idle(80);
+            assertNotNull(ReflectionHelpers.getField(ime,"lexicon"));
+            boolean persian=layout.equals("fa");
+            prefs.edit().putInt(LanguageSettings.TOUCH_STRICTNESS,persian?
+                    TouchStrictness.BALANCED.ordinal():TouchStrictness.LOW.ordinal()).apply();
+            typeKeys(persian?"سلا":"yo");
+            tapWithOrdinaryDrift(persian?"ک":"h");
+            String literal=persian?"سلاک":"yoh";
+            assertEquals(literal,field.toString());
+            touchKey("Space",null);
+            assertEquals(persian?"سلام ":"you ",field.toString());
+            touchKey("Delete",null);
+            assertEquals(literal,field.toString());
+        }
+    }
+
+    private void tapWithOrdinaryDrift(String keyName){
+        view.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.AT_MOST));
+        view.layout(0,0,720,view.getMeasuredHeight());
+        View key=find(view,keyName);
+        assertNotNull(key);
+        int[] container=new int[2],location=new int[2];
+        view.getLocationInWindow(container);
+        key.getLocationInWindow(location);
+        float x=location[0]-container[0]+key.getWidth()/2f;
+        float y=location[1]-container[1]+key.getHeight()/2f;
+        float shortSide=Math.min(key.getWidth(),key.getHeight());
+        float fraction=shortSide*.18f;
+        int slop=android.view.ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
+        assertTrue("Fixture must cross the old gate while staying inside Android tap slop",fraction<slop);
+        float drift=(fraction+Math.min(slop,shortSide*.35f))/2;
+        touch(view,MotionEvent.ACTION_DOWN,x-drift/2,y);
+        touch(view,MotionEvent.ACTION_MOVE,x+drift/2,y);
+        touch(view,MotionEvent.ACTION_UP,x+drift/2,y);
+        idle(80);
+    }
+
+    @Test public void parallelSpeechLanesDoNotRequireAReadyWritingModel()throws Exception{
+        ime=Robolectric.buildService(KeyboardService.class).create().get();
+        var store=new ModelStore(ime);
+        view=(ViewGroup)ime.onCreateInputView();
+        store.prefs.edit().putBoolean(ParallelSpeech.PREF,true).apply();
+        ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();
+        memory.totalMem=8L*1024*1024*1024;memory.availMem=5L*1024*1024*1024;
+        Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(memory);
+        var config=new LanguageSettings(ime,store.prefs);
+        assertNull(config.selected());
+        try(ParallelPolicy policy=new ParallelPolicy(ime,config,2)){
+            assertTrue("Ready speech lanes should be admitted independently of an installed writing model",policy.allowed());
+            assertFalse(policy.canJudge());
+            memory.lowMemory=true;
+            Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(memory);
+            assertFalse(policy.allowed());
+            assertFalse(policy.canJudge());
+        }
     }
 
     @Test public void strictnessUsesMeasuredKeysAndSupportsShortWordsOnlyAtLow()throws Exception{
@@ -1590,7 +1666,7 @@ public class LanguageViewsTest {
         picker=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         list=typingPickerList(picker.getWindow().getDecorView());
         int swahili=typingPickerIndex(list,"Kiswahili");
-        assertTrue(list.performItemClick(null,swahili,list.getItemIdAtPosition(swahili)));
+        assertFalse(list.getAdapter().isEnabled(swahili));
         assertFalse(list.isItemChecked(swahili));
         int croatian=typingPickerIndex(list,"Hrvatski");
         assertTrue(list.performItemClick(null,croatian,list.getItemIdAtPosition(croatian)));
@@ -2242,15 +2318,17 @@ public class LanguageViewsTest {
         root.findViewWithTag("On-device AI").performClick();
         assertNull(config.selected());
         assertFalse(config.files.any(model));
-        for(String tag:new String[]{"Writing tools","Word suggestions","Keep model in memory"})
-            root.findViewWithTag(tag).performClick();
-        assertTrue(config.enabled(LanguageSettings.ENABLE));
+        assertNull(root.findViewWithTag("Writing tools"));
+        assertNull(root.findViewWithTag("Keep model in memory"));
         assertFalse(config.files.any(model));
         Files.copy(Paths.get(".deps",model.file),config.files.path(model).toPath());
         config.files.install(model,s->{});
         config.checked(model,true);
         assertTrue(config.activate(model));
         assertTrue(config.ready(model));
+        for(String tag:new String[]{"Writing tools","Word suggestions","Keep model in memory"})
+            root.findViewWithTag(tag).performClick();
+        assertTrue(config.enabled(LanguageSettings.ENABLE));
         ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
         mem.totalMem=mem.availMem=8L<<30;
         Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);
@@ -2540,6 +2618,8 @@ public class LanguageViewsTest {
         config.prefs.edit().putString(LanguageSettings.SELECT,model.name())
                 .putBoolean(LanguageSettings.ENABLE,true).apply();
         assertTrue(config.checkNeeded(model));
+        assertFalse(config.enabled(LanguageSettings.ENABLE));
+        assertTrue(config.verifyIfNeeded(model,s->{},()->false));
         ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();
         mem.totalMem=mem.availMem=2L<<30;
         Shadows.shadowOf(ime.getSystemService(ActivityManager.class)).setMemoryInfo(mem);

@@ -2,7 +2,6 @@ package io.github.hoomanjcode.tinyasrkeyboard;
 
 import android.content.*;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.*;
 import android.view.*;
@@ -31,7 +30,7 @@ final class OverlayOrb {
         }
         wm=c.getSystemService(WindowManager.class);
         float density=c.getResources().getDisplayMetrics().density;
-        size=Math.round(60*density);edge=Math.round(10*density);
+        size=Math.round(54*density);edge=Math.round(10*density);
         slop=ViewConfiguration.get(c).getScaledTouchSlop();
         if(Build.VERSION.SDK_INT>=30){
             WindowMetrics metrics=wm.getCurrentWindowMetrics();
@@ -54,17 +53,18 @@ final class OverlayOrb {
             }
         };
         button.setOrientation(LinearLayout.VERTICAL);button.setGravity(Gravity.CENTER);
-        GradientDrawable bg=new GradientDrawable();bg.setColor(0xff194d76);
-        bg.setShape(GradientDrawable.OVAL);bg.setStroke(Math.max(1,Math.round(density)),Color.WHITE);
-        button.setBackground(bg);
-        Glyph mic=new Glyph(c,"mic",Color.WHITE,22);
-        button.addView(mic,-1,Math.round(29*density));
+        NoteStyle style=new NoteStyle(c,prefs);
+        style.orb(button);
+        Glyph mic=new Glyph(c,"mic",style.ink,21);
+        button.addView(mic,-1,style.dp(26));
         TextView brand=new TextView(c);
-        brand.setText("TinyASR");brand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);
-        brand.setTextColor(Color.WHITE);brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setText("TinyASR");brand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,9);
+        brand.setIncludeFontPadding(false);
+        brand.setTextColor(style.ink);brand.setTypeface(Typeface.DEFAULT_BOLD);
         brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         button.addView(brand,-2,-2);
-        button.setContentDescription("TinyASR. Record a voice note. Drag to reposition.");
+        button.setContentDescription(prefs.getBoolean(VoiceNote.REVIEW_ONLY,false)
+                ?"TinyASR. Open voice note. Drag to reposition.":"TinyASR. Record a voice note. Drag to reposition.");
         button.setFilterTouchesWhenObscured(true);
         button.setFocusable(true);
         button.setOnClickListener(v->{

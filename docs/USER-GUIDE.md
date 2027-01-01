@@ -2,6 +2,8 @@
 
 ## Set up speech
 
+A clean installation starts with English alone for typing and speech. Add languages separately under **Languages → Typing layouts** and **Languages → Speech languages**. Updates preserve existing choices and downloaded models.
+
 On first launch, follow **Keyboard setup**. Enable TinyASR in Android’s input method settings, choose it as the active keyboard, and grant microphone permission when requested. Open **Speech languages**, select one or more languages, save, then review the file sizes and confirm **Download missing files**. Each transfer is checked against its pinned size and digest. Speech files are also checked before use. Under **Languages → Manage model files**, open an installed file to Repair or Remove it. Repair asks before re-downloading. Removing a shared component can make several speech languages unavailable until it is downloaded again.
 
 The catalog contains 38 speech packs and 94 language, script or dialect codes. The available set and model size vary by selection. Selecting a language does not download it. A missing manual language requires a download. Auto can continue on available languages.
@@ -46,7 +48,7 @@ Tap the speech chip to cycle through the selected languages and Auto. With at le
 
 **Audio preprocessing** in Voice typing is independently off by default. Enable it before starting a take to reduce DC offset and very low rumble. No speech is trimmed by the filter. The actual benefit depends on the microphone and environment.
 
-**Parallel speech recognition** is off by default under Voice typing. Select Auto with Persian and English and at most one extra installed voice. Select an installed Gemma in On-device AI. The extra recognition sessions use more CPU, memory and battery. This experiment compares timed English candidates inside Persian speech. Other base languages keep the Auto transcript. If the models or resources are unavailable, normal Auto continues. The previous speech glossary and acronym options no longer change dictation. Stored personal vocabulary and typing dictionaries are untouched.
+**Parallel speech recognition** is off by default under Voice typing. Its switch appears after the selected Persian and English speech files and any one extra selected voice are verified. If older speech files still need checking, use voice typing once in full Auto. Use Auto for parallel recognition. The extra recognition sessions use more CPU, memory and battery. Optionally, select a verified Gemma model in On-device AI to let the keyboard compare aligned English candidates inside Persian speech. With or without Gemma, a completed English or Persian alternate can fill an empty segment if it covered the same audio. When an alternate arrives late or cannot be aligned, the primary decoder supplies the transcript. Other base languages keep their primary transcript. If there is insufficient memory or CPU for the extra speech sessions, normal Auto continues. The previous speech glossary and acronym options no longer change dictation. Stored personal vocabulary and typing dictionaries are untouched.
 
 Downloaded speech models are app-private. They are not included in the APK. The recognizer runs on the device. It is not a cloud speech service.
 
@@ -85,6 +87,10 @@ A learned next word can appear as soon as you finish typing a known word, after 
 Bundled word lists cover 28 of 32 layouts. Rare names, mixed text and model output can be unreliable. Developer mode shows dictionary results in green, personal memory in blue, and model results in purple, with the source in the accessibility label. See the [evaluation and model limits](TYPING-CANDIDATES.md).
 
 ### Writing tools
+
+Use **On-device AI → Download** and choose **Use model** after verification. Writing tools, model retention and AI correction switches appear only while the selected file is verified. Enabling the corresponding correction exposes its assist switch. Local word suggestions, word autocorrection and adjacent key correction can work with dictionaries alone. The strictness slider appears when adjacent key correction is on. High contrast always outlines keys and hides the separate border toggle.
+
+See [Voice note](VOICE-NOTE.md) for the optional floating shortcut, saving on close and explicit deletion.
 
 Tools → Writing offers continuation, spelling and grammar correction, concise and formal rewrites, and translation into English or Spanish. Select text or use an eligible short line before the cursor. Review the proposal. Use Replace or Insert to apply, or Cancel to leave the field unchanged. Undo is available while the editor snapshot still matches. These models may change meaning, names or numbers. Translation into Persian is disabled after poor evaluation results. Persian correction and casual next-word suggestions remain limited.
 
