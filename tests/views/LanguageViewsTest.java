@@ -2110,7 +2110,7 @@ public class LanguageViewsTest {
         assertEquals("۱۲۳۴۵۶",((android.widget.TextView)code).getText().toString());
         assertEquals("+1 (415) 555-0132",((android.widget.TextView)phone).getText().toString());
         assertEquals("-۱٬۲۳۴٫۵۰",((android.widget.TextView)amount).getText().toString());
-        assertNotNull(find(view,"Insert masked clipboard item"));
+        assertNotNull(find(view,"Paste recent clipboard item"));
         assertEquals("hel",field.toString());
 
         copyForKeyboard(ClipData.newPlainText("new clip","Verification code: ۹۸۷۶۵۴."));

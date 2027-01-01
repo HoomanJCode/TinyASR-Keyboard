@@ -48,6 +48,18 @@ final class RecentClip {
         this.masked=masked;
         this.password=password;
     }
+    boolean isImage(){return image!=null;}
+    Uri thumbnailUri(ClipboardManager manager,EditorInfo editor){
+        if(!isImage()||masked||maskedField(editor)||
+                (editor.imeOptions&EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0||
+                !fresh(time,System.currentTimeMillis()))return null;
+        ClipData data=manager.getPrimaryClip();
+        if(data==null||data.getItemCount()!=1)return null;
+        ClipDescription desc=data.getDescription();
+        if(desc.getTimestamp()!=time||sensitive(desc)||!image.equals(accepted(desc,editor)))return null;
+        Uri uri=data.getItemAt(0).getUri();
+        return uri!=null&&ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())?uri:null;
+    }
     static boolean fresh(long stamp,long now){
         return stamp>0&&stamp<=now&&now-stamp<TTL;
     }
@@ -155,13 +167,13 @@ final class RecentClip {
         if(letters&&count>=3)return true;
         return letters&&ascii.indexOf(' ')<0&&(count>0||symbols&&value.length()>=8);
     }
-    static RecentClip inspect(ClipboardManager manager,EditorInfo editor,long dismissed,ClipHistory collecting,boolean openedHistory){
+    static RecentClip inspect(ClipboardManager manager,EditorInfo editor,long dismissed,ClipHistory collecting){
         ClipDescription desc=manager.getPrimaryClipDescription();
-        if(desc==null||desc.getTimestamp()==dismissed)return null;
+        if(desc==null)return null;
         long stamp=desc.getTimestamp();
         long now=System.currentTimeMillis();
-        boolean preview=fresh(stamp,now);
-        if(collecting!=null&&openedHistory&&!collecting.canImport(stamp,now))collecting=null;
+        boolean preview=stamp!=dismissed&&fresh(stamp,now);
+        if(collecting!=null&&!collecting.canImport(stamp,now))collecting=null;
         if(!preview&&(collecting==null||!ClipHistory.fresh(stamp,now)))return null;
         // In a password field even checking whether a text clip is empty would read its payload.
         if(maskedField(editor))return preview&&text(desc)?masked(stamp,null,true):null;
@@ -181,17 +193,17 @@ final class RecentClip {
         String label=preview(raw);
         if(label.isEmpty())return null;
         if(raw.length()>ClipboardParts.LIMIT)
-            return !preview||NumberPad.requested(editor.inputType)?null:masked(stamp,null,false);
+            return !preview||(editor.inputType&InputType.TYPE_MASK_CLASS)!=InputType.TYPE_CLASS_TEXT?null:
+                    new RecentClip(stamp,label,null,false,false);
         if(!preview&&raw.length()>256)return null;
         String value=raw.toString();
         if(collecting!=null)collecting.remember(stamp,value,label);
         if(!preview)return null;
-        boolean secret=privateValue(value)||ClipboardParts.hasPrivateLink(value);
         List<ClipboardParts.Part> eligible=ClipboardParts.extract(value,part->partText(part,editor.inputType)!=null);
         boolean whole=compatible(value,editor.inputType);
         if(!whole&&eligible.isEmpty())return null;
-        return new RecentClip(stamp,secret?MASK:label,null,secret,false,whole,eligible,
-                false,secret||!whole?null:fingerprint(value));
+        return new RecentClip(stamp,label,null,false,false,whole,eligible,
+                false,!whole?null:fingerprint(value));
     }
     static RecentClip inspectTerminal(ClipboardManager manager,EditorInfo editor,long dismissed){
         if(!TermuxInput.eligible(editor))return null;
@@ -200,10 +212,9 @@ final class RecentClip {
                 ||!text(desc)||sensitive(desc))return null;
         String value=terminalText(manager,desc.getTimestamp());
         if(value==null)return null;
-        boolean masked=privateValue(value);
-        String label=masked?MASK:preview(value);
+        String label=preview(value);
         if(label.isEmpty())return null;
-        return new RecentClip(desc.getTimestamp(),label,null,masked,false,true,Collections.emptyList(),
+        return new RecentClip(desc.getTimestamp(),label,null,false,false,true,Collections.emptyList(),
                 true,fingerprint(value));
     }
 

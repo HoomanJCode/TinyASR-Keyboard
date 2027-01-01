@@ -2290,8 +2290,8 @@ public class ViewsTest {
         recent.performClick();assertEquals(0,commits);
         editor(false);start();
         copyFixture(ClipData.newPlainText("fixture","528941"));
-        assertEquals("••••",((TextView)button("Insert masked clipboard")).getText().toString());
-        tap("Insert masked clipboard");
+        assertEquals("528941",((TextView)button("Paste recent")).getText().toString());
+        tap("Paste recent");
         assertEquals(0,commits);assertEquals("existing528941",field.toString());
         assertNotNull(button("Open tools"));
         String longClip="Agenda #3!\nسلام 🌱\r\nWednesday " + "long ".repeat(60);
@@ -2454,8 +2454,10 @@ public class ViewsTest {
         assertNull(find(view,"Paste recent"));
         info.contentMimeTypes=new String[]{"image/*"};start();
         copyFixture(picture);
-        assertEquals("Paste image",((TextView)button("Paste recent")).getText().toString());
-        assertEquals(0,calls[0]);tap("Paste recent");
+        TextView thumbnail=(TextView)button("Paste image");
+        assertEquals("",thumbnail.getText().toString());
+        assertNotNull(thumbnail.getCompoundDrawablesRelative()[0]);
+        assertEquals(0,calls[0]);tap("Paste image");
         assertEquals(1,calls[0]);assertEquals(0,commits);
         assertNotNull(button("Open tools"));
         copyFixture(markSensitive(picture));
@@ -2508,7 +2510,7 @@ public class ViewsTest {
         info.inputType=1;start();
         for(String secret:new String[]{"1234","۱۲۳۴۵۶","1111-2222-3333-4444","Password: foo"}){
             copyFixture(ClipData.newPlainText("test",secret));
-            assertNotNull(button("Insert masked clipboard"));
+            assertEquals(secret,((TextView)button("Paste recent")).getText().toString());
         }
         copyFixture(markSensitive(ClipData.newPlainText("test","Private sample")));
         assertEquals(4,history.matching(1,0).size());

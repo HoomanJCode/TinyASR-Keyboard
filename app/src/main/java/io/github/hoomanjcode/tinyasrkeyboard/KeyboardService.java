@@ -100,7 +100,7 @@ public class KeyboardService extends InputMethodService {
     private ClipboardManager clipboardManager;
     private RecentClip suggestion;
     private long dismissed,clipRevision;
-    private boolean collectNext, clipRefreshDeferred;
+    private boolean clipRefreshDeferred;
     private final ClipHistory history=new ClipHistory();
     private final Runnable expireHistory=this::expireHistory;
     private final ArrayList<TextView> historyLabels=new ArrayList<>();
@@ -118,7 +118,11 @@ public class KeyboardService extends InputMethodService {
     private final ClipboardManager.OnPrimaryClipChangedListener onClip=()->{
         clipRevision++;
         dismissed=0;
-        collectNext=watching&&canSuggest()&&historyEnabled();
+        if(watching&&canSuggest()&&historyEnabled()){
+            try{RecentClip.inspect(clipboardManager,getCurrentInputEditorInfo(),dismissed,history);}
+            catch(RuntimeException unavailable){/* The system may revoke clipboard access. */}
+            scheduleHistoryExpiry();
+        }
         refreshClip();
     };
     private View microphone;
@@ -1919,6 +1923,7 @@ public class KeyboardService extends InputMethodService {
     }
     private void refreshTopClips(){
         if(topClipItems==null)return;
+        if(topClipItems.getChildCount()>0)clearClipParts();
         topClipItems.removeAllViews();
         if(suggestion!=null&&canSuggest())clipboardChips(topClipItems);
         updateCandidateRail();
@@ -2559,7 +2564,7 @@ public class KeyboardService extends InputMethodService {
         }catch(RuntimeException unavailable){stopClips();}
     }
     private void stopClips(){
-        collectNext=clipRefreshDeferred=false;
+        clipRefreshDeferred=false;
         clearHistoryLabels();
         if(watching){
             watching=false;
@@ -2575,7 +2580,7 @@ public class KeyboardService extends InputMethodService {
         if(!watching)return;
         try{inspectClip(true,false);}catch(RuntimeException|LinkageError unavailable){stopClips();}
     }
-    private void inspectClip(boolean redraw,boolean openedHistory){
+    private void inspectClip(boolean redraw,boolean collectCurrent){
         if(!canSuggest()){stopClips();return;}
         // Defer clipboard-driven re-layout until UP/CANCEL, including candidate and history taps.
         main.removeCallbacks(pendingClipRefresh);
@@ -2589,11 +2594,10 @@ public class KeyboardService extends InputMethodService {
         }
         RecentClip next=null;
         EditorInfo editor=getCurrentInputEditorInfo();
-        boolean collect=(collectNext||openedHistory)&&historyEnabled();
-        collectNext=false;
+        boolean collect=collectCurrent&&historyEnabled();
         try{
             next=terminalConnection()?RecentClip.inspectTerminal(clipboardManager,editor,dismissed):
-                    RecentClip.inspect(clipboardManager,editor,dismissed,collect?history:null,openedHistory);
+                    RecentClip.inspect(clipboardManager,editor,dismissed,collect?history:null);
             if(collect)scheduleHistoryExpiry();
             if(next==null&&historyEnabled()&&NumberPad.requested(inputType())&&dismissed==0){
                 ArrayList<ClipHistory.Item> matches=history.matching(inputType(),0);
@@ -2657,7 +2661,11 @@ public class KeyboardService extends InputMethodService {
         }
     }
     private void clearClipParts(){
-        for(TextView label:clipPartLabels)label.setText("");
+        if(clipThumbnail!=null){clipThumbnail.cancel();clipThumbnail=null;}
+        for(TextView label:clipPartLabels){
+            label.setText("");
+            label.setCompoundDrawablesRelative(null,null,null,null);
+        }
         clipPartLabels.clear();
     }
     private void clipboardChips(LinearLayout bar){
@@ -2667,10 +2675,16 @@ public class KeyboardService extends InputMethodService {
         long revision=clipRevision;
         int field=editor.fieldId,type=editor.inputType;
         if(item.whole){
-            String description=item.terminal?"Paste copied line into Termux":item.masked?"Insert masked clipboard item":
+            String description=item.isImage()&&!item.masked?"Paste image":item.terminal?"Paste copied line into Termux":item.masked?"Insert masked clipboard item":
                     item.saved!=null?"Insert recent number":"Paste recent clipboard item";
             TextView label=clipboardPill(bar,item.label,description,
                     ()->pasteClipboard(item,editor,target,revision,field,type));
+            if(item.isImage()&&!item.masked){
+                label.setText("");
+                label.setMinWidth(dp(46));
+                label.setMaxWidth(dp(46));
+                previewImage(label,item,editor,revision);
+            }
             clipLabel=label;
         }
         for(ClipboardParts.Part part:item.parts){
@@ -2706,18 +2720,72 @@ public class KeyboardService extends InputMethodService {
         label.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         label.setMinWidth(dp(56));
         label.setMaxWidth(dp(148));
-        label.setPadding(dp(14),0,dp(14),0);
         label.setSaveEnabled(false);
         GradientDrawable pill=shape(normal(),18);
         pill.setStroke(dp(1),keyStyle().ink(dark(),dark()?0xff72849a:0xff8098b4));
-        label.setBackground(new InsetDrawable(new RippleDrawable(
-                android.content.res.ColorStateList.valueOf(dark()?0x30ffffff:0x30000000),pill,null),
-                dp(2),dp(7),dp(2),dp(7)));
+        label.setBackground(new RippleDrawable(
+                android.content.res.ColorStateList.valueOf(dark()?0x30ffffff:0x30000000),pill,null));
+        label.setPaddingRelative(dp(11),0,dp(11),0);
+        label.setIncludeFontPadding(false);
         action(label,description,insert);
         label.setOnTouchListener(LetterRow::release);
-        bar.addView(label,new LinearLayout.LayoutParams(-2,dp(48)));
+        LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(34));
+        chip.gravity=Gravity.CENTER_VERTICAL;
+        chip.setMarginStart(dp(2));chip.setMarginEnd(dp(2));
+        bar.addView(label,chip);
         clipPartLabels.add(label);
         return label;
+    }
+
+    private static final java.util.concurrent.ThreadPoolExecutor CLIP_IMAGES=
+            new java.util.concurrent.ThreadPoolExecutor(1,1,10,java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(1),r->new Thread(r,"TinyASR-clipboard-image"),
+                    new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    static { CLIP_IMAGES.allowCoreThreadTimeOut(true); }
+    private android.os.CancellationSignal clipThumbnail;
+
+    private void previewImage(TextView label,RecentClip item,EditorInfo editor,long revision){
+        android.graphics.drawable.Drawable fallback=getDrawable(android.R.drawable.ic_menu_gallery).mutate();
+        fallback.setTint(fg());
+        fallback.setBounds(0,0,dp(22),dp(22));
+        label.setCompoundDrawablesRelative(fallback,null,null,null);
+        if(clipThumbnail!=null)clipThumbnail.cancel();
+        android.net.Uri uri;
+        try{uri=item.thumbnailUri(clipboardManager,editor);}
+        catch(RuntimeException unavailable){return;}
+        if(uri==null)return;
+        android.os.CancellationSignal request=new android.os.CancellationSignal();
+        clipThumbnail=request;
+        int size=dp(22);
+        CLIP_IMAGES.execute(()->{
+            if(request.isCanceled())return;
+            android.graphics.Bitmap bitmap;
+            try{
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                try(java.io.InputStream stream=getContentResolver().openInputStream(uri)){
+                    BitmapFactory.decodeStream(stream,null,options);
+                }
+                int width=options.outWidth,height=options.outHeight;
+                if(width<1||height<1||(long)width*height>40000000||request.isCanceled())return;
+                options.inJustDecodeBounds=false;
+                options.inSampleSize=1;
+                while(Math.max(width,height)/options.inSampleSize>=size*2)options.inSampleSize*=2;
+                try(java.io.InputStream stream=getContentResolver().openInputStream(uri)){
+                    bitmap=BitmapFactory.decodeStream(stream,null,options);
+                }
+            }catch(java.io.IOException|RuntimeException unavailable){return;}
+            if(bitmap==null)return;
+            main.post(()->{
+                if(request.isCanceled()||!canSuggest()||suggestion!=item||editor!=getCurrentInputEditorInfo()
+                        ||revision!=clipRevision||!label.isAttachedToWindow())return;
+                float scale=(float)size/Math.max(bitmap.getWidth(),bitmap.getHeight());
+                android.graphics.drawable.BitmapDrawable thumb=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
+                thumb.setBounds(0,0,Math.max(1,Math.round(bitmap.getWidth()*scale)),
+                        Math.max(1,Math.round(bitmap.getHeight()*scale)));
+                label.setCompoundDrawablesRelative(thumb,null,null,null);
+            });
+        });
     }
 
     private void clipboardOnlyRow(){
@@ -2820,7 +2888,7 @@ public class KeyboardService extends InputMethodService {
             }
         }else{
             TextView note=new TextView(this);
-            note.setText("Keep 4 short copies for 3 minutes. Opening Clipboard can include the current copy. Avoid secrets.");
+            note.setText("Keep 4 short copies for 3 minutes while the keyboard can access them. Avoid secrets.");
             note.setGravity(Gravity.CENTER);
             note.setMaxLines(3);fit(note,11,14);note.setTextColor(fg());
             note.setPadding(dp(10),0,dp(10),0);
